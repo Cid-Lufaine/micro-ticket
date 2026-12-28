@@ -24,6 +24,7 @@ from pathlib import Path
 import httpx
 
 import catalog as stub_catalog
+import seed_users
 from stubkit import iso
 from ticketguard_common.auth import issue_service_token
 
@@ -205,11 +206,21 @@ def auto() -> None:
             shown = catalog_event(catalog, manager["token"], name, city, shape, now + timedelta(seconds=opens_in),
                                   genre)
             events.append(shown | {"owner_id": manager["user_id"]})
+    core_profiles = [{"user_id": p["user_id"], "name": p["name"], "email": p["email"],
+                      "role": p["role"], "friends": friends[p["user_id"]]} for p in people]
+    extra_profiles = seed_users.seed_extra_users(
+        core_profiles,
+        auth_url=AUTH,
+        profile_url=PROFILE,
+        password=PASSWORD,
+        service_token_secret=os.environ["SERVICE_TOKEN_SECRET"],
+    )
     write({"generated_at": iso(now), "events": events,
-           "profiles": [{"user_id": p["user_id"], "name": p["name"], "email": p["email"],
-                         "role": p["role"], "friends": friends[p["user_id"]]} for p in people]})
-    print(f"Created {len(people)} accounts (password {PASSWORD}) and {len(events)} events published by "
-          f"catalog-service; {friendships} friendships (30 days old) follow from profile-demo-seed.")
+           "profiles": [*core_profiles, *extra_profiles]})
+    total_profiles = len(core_profiles) + len(extra_profiles)
+    total_friendships = friendships + sum(len(p["friends"]) for p in extra_profiles) // 2
+    print(f"Created {total_profiles} accounts (password {PASSWORD}) and {len(events)} events published by "
+          f"catalog-service; {total_friendships} friendships (30 days old) follow from profile-demo-seed.")
     for e in events:
         print(f"  {e['name']} ({e['city']}, {e['plan']['shape']}): {e['capacity']} on sale, "
               f"{len(e['off_sale'])} taken; opens {e['sale_opens_at']}")
