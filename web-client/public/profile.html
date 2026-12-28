@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>My Profile — TicketGuard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/profile.js"></script>
+</head>
+<body>
+<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">Mis tickets</a><span id="who" class="soft"></span></header>
+<main>
+<div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+<section class="narrow card">
+  <div class="card-head">
+    <h1>My Profile</h1>
+    <span id="role-badge" class="badge badge-accent"></span>
+  </div>
+  <p class="soft">Manage your personal details used across TicketGuard and friend lists (UC23).</p>
+  <p><strong>Email:</strong> <span id="email"></span></p>
+  <p class="soft"><strong>User ID:</strong> <code id="user-id"></code></p>
+
+  <form id="profile-form" class="stack">
+    <div>
+      <label for="name">Full name</label>
+      <input id="name" type="text" autocomplete="name" maxlength="120" placeholder="Your display name">
+    </div>
+    <div>
+      <label for="phone">Phone</label>
+      <input id="phone" type="tel" autocomplete="tel" maxlength="40" placeholder="+52 55 1234 5678">
+    </div>
+    <div>
+      <label for="city">City</label>
+      <input id="city" type="text" autocomplete="address-level2" maxlength="80" placeholder="Monterrey, Mexico City, Pau...">
+    </div>
+    <div class="actions">
+      <button class="primary" id="save" type="submit">Save profile</button>
+      <a class="button" href="/account.html">Change password</a>
+      <a class="button" id="secondary-link" href="/friends.html">My Friends</a>
+    </div>
+  </form>
+</section>
+</main>
+</body>
+</html>
