@@ -464,6 +464,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/seat-map/{eventId}:
@@ -728,6 +729,9 @@ paths:
       parameters:
         - {name: city, in: query, schema: {type: string, maxLength: 32}}
         - {name: genre, in: query, schema: {$ref: '#/components/schemas/Genre'}}
+        - {name: venue_class, in: query, schema: {type: string, enum: [A, B, C]}}
+        - {name: from, in: query, description: 'First event_date, included', schema: {type: string, format: date}}
+        - {name: to, in: query, description: 'Last event_date, included', schema: {type: string, format: date}}
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:

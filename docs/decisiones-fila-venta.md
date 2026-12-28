@@ -116,6 +116,8 @@ que reservation ya aceptó sigue su curso y no cuenta para el tope hasta que ter
 | M4: the sold tickets of a cancelled event are cancelled by the sweeper (batches, every ≤ 5 s), not in the message handler: a payment confirmed at the same moment is caught by the next pass | Internal to reservation |
 | M5: reservation consumes `event.prices_changed`. `reservation_seats.price_minor` keeps the price each seat was held at: it is what is charged and refunded, whatever the current price. A message ahead of its `event.published` is retried | Broker topology, additive migration 0005 |
 | M5: `GET /v1/events/{id}/plan` is cached 5 s instead of 300 s, because it carries prices | Correction |
+| M6: `GET /v1/events` filters `venue_class`, `from` and `to` (dates on `event_date`, both included) | SAD UC01 |
+| M6: in `/sales`, revenue is what was paid for the tickets still `ISSUED`; 422 `event_mismatch` if `X-Event-ID` differs | SAD 3.2, completed |
 
 ## Decisiones de implementación
 

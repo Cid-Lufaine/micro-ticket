@@ -286,6 +286,29 @@ async def test_public_catalogue(api):
     assert (await api.http.get(f"/v1/events/{events[0]['id']}/zones/NOPE/seatmap")).status_code == 404
 
 
+async def test_filters_by_venue_class_and_date(api):
+    small = await api.create(THEATER, prices=await api.prices(THEATER))
+    medium = await api.create(AUDITORIUM, prices=await api.prices(AUDITORIUM))
+    for e in (small, medium):
+        await api.act(e["id"], "publish")
+
+    async def listed(**params):
+        r = await api.http.get("/v1/events", params={"limit": 100} | params)
+        assert r.status_code == 200, r.text
+        return r.json()["items"]
+
+    assert {e["venue"]["venue_class"] for e in await listed(venue_class="B")} == {"B"}
+    day = small["event_date"]
+    found = await listed(venue_class="C", **{"from": day, "to": day})  # both ends included
+    assert small["id"] in {e["id"] for e in found} and {e["event_date"] for e in found} == {day}
+    after = (datetime.fromisoformat(day) + timedelta(days=1)).date().isoformat()
+    before = (datetime.fromisoformat(day) - timedelta(days=1)).date().isoformat()
+    assert small["id"] not in {e["id"] for e in await listed(**{"from": after})}
+    assert small["id"] not in {e["id"] for e in await listed(to=before)}
+    for bad in ({"venue_class": "Z"}, {"from": "soon"}):
+        assert (await api.http.get("/v1/events", params=bad)).status_code == 422
+
+
 async def test_availability_cache_keeps_the_newest_version(api):
     event = await api.create(prices=await api.prices())
     await api.act(event["id"], "publish")

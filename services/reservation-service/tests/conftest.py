@@ -23,6 +23,7 @@ from app.checkout import CheckoutService
 from app.handlers import make_handlers
 from app.beneficiaries import BeneficiaryService
 from app.holds import HoldService
+from app.sales import SalesService
 from app.seatmap import SeatMapService
 from app.payments import PaymentClient
 from app.reconciler import Reconciler
@@ -297,7 +298,8 @@ async def make():
                               settings.breaker_open_sec)
             install_api(app, HoldService(s, settings),
                         CheckoutService(s, payments, breaker, settings), TicketService(s),
-                        SeatMapService(s, settings.seat_map_cache_sec), BeneficiaryService(s))
+                        SeatMapService(s, settings.seat_map_cache_sec), BeneficiaryService(s),
+                        SalesService(s))
             client = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://x",
                                        timeout=30)
             instances.append(client)

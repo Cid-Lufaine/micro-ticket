@@ -7,11 +7,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from ticketguard_common.auth import CurrentUser, VerifiedUser
-from ticketguard_common.errors import problem_response
+from ticketguard_common.errors import ProblemError, problem_response
 
 from .beneficiaries import BeneficiaryService
 from .checkout import CheckoutService
 from .holds import HoldService, event_mismatch
+from .sales import SalesService
 from .seatmap import SeatMapService
 from .tickets import TicketService
 
@@ -42,7 +43,7 @@ class CheckoutRequest(BaseModel):
 
 def install_api(app: FastAPI, holds: HoldService, checkout: CheckoutService,
                 tickets: TicketService, seat_map: SeatMapService,
-                beneficiaries: BeneficiaryService) -> None:
+                beneficiaries: BeneficiaryService, sales: SalesService) -> None:
     router = APIRouter(prefix="/v1/holds")
 
     @router.post("")
@@ -108,5 +109,12 @@ def install_api(app: FastAPI, holds: HoldService, checkout: CheckoutService,
         if header != event_id:
             raise event_mismatch()
         return await beneficiaries.list(user.user_id, event_id)
+
+    @app.get("/v1/manager/events/{event_id}/sales")
+    async def event_sales(event_id: uuid.UUID, user: CurrentUser, header: EventHeader):
+        if user.role != "manager":
+            raise ProblemError(403, "forbidden", "Manager role required",
+                               "Only managers can read the sales of their events.")
+        return await sales.totals(user.user_id, event_id, header)
 
     app.include_router(router)
