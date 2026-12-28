@@ -30,3 +30,6 @@ tests/load/results/
 # Datos de prueba generados (tokens)
 scripts/out/
 
+
+# Database backups (accounts and signing key)
+backups/
