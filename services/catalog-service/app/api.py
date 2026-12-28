@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ticketguard_common.auth import CurrentUser, User
 from ticketguard_common.errors import ProblemError, not_found
 
-from .availability import AvailabilityCache
+from .availability import AvailabilityCache, is_stale
 from .events import EventCreate, EventService, EventUpdate, Genre, PricesUpdate, event_view
 from .models import City
 
@@ -42,7 +42,7 @@ def _cursor(value: str | None) -> tuple[datetime, uuid.UUID] | None:
 
 
 def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events: EventService,
-                cache: AvailabilityCache) -> None:
+                cache: AvailabilityCache, stale_sec: float = 30) -> None:
     public = APIRouter(prefix="/v1")
 
     @public.get("/cities")
@@ -103,22 +103,29 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
 
     @public.get("/events/{event_id}/zones/{zone_id}/seatmap")
     async def zone_seatmap(event_id: uuid.UUID, zone_id: str, response: Response):
+        """Layout of a zone and which seats are not free. Indicative: POST /v1/holds decides (SAD UC02)."""
         event = await events.public(event_id)
         zone = next((z for z in event.venue.zones if z.zone_id == zone_id), None)
         if zone is None:
             raise not_found("Zone not found for this event.")
-        response.headers["Cache-Control"] = PLAN_CACHE
+        response.headers["Cache-Control"] = "no-store"
+        taken, as_of = await cache.taken(str(event_id), zone_id)
+        blocked = {s["seat_id"] for r in zone.layout for s in r["seats"]} & set(event.blocked_seats)
         return {"event_id": str(event.id), "zone_id": zone.zone_id, "name": zone.name,
-                "seat_count": zone.seat_count, "rows": zone.layout}
+                "seat_count": zone.seat_count, "rows": zone.layout,
+                "unavailable": sorted(blocked | set(taken or [])), "as_of": as_of,
+                "stale": is_stale(as_of, stale_sec)}
 
     @public.get("/events/{event_id}/availability")
     async def availability(event_id: uuid.UUID, response: Response):
-        """Disposable copy in redis-cache. Without it browsing still answers, marked stale (SAD 2.2)."""
+        """Disposable copy in redis-cache. Without it browsing still answers, marked stale (SAD 2.2).
+        as_of is that of the oldest zone: it is what the answer as a whole can promise."""
         await events.public(event_id)
         zones = await cache.read(str(event_id))
         response.headers["Cache-Control"] = "no-store"
-        return {"event_id": str(event_id), "zones": zones or [], "stale": not zones,
-                "as_of": max((z["as_of"] for z in zones), default=None) if zones else None}
+        as_of = min((z["as_of"] for z in zones or []), default=None)
+        return {"event_id": str(event_id), "zones": zones or [], "stale": is_stale(as_of, stale_sec),
+                "as_of": as_of}
 
     admin = APIRouter(prefix="/v1/manager/events")
 

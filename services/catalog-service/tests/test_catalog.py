@@ -363,6 +363,34 @@ async def test_availability_cache_keeps_the_newest_version(api):
     assert [(z["zone_id"], z["available"], z["version"]) for z in r["zones"]] == [("Z1", 400, 5), ("Z2", 2, 1)]
 
 
+async def test_old_availability_is_stale_and_the_seat_map_shows_taken_seats(api):
+    prices = await api.prices()
+    plan = (await api.http.get(f"/v1/venues/{THEATER}/plan")).json()
+    first, second, third = [s["seat_id"] for s in plan["zones"][0]["rows"][0]["seats"][:3]]
+    event = await api.create(prices=prices, blocked_seats=[third])
+    await api.act(event["id"], "publish")
+    url = f"/v1/events/{event['id']}"
+    before = (await api.http.get(f"{url}/zones/Z1/seatmap")).json()
+    assert before["unavailable"] == [third] and before["stale"] is True and before["as_of"] is None
+
+    async def receive(version, age, **extra):
+        as_of = (datetime.now(UTC) - timedelta(seconds=age)).isoformat().replace("+00:00", "Z")
+        await api.cache.store(event["id"], [{"zone_id": z, "available": 1, "held": 1, "sold": 1, "version": version,
+                                             "as_of": as_of} | (extra if z == "Z1" else {}) for z in ("Z1", "Z2")])
+        availability = (await api.http.get(f"{url}/availability")).json()
+        assert all("unavailable" not in z for z in availability["zones"])
+        return availability, (await api.http.get(f"{url}/zones/Z1/seatmap")).json()
+
+    availability, seats = await receive(1, 5, unavailable=[first, second])
+    assert (availability["stale"], seats["stale"]) == (False, False)
+    assert seats["unavailable"] == sorted([first, second, third])
+    availability, seats = await receive(2, 31, unavailable=[first])
+    assert (availability["stale"], seats["stale"]) == (True, True) and len(availability["zones"]) == 2
+    assert seats["unavailable"] == sorted([first, third])
+    _, seats = await receive(3, 0)  # a producer that only sends counts
+    assert seats["as_of"] is None and seats["unavailable"] == [third]
+
+
 async def test_browsing_survives_without_redis(api):
     event = await api.create(prices=await api.prices())
     await api.act(event["id"], "publish")
@@ -371,3 +399,5 @@ async def test_browsing_survives_without_redis(api):
     r = await api.http.get(f"/v1/events/{event['id']}/availability")
     assert r.status_code == 200 and r.json()["stale"] is True
     assert (await api.http.get(f"/v1/events/{event['id']}")).status_code == 200
+    r = await api.http.get(f"/v1/events/{event['id']}/zones/Z1/seatmap")
+    assert r.status_code == 200 and r.json()["stale"] is True

@@ -120,6 +120,9 @@ que reservation ya aceptó sigue su curso y no cuenta para el tope hasta que ter
 | M6: in `/sales`, revenue is what was paid for the tickets still `ISSUED`; 422 `event_mismatch` if `X-Event-ID` differs | SAD 3.2, completed |
 | M13: `event_date` must be the day of `starts_at` at the venue (UTC-6 in the three cities), otherwise 422: R13 is enforced on it | Correction, R13 |
 | M13: `GET /v1/manager/events` is paginated (`limit`, `cursor`, `next_cursor`), 20 per page | Correction to SAD 3.2 |
+| M12: reservation repeats `availability.snapshot` for open events with a zone not announced for 10 s, and catalog answers `stale: true` when `as_of` (of the oldest zone) is over 30 s old. Without the repetition a quiet event would look like a failure | SAD S4, completed; additive migration 0006 |
+| M12: `availability.*` gain optional `unavailable` (seats held or sold); `GET /v1/events/{id}/zones/{z}/seatmap` returns it with `as_of` and `stale`, public and without calling reservation | Additive, SAD UC02 |
+| M12: sent availability messages are deleted from the outbox after 1 h, and their ids from catalog's `processed_messages` after 1 day (the version already discards repeats) | Internal |
 
 ## Decisiones de implementación
 

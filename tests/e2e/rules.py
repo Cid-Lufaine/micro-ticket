@@ -110,6 +110,11 @@ def main():
             need((t["sold"], t["revenue"]["amount_minor"]) == (2, 2 * price), "UC20: the owner sees 2 sold and what was paid")
             need(sales(ana).status == 403, "UC20: a user token gets 403")
 
+            time.sleep(3)  # availability is grouped every second
+            seatmap = context.request.get(f"{BASE}/v1/events/{event}/zones/{zone['zone_id']}/seatmap").json()
+            need(sorted(seatmap["unavailable"]) == sorted(seats[:2]) and not seatmap["stale"],
+                 "UC02: the public seat map shows the two sold seats, without an account")
+
             for step in ("pause", "resume"):
                 if step == "resume":
                     manager("PATCH", f"/v1/manager/events/{event}/prices",
