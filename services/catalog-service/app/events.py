@@ -114,7 +114,8 @@ def published_data(event: Event) -> dict:
                           "price": {"amount_minor": prices[zone.zone_id], "currency": "MXN"}, "rows": rows})
     data = {"event_id": str(event.id), "owner_id": str(event.owner_id), "venue_id": str(event.venue_id),
             "name": event.title, "venue_class": event.venue.venue_class,
-            "sale_opens_at": iso(event.sale_opens_at), "starts_at": iso(event.starts_at), "zones": zones}
+            "sale_opens_at": iso(event.sale_opens_at), "starts_at": iso(event.starts_at),
+            "cancellation_window_hours": event.cancellation_window_hours, "zones": zones}
     if event.queue_opens_at is not None:
         data["queue_opens_at"] = iso(event.queue_opens_at)
     return data
@@ -193,7 +194,10 @@ class EventService:
                 raise _conflict("invalid_transition", "Event ended", f"The event is {event.status}.")
             if body.genre is not None:
                 event.genre = body.genre
-            if body.cancellation_window_hours is not None:
+            if body.cancellation_window_hours not in (None, event.cancellation_window_hours):
+                if event.status != "DRAFT":  # buyers were sold tickets under the published window
+                    raise _conflict("invalid_transition", "Window fixed",
+                                    "cancellation_window_hours changes only while the event is DRAFT.")
                 event.cancellation_window_hours = body.cancellation_window_hours
             if body.sale_opens_at is not None and body.sale_opens_at != event.sale_opens_at:
                 if body.sale_opens_at >= event.starts_at or (

@@ -171,7 +171,7 @@ async def test_publish_needs_every_price_and_sends_messages_in_contract(api):
     seats = {s["seat_id"] for z in data["zones"] for r in z["rows"] for s in r["seats"]}
     venue = next(v for v in (await api.http.get("/v1/venues")).json()["items"] if v["id"] == str(AUDITORIUM))
     assert len(seats) == venue["capacity"] - 2 and "PC-R01-S01" not in seats
-    assert data["owner_id"] and data["venue_class"] == "B"
+    assert data["owner_id"] and data["venue_class"] == "B" and data["cancellation_window_hours"] == 48
     assert changed["data"]["status"] == "ON_SALE"
 
     # R14: no price changes while ON_SALE; publishing twice is not a transition.
@@ -183,6 +183,10 @@ async def test_publish_needs_every_price_and_sends_messages_in_contract(api):
     # The details PATCH no longer takes a status or prices: 422 instead of silently ignoring them.
     assert (await api.patch(event["id"], {"status": "PAUSED"})).status_code == 422
     assert (await api.patch(event["id"], {"prices": []})).status_code == 422
+    # R12: the window buyers were sold under is fixed once published.
+    r = await api.patch(event["id"], {"cancellation_window_hours": 24})
+    assert r.status_code == 409 and r.json()["code"] == "invalid_transition"
+    assert (await api.patch(event["id"], {"cancellation_window_hours": 48})).status_code == 200
 
 
 async def test_pause_change_prices_resume_close_and_cancel(api):

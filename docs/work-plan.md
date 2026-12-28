@@ -94,7 +94,7 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
   (202); PATCH keeps descriptive fields only; a job closes events when they start; remove `event_published`.
   Update the seeder (it publishes with PATCH). *Files:* `services/catalog-service`, `scripts/seeder.py`.
   *Depends on:* M1.
-- [ ] **M3. Ticket cancellation (UC14, R12).** Holder only, up to `cancellation_window_hours` before the event;
+- [x] **M3. Ticket cancellation (UC14, R12)** (branch `m3-ticket-cancel`). Holder only, up to `cancellation_window_hours` before the event;
   seat back to FREE; `ticket.cancelled` through the outbox; availability updated. *Files:*
   `services/reservation-service`. *Depends on:* M1.
 - [ ] **M4. Event cancellation refunds (UC19, R15).** On `event.status_changed` CANCELLED, reservation cancels every
