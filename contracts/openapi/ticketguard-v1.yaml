@@ -764,7 +764,7 @@ paths:
       summary: Full seat layout with coordinates, to draw the map
       description: |
         Seat states (held, sold) come from reservation (GET /v1/seat-map/{eventId}); blocked_seats never go
-        on sale. Cache-Control max-age=300: the layout of a published event does not change.
+        on sale. Cache-Control max-age=5, like the event: the layout is fixed but its prices can change (R14).
       security: []
       responses:
         '200':

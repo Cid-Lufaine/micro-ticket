@@ -113,6 +113,9 @@ que reservation ya aceptó sigue su curso y no cuenta para el tope hasta que ter
 | M1: `GET /v1/manager/events/{id}/sales` in reservation (free/held/sold and revenue per zone), routed by `X-Event-ID` | SAD 3.2 |
 | M1: error codes `prices_locked` (replaces `event_published`), `pause_window_closed`, `cancellation_window_closed`, `not_ticket_holder`; `Ticket` gains `cancelled_at`, `cancellation_reason`, `refund` | Additive |
 | M3: `event.published` gains optional `cancellation_window_hours` (default 48) so reservation applies R12 without reading catalog; catalog lets it change only while DRAFT. A cancelled ticket frees its seat and its holder's claim; the reservation stays CONFIRMED and the order PAID (the sale happened); the refund is the seat's price | Additive |
+| M4: the sold tickets of a cancelled event are cancelled by the sweeper (batches, every ≤ 5 s), not in the message handler: a payment confirmed at the same moment is caught by the next pass | Internal to reservation |
+| M5: reservation consumes `event.prices_changed`. `reservation_seats.price_minor` keeps the price each seat was held at: it is what is charged and refunded, whatever the current price. A message ahead of its `event.published` is retried | Broker topology, additive migration 0005 |
+| M5: `GET /v1/events/{id}/plan` is cached 5 s instead of 300 s, because it carries prices | Correction |
 
 ## Decisiones de implementación
 

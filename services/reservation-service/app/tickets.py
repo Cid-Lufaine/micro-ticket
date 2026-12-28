@@ -31,16 +31,18 @@ def present(t) -> dict:
 
 async def cancel_tickets(session: AsyncSession, ids: Sequence[uuid.UUID], reason: str) -> int:
     """Cancels the ISSUED tickets among `ids`: seat back to FREE, the holder's claim released (they may get a
-    seat again), availability recomputed and one ticket.cancelled each, refunding the seat's price.
+    seat again), availability recomputed and one ticket.cancelled each, refunding the price paid for the seat (it may have changed since, R14).
 
     The reservation stays CONFIRMED and its order PAID: they record the sale that happened. The caller locked
     the tickets; returns how many changed (0 when already cancelled).
     """
     cancelled = (await session.execute(text(
         "UPDATE tickets t SET status = 'CANCELLED', cancelled_at = clock_timestamp(), "
-        "cancellation_reason = :reason, refund_minor = s.price_minor FROM seats s "
+        "cancellation_reason = :reason, refund_minor = coalesce(rs.price_minor, s.price_minor) "
+        "FROM seats s, orders o, reservation_seats rs "
         "WHERE t.id = ANY(:ids) AND t.status = 'ISSUED' "
-        "AND (s.event_id, s.seat_id) = (t.event_id, t.seat_id) "
+        "AND (s.event_id, s.seat_id) = (t.event_id, t.seat_id) AND o.id = t.order_id "
+        "AND (rs.reservation_id, rs.seat_id) = (o.reservation_id, t.seat_id) "
         "RETURNING t.id, t.event_id, t.order_id, t.holder_id, t.payer_id, t.seat_id, "
         "t.refund_minor, t.cancelled_at"), {"ids": list(ids), "reason": reason})).all()
     if not cancelled:

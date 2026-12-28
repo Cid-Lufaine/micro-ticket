@@ -131,7 +131,8 @@ class HoldService:
 
     async def _hold(self, session, buyer, event, pass_id, seats, found, attempts) -> tuple[int, dict]:
         hold_id = uuid.uuid4()
-        total = sum(s.price_minor for s in found)
+        prices = {s.seat_id: s.price_minor for s in found}  # kept with the hold: what is charged and refunded
+        total = sum(prices.values())
         # I3
         row = (await session.execute(text(
             "INSERT INTO reservations (id, event_id, buyer_id, pass_id, status, total_minor, "
@@ -167,9 +168,9 @@ class HoldService:
             raise ProblemError(409, "seats_unavailable", "Seats not available",
                                f"Seat {lost} is no longer free.")
         await session.execute(text(
-            "INSERT INTO reservation_seats (reservation_id, event_id, seat_id, beneficiary_id) "
-            "VALUES (:id, :e, :seat_id, :beneficiary_id)"),
-            [{"id": hold_id, "e": event, **s} for s in seats])
+            "INSERT INTO reservation_seats (reservation_id, event_id, seat_id, beneficiary_id, price_minor) "
+            "VALUES (:id, :e, :seat_id, :beneficiary_id, :price)"),
+            [{"id": hold_id, "e": event, "price": prices[s["seat_id"]], **s} for s in seats])
         await session.execute(text(
             "INSERT INTO availability_changes (event_id, zone_id) VALUES (:e, :z)"),
             {"e": event, "z": found[0].zone_id})
