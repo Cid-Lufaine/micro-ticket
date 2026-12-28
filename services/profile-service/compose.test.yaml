@@ -1,0 +1,18 @@
+# docker compose -f services/profile-service/compose.test.yaml run --rm --build tests
+# docker compose -f services/profile-service/compose.test.yaml down -v
+name: ticketguard-profile-test
+services:
+  tests:
+    build: {context: ../.., dockerfile: services/profile-service/Dockerfile.test}
+    environment:
+      TEST_DB_URL: "postgresql+psycopg://test:test@postgres/test"
+      DATABASE_URL: "postgresql+psycopg://test:test@postgres/test"
+      RABBITMQ_URL: "amqp://unused"
+    volumes: ["./app:/srv/app:ro", "./tests:/srv/tests:ro", "../../contracts:/contracts:ro"]
+    depends_on:
+      postgres: {condition: service_healthy}
+  postgres:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment: {POSTGRES_USER: test, POSTGRES_PASSWORD: test}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: {test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U test"], interval: 2s, retries: 20}

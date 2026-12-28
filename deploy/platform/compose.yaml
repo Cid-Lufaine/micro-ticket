@@ -1,0 +1,592 @@
+# Stack platform (SAD 2.4). Arrancar con ./deploy/up.sh platform (crea la red link).
+# The seeder creates the test data on start, through auth, catalog and profile.
+name: ticketguard-platform
+
+x-service: &service
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+
+x-traefik: &traefik
+  <<: *service
+  image: traefik:v3.7@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28
+  mem_limit: 512m
+  healthcheck: &traefik-health
+    test: [CMD, traefik, healthcheck, --ping, --ping.entryPoint=ping, --entryPoints.ping.address=:8082]
+    interval: 5s
+    timeout: 2s
+    retries: 3
+    start_period: 20s
+
+services:
+  # --- Entrada -------------------------------------------------------------
+  traefik:
+    <<: *traefik
+    command:
+      - --entryPoints.web.address=:80
+      - --entryPoints.web.http.redirections.entryPoint.to=websecure
+      - --entryPoints.websecure.address=:443
+      - --entryPoints.websecure.http.tls=true
+      - --entryPoints.ping.address=:8082
+      - --ping=true
+      - --ping.entryPoint=ping
+      - --providers.docker=true
+      - --providers.docker.endpoint=tcp://socket-proxy:2375
+      - --providers.docker.exposedByDefault=false
+      - --providers.docker.allowEmptyServices=true
+      - --providers.docker.network=ticketguard-edge
+      - --providers.docker.constraints=Label(`ticketguard.gateway`,`edge`)
+      - --global.sendAnonymousUsage=false
+      - --global.checkNewVersion=false
+      - --log.format=json
+    ports:
+      - "${EDGE_HTTP_PORT:-80}:80"
+      - "${EDGE_HTTPS_PORT:-443}:443"
+    networks: [edge, edge_socket]
+    depends_on: [socket-proxy]
+
+  # Traefik (expuesto) no monta docker.sock: solo puede leer contenedores a través de este proxy.
+  socket-proxy:
+    <<: *service
+    image: tecnativa/docker-socket-proxy:v0.4.2@sha256:1f3a6f303320723d199d2316a3e82b2e2685d86c275d5e3deeaf182573b47476
+    environment: {CONTAINERS: 1, EVENTS: 1, PING: 1, VERSION: 1, POST: 0, LOG_LEVEL: warning}
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    networks: [edge_socket]
+    mem_limit: 64m
+
+  api-gateway:
+    <<: *traefik
+    command:
+      - --entryPoints.web.address=:8080
+      - --entryPoints.ping.address=:8082
+      - --ping=true
+      - --ping.entryPoint=ping
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.docker=true
+      - --providers.docker.endpoint=tcp://socket-proxy:2375
+      - --providers.docker.exposedByDefault=false
+      - --providers.docker.network=ticketguard-platform_app
+      - --providers.docker.constraints=Label(`ticketguard.gateway`,`api`)
+      - --serversTransport.forwardingTimeouts.dialTimeout=1s
+      - --global.sendAnonymousUsage=false
+      - --global.checkNewVersion=false
+      - --log.format=json
+      # Log de acceso: solo estos campos, nunca Authorization ni la IP (SAD 4.6).
+      - --accessLog=true
+      - --accessLog.format=json
+      - --accessLog.fields.defaultMode=drop
+      - --accessLog.fields.names.StartUTC=keep
+      - --accessLog.fields.names.RequestMethod=keep
+      - --accessLog.fields.names.RequestPath=keep
+      - --accessLog.fields.names.RouterName=keep
+      - --accessLog.fields.names.DownstreamStatus=keep
+      - --accessLog.fields.names.Duration=keep
+      - --accessLog.fields.headers.defaultMode=drop
+      - --accessLog.fields.headers.names.X-Request-Id=keep
+    volumes: ["./api-gateway:/etc/traefik/dynamic:ro"]
+    networks: [edge, app, link, edge_socket]
+    deploy: {replicas: 2}
+    depends_on: [socket-proxy]
+    labels:
+      - traefik.enable=true
+      - ticketguard.gateway=edge
+      - traefik.http.routers.api.rule=PathPrefix(`/v1`) || Path(`/.well-known/jwks.json`)
+      - traefik.http.routers.api.entryPoints=websecure
+      - traefik.http.services.api.loadBalancer.server.port=8080
+
+  # Cuerpos problem+json de 503 y 429 que produce el propio gateway.
+  problem:
+    <<: *service
+    image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    volumes: ["../common/problem/problem.conf:/etc/nginx/conf.d/default.conf:ro"]
+    networks: [app]
+    mem_limit: 64m
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+
+  web-client:
+    <<: *service
+    image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    volumes:
+      - ../../web-client/public:/usr/share/nginx/html:ro
+      - ../../web-client/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [edge]
+    mem_limit: 64m
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1/queue-full.html"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+    labels:
+      - traefik.enable=true
+      - ticketguard.gateway=edge
+      - traefik.http.routers.web-client.rule=PathPrefix(`/`)
+      - traefik.http.routers.web-client.priority=1
+      - traefik.http.routers.web-client.entryPoints=websecure
+      - traefik.http.services.web-client.loadBalancer.server.port=80
+
+  # --- Servicios -----------------------------------------------------------
+  queue-service:
+    <<: *service
+    image: ticketguard/queue-service:0.1.0
+    build: {context: ../.., dockerfile: services/queue-service/Dockerfile}
+    environment:
+      REDIS_URL: redis://:${REDIS_QUEUE_PASSWORD:?}@redis-queue:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+      QUEUE_OPENS_BEFORE_SALE_MIN: ${QUEUE_OPENS_BEFORE_SALE_MIN:-15}
+      ADMISSION_RATE_PER_SEC: ${ADMISSION_RATE_PER_SEC:-50}
+      ADMISSION_CAP_ACTIVE_PASSES: ${ADMISSION_CAP_ACTIVE_PASSES:-1000}
+      INACTIVITY_LIMIT_SEC: ${INACTIVITY_LIMIT_SEC:-600}
+      INACTIVITY_GRACE_SEC: ${INACTIVITY_GRACE_SEC:-30}
+      MAX_FAILED_ATTEMPTS: ${MAX_FAILED_ATTEMPTS:-3}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks: [app, queue_data]
+    mem_limit: 256m
+    deploy: {replicas: 2}
+    labels:
+      - traefik.enable=true
+      - ticketguard.gateway=api
+      - traefik.http.routers.queues.rule=PathPrefix(`/v1/queues`)
+      - traefik.http.routers.queues.entryPoints=web
+      - traefik.http.routers.queues.service=queue-or-problem@file
+      - traefik.http.routers.queues.middlewares=bad-gateway@file,limited@file,account@file
+      - traefik.http.services.queue.loadBalancer.server.port=8000
+      - traefik.http.services.queue.loadBalancer.healthCheck.path=/health/ready
+      - traefik.http.services.queue.loadBalancer.healthCheck.interval=5s
+      - traefik.http.services.queue.loadBalancer.healthCheck.timeout=2s
+    depends_on:
+      redis-queue: {condition: service_healthy}
+
+  payment-migrate:
+    image: ticketguard/payment-service:0.1.0
+    build: &payment-build {context: ../.., dockerfile: services/payment-service/Dockerfile}
+    command: [python, -m, app.migrate]
+    restart: "no"
+    healthcheck: {disable: true}
+    environment: &payment-env
+      DATABASE_URL: postgresql+psycopg://${PAYMENT_DB_USER:?}:${PAYMENT_DB_PASSWORD:?}@payment-db:5432/payment
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks: [payment_data]
+    depends_on:
+      payment-db: {condition: service_healthy}
+
+  payment-service:
+    <<: *service
+    image: ticketguard/payment-service:0.1.0
+    build: *payment-build
+    environment: *payment-env
+    networks: [app, link, payment_data]
+    mem_limit: 256m
+    depends_on:
+      payment-migrate: {condition: service_completed_successfully}
+
+  psp-sim:
+    <<: *service
+    image: ticketguard/psp-sim:0.1.0
+    build: {context: ../.., dockerfile: services/psp-sim/Dockerfile}
+    environment:
+      PSP_APPROVAL_RATE: ${PSP_APPROVAL_RATE:-0.7}
+      PSP_DELAY_MIN_MS: ${PSP_DELAY_MIN_MS:-100}
+      PSP_DELAY_MAX_MS: ${PSP_DELAY_MAX_MS:-500}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks: [app]
+    mem_limit: 128m
+
+  # --- auth-service (Fase 6): una instancia, 384 MB por Argon2id (tabla 2.4) ---------
+  auth-migrate:
+    image: ticketguard/auth-service:0.1.0
+    build: &auth-build {context: ../.., dockerfile: services/auth-service/Dockerfile}
+    command: [python, -m, app.migrate]
+    restart: "no"
+    healthcheck: {disable: true}
+    environment: &auth-env
+      DATABASE_URL: postgresql+psycopg://${AUTH_DB_USER:?}:${AUTH_DB_PASSWORD:?}@auth-db:5432/auth
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?}
+      PUBLIC_URL: ${PUBLIC_URL:-https://localhost}
+      ACCESS_TTL_SEC: ${ACCESS_TTL_SEC:-900}
+      REFRESH_TTL_SEC: ${REFRESH_TTL_SEC:-604800}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks: [auth_data]
+    depends_on:
+      auth-db: {condition: service_healthy}
+
+  auth-service:
+    <<: *service
+    image: ticketguard/auth-service:0.1.0
+    build: *auth-build
+    environment: *auth-env
+    networks: [app, auth_data]
+    mem_limit: 384m
+    depends_on:
+      auth-migrate: {condition: service_completed_successfully}
+
+  auth-db:
+    <<: *service
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_USER: ${AUTH_DB_USER:?}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?}
+      POSTGRES_DB: auth
+    volumes: ["auth_db:/var/lib/postgresql/data"]
+    networks: [auth_data]
+    mem_limit: 256m
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+
+  # --- catalog-service: 2 stateless instances, its own database and redis-cache (SAD 2.4) ---
+  catalog-migrate:
+    image: ticketguard/catalog-service:0.1.0
+    build: &catalog-build {context: ../.., dockerfile: services/catalog-service/Dockerfile}
+    command: [python, -m, app.migrate]  # migrations and reference data (cities, venues)
+    restart: "no"
+    healthcheck: {disable: true}
+    environment: &catalog-env
+      DATABASE_URL: postgresql+psycopg://${CATALOG_DB_USER:?}:${CATALOG_DB_PASSWORD:?}@catalog-db:5432/catalog
+      REDIS_URL: redis://:${REDIS_CACHE_PASSWORD:?}@redis-cache:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks: [catalog_data]
+    depends_on:
+      catalog-db: {condition: service_healthy}
+
+  catalog-service:
+    <<: *service
+    image: ticketguard/catalog-service:0.1.0
+    build: *catalog-build
+    environment: *catalog-env
+    networks: [app, catalog_data]
+    mem_limit: 256m
+    deploy: {replicas: 2}
+    labels:
+      - traefik.enable=true
+      - ticketguard.gateway=api
+      # Public catalogue: anonymous, so no per-account limit.
+      - traefik.http.routers.catalog.rule=PathPrefix(`/v1/cities`) || PathPrefix(`/v1/venues`) || PathPrefix(`/v1/events`)
+      - traefik.http.routers.catalog.entryPoints=web
+      - traefik.http.routers.catalog.service=catalog-or-problem@file
+      - traefik.http.routers.catalog.middlewares=bad-gateway@file
+      - traefik.http.routers.catalog-manager.rule=PathPrefix(`/v1/manager`)
+      - traefik.http.routers.catalog-manager.entryPoints=web
+      - traefik.http.routers.catalog-manager.service=catalog-or-problem@file
+      - traefik.http.routers.catalog-manager.middlewares=bad-gateway@file,limited@file,account@file
+      - traefik.http.services.catalog.loadBalancer.server.port=8000
+      - traefik.http.services.catalog.loadBalancer.healthCheck.path=/health/ready
+      - traefik.http.services.catalog.loadBalancer.healthCheck.interval=5s
+      - traefik.http.services.catalog.loadBalancer.healthCheck.timeout=2s
+    depends_on:
+      catalog-migrate: {condition: service_completed_successfully}
+      redis-cache: {condition: service_healthy}
+
+  catalog-db:
+    <<: *service
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_USER: ${CATALOG_DB_USER:?}
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?}
+      POSTGRES_DB: catalog
+    volumes: ["catalog_db:/var/lib/postgresql/data"]
+    networks: [catalog_data]
+    mem_limit: 256m
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+
+  # Disposable availability copy: no persistence, evicts when full.
+  redis-cache:
+    <<: *service
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    environment: {REDISCLI_AUTH: "${REDIS_CACHE_PASSWORD:?}"}
+    command: [sh, -c, 'exec redis-server --requirepass "$$REDISCLI_AUTH" --save "" --appendonly no --maxmemory 96mb --maxmemory-policy allkeys-lru']
+    networks: [catalog_data]
+    mem_limit: 128m
+    healthcheck:
+      test: [CMD-SHELL, "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+
+  # --- profile-service: one instance, off the purchase path (SAD 2.2) ---
+  profile-migrate:
+    image: ticketguard/profile-service:0.1.0
+    build: &profile-build {context: ../.., dockerfile: services/profile-service/Dockerfile}
+    command: [python, -m, app.migrate]
+    restart: "no"
+    healthcheck: {disable: true}
+    environment: &profile-env
+      DATABASE_URL: postgresql+psycopg://${PROFILE_DB_USER:?}:${PROFILE_DB_PASSWORD:?}@profile-db:5432/profile
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks: [profile_data]
+    depends_on:
+      profile-db: {condition: service_healthy}
+
+  profile-service:
+    <<: *service
+    image: ticketguard/profile-service:0.1.0
+    build: *profile-build
+    environment: *profile-env
+    networks: [app, profile_data]
+    mem_limit: 256m
+    depends_on:
+      profile-migrate: {condition: service_completed_successfully}
+
+  profile-db:
+    <<: *service
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_USER: ${PROFILE_DB_USER:?}
+      POSTGRES_PASSWORD: ${PROFILE_DB_PASSWORD:?}
+      POSTGRES_DB: profile
+    volumes: ["profile_db:/var/lib/postgresql/data"]
+    networks: [profile_data]
+    mem_limit: 256m
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+
+  # Datos de prueba (scripts/seeder.py): cuentas por auth-service, amistades y eventos simulados.
+  # Un solo uso; si las cuentas ya existen no hace nada. Reiniciar los datos: deploy/reset-data.sh.
+  seeder:
+    image: ticketguard/tools:0.1.0
+    build: {context: ../.., dockerfile: scripts/Dockerfile}
+    command: [python, seeder.py, auto]
+    restart: "no"
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?}
+      AUTH_URL: http://auth-service:8000
+      CATALOG_URL: http://catalog-service:8000
+      PROFILE_URL: http://profile-service:8000
+    volumes: ["../../scripts:/scripts:ro", "../../contracts:/contracts:ro", "../../web-client/public/demo:/demo"]
+    networks: [app]
+    logging: *logging
+    depends_on:
+      auth-service: {condition: service_healthy}
+      catalog-service: {condition: service_healthy}
+      profile-service: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+
+  # Stubs, tokens y seed (scripts/run.sh). No arranca con el stack.
+  tools:
+    profiles: [tools]
+    image: ticketguard/tools:0.1.0
+    build: {context: ../.., dockerfile: scripts/Dockerfile}
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?}
+      ADMISSION_RATE_PER_SEC: ${ADMISSION_RATE_PER_SEC:-50}
+      ADMISSION_CAP_ACTIVE_PASSES: ${ADMISSION_CAP_ACTIVE_PASSES:-1000}
+      AUTH_URL: http://auth-service:8000
+      CATALOG_URL: http://catalog-service:8000
+      PROFILE_URL: http://profile-service:8000
+    volumes: ["../../scripts:/scripts","../../contracts:/contracts:ro","../../web-client/public/demo:/demo"]
+    networks: [app]
+
+  # Generador de carga (tests/load/run.sh), con cuota de CPU para no quitársela al sistema medido.
+  load:
+    profiles: [tools]
+    image: ticketguard/load:0.1.0
+    build: {context: ../.., dockerfile: tests/load/Dockerfile}
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+    volumes: ["../../scripts:/scripts:ro", "../../contracts:/contracts:ro", "../../tests/load:/load"]
+    networks: [edge, app]
+    cpus: ${LOAD_CPUS:-4}
+    mem_limit: 2g
+
+  # Navegador real para el hito H4 (scripts/verify_h4.sh). No arranca con el stack.
+  e2e:
+    profiles: [tools]
+    image: ticketguard/e2e:0.1.0
+    build: {context: ../../tests/e2e}
+    command: [/e2e/h4.py]
+    volumes:
+      - ../../tests/e2e:/e2e:ro
+      - ../../scripts/out/${E2E_OUT:-h4/manual}:/out
+      - ../../web-client/public/demo:/demo:ro
+    networks: [edge, app, metrics]
+    shm_size: 512m
+
+  # --- Observabilidad (SAD 4.6) ---------------------------------------------
+  prometheus:
+    <<: *service
+    image: prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes: ["./prometheus:/etc/prometheus:ro", "prometheus:/prometheus"]
+    networks: [app, link, metrics]
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+
+  # Solo en 127.0.0.1 y en modo lectura: sin cuentas ni contraseñas.
+  grafana:
+    <<: *service
+    image: grafana/grafana:11.6.1@sha256:52c3e20686b860c6dc1f623811565773cf51eefa378817a4896dfc863c3c82c8
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/apertura.json
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks: [metrics, grafana_host]
+    mem_limit: 256m
+    depends_on: [prometheus]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 40s
+
+  # Logs de los dos stacks. Sin puerto publicado: se consultan en Grafana.
+  loki:
+    <<: *service
+    image: grafana/loki:3.5.8@sha256:00981fd9455db8589c3aa6d06744af3138c4b2c32fdec62101e92c7a704b2642
+    command: [-config.file=/etc/loki/loki.yaml]
+    volumes: ["./loki:/etc/loki:ro", "loki:/loki"]
+    networks: [metrics]
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD, /busybox/wget, -q, -O, /dev/null, "http://127.0.0.1:3100/ready"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 60s # responde 503 los primeros 15 s
+
+  promtail:
+    <<: *service
+    image: grafana/promtail:3.5.8@sha256:2a7c5469d687377de5cb7c8356cf96090c0069814d90ef35f9874db445999609
+    command: [-config.file=/etc/promtail/promtail.yaml]
+    volumes: ["./promtail:/etc/promtail:ro", "promtail:/positions"]
+    networks: [metrics, logs_socket]
+    mem_limit: 128m
+    depends_on: [loki, logs-socket-proxy]
+    healthcheck:
+      test: [CMD, bash, -c, 'exec 3<>/dev/tcp/127.0.0.1/9080 && printf "GET /ready HTTP/1.0\r\n\r\n" >&3 && grep -q "200 OK" <&3']
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 30s
+
+  # Promtail tampoco monta docker.sock (IMP-5).
+  logs-socket-proxy:
+    <<: *service
+    image: tecnativa/docker-socket-proxy:v0.4.2@sha256:1f3a6f303320723d199d2316a3e82b2e2685d86c275d5e3deeaf182573b47476
+    environment: {CONTAINERS: 1, NETWORKS: 1, PING: 1, VERSION: 1, POST: 0, LOG_LEVEL: warning}
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    networks: [logs_socket]
+    mem_limit: 64m
+
+  # --- Almacenes y broker --------------------------------------------------
+  payment-db:
+    <<: *service
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_USER: ${PAYMENT_DB_USER:?}
+      POSTGRES_PASSWORD: ${PAYMENT_DB_PASSWORD:?}
+      POSTGRES_DB: payment
+    volumes: ["payment_db:/var/lib/postgresql/data"]
+    networks: [payment_data]
+    mem_limit: 256m
+    healthcheck:
+      # -h 127.0.0.1: el servidor temporal de initdb solo escucha en el socket.
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+
+  redis-queue:
+    <<: *service
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    environment: {REDISCLI_AUTH: "${REDIS_QUEUE_PASSWORD:?}"}
+    command: [sh, -c, 'exec redis-server --requirepass "$$REDISCLI_AUTH" --appendonly yes --appendfsync everysec --maxmemory 192mb --maxmemory-policy noeviction']
+    volumes: ["redis_queue:/data"]
+    networks: [queue_data]
+    mem_limit: 256m
+    healthcheck:
+      test: [CMD-SHELL, "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+
+  rabbitmq:
+    <<: *service
+    image: rabbitmq:3.13-management-alpine@sha256:606d8c0d6b3c18d1da9afc53bc7cdb2a8d5486df91b5a9830e9e07626c9ae281
+    hostname: rabbitmq # el directorio de datos depende del nombre del nodo
+    environment:
+      BROKER_USER: ${RABBITMQ_USER:?}
+      BROKER_PASSWORD: ${RABBITMQ_PASSWORD:?}
+    entrypoint: [sh, /topology/start.sh]
+    volumes:
+      - rabbitmq:/var/lib/rabbitmq
+      - ./rabbitmq:/topology:ro
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-ticketguard.conf:ro
+    networks: [app, link]
+    mem_limit: 512m
+    healthcheck:
+      # La CLI de Erlang tarda más de 2 s en arrancar: excepción a los tiempos del SAD 4.3.
+      test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+networks:
+  edge: {name: ticketguard-edge}
+  app: {}
+  link: {name: ticketguard-link, external: true}
+  edge_socket: {internal: true}
+  queue_data: {internal: true}
+  payment_data: {internal: true}
+  auth_data: {internal: true}
+  catalog_data: {internal: true}
+  profile_data: {internal: true}
+  metrics: {internal: true}
+  logs_socket: {internal: true}
+  grafana_host: {} # sin otros contenedores: solo para publicar el puerto
+
+volumes:
+  payment_db: {}
+  auth_db: {}
+  catalog_db: {}
+  profile_db: {}
+  redis_queue: {}
+  rabbitmq: {}
+  prometheus: {}
+  loki: {}
+  promtail: {}

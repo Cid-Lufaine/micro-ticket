@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/payment.completed.v1.schema.json",
+  "title": "payment.completed",
+  "description": "Resultado definitivo del cobro. failure_code es null si SUCCEEDED.",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "payment.completed"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "payment-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "payment_id",
+        "order_id",
+        "status",
+        "failure_code"
+      ],
+      "properties": {
+        "payment_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "order_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "SUCCEEDED",
+            "FAILED"
+          ]
+        },
+        "failure_code": {
+          "enum": [
+            "declined",
+            "psp_timeout",
+            null
+          ]
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "d9b2d63d-a233-4123-847a-7ac09ca1d5b2",
+      "type": "payment.completed",
+      "schema_version": 1,
+      "occurred_at": "2026-12-05T20:00:00Z",
+      "producer": "payment-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "payment_id": "11111111-2222-4333-8444-555555555555",
+        "order_id": "4d5e6f70-8192-4a3b-b4c5-d6e7f8091a2b",
+        "status": "SUCCEEDED",
+        "failure_code": null
+      }
+    }
+  ]
+}

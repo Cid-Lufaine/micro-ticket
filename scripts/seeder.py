@@ -1,0 +1,277 @@
+"""Demo test data: accounts in auth-service, profiles and friendships in profile-service, events in catalog-service.
+
+  python seeder.py auto                       on stack start-up (`seeder` service): only if there is no data
+  bash scripts/run.sh seeder event --opens-in 40 [--queue-in 0] [--city Puebla]   a quick test event (catalog stub)
+  bash scripts/nuevo-evento.sh <queue_sec> <sale_sec>                             the same, with the queue set
+
+auto goes through the real services: catalog publishes event.published and profile publishes friendship.created.
+`event` keeps using the catalog stub (scripts/catalog.py): the verifiers create many events on the same day and
+venue, which catalog forbids (R13).
+
+Writes web-client/public/demo/demo.json: the events with their plan and each account's name and friends, read by
+the web client. It stores no tokens: the client signs in through auth-service.
+"""
+import argparse
+import asyncio
+import json
+import os
+import sys
+import time
+from datetime import UTC, datetime, timedelta
+from itertools import combinations
+from pathlib import Path
+
+import httpx
+
+import catalog as stub_catalog
+from stubkit import iso, message, publish
+from ticketguard_common.auth import issue_service_token
+
+AUTH = os.environ.get("AUTH_URL", "http://auth-service:8000")
+DEMO = Path("/demo/demo.json")
+PASSWORD = "TicketGuard2026"
+QUEUE_DEFAULT_MIN = 15  # QUEUE_OPENS_BEFORE_SALE_MIN de queue-service
+DOMAIN = "ticketguard.test"
+GROUPS = [["Ana", "Bruno", "Carla", "Diego", "Elena", "Fabián"],
+          ["Gabriela", "Hugo", "Irene", "Javier", "Karla", "Luis"]]
+MANAGER = {"name": "Marta (gerente)", "email": f"gerente@{DOMAIN}", "role": "manager", "verified": True}
+UNVERIFIED = {"name": "Samuel (sin verificar)", "email": f"sinverificar@{DOMAIN}", "role": "user",
+              "verified": False}
+# Parte de cada sala de la demo ya ocupada al empezar (IMP-47): no sale a la venta y el mapa la pinta ocupada.
+# Los eventos de prueba (seeder event, nuevo-evento.sh) salen completos: las pruebas e2e eligen asientos fijos.
+OCCUPIED_SHARE = 0.2
+
+
+def email(name: str) -> str:
+    plain = name.lower().translate(str.maketrans("áéíóúñ", "aeioun"))
+    return f"{plain}@{DOMAIN}"
+
+
+def wait_for_auth(http: httpx.Client) -> None:
+    deadline = time.monotonic() + 120
+    while True:
+        try:
+            if http.get("/health/ready").status_code == 200:
+                return
+        except httpx.HTTPError:
+            pass
+        if time.monotonic() > deadline:
+            sys.exit("auth-service no respondió en 2 min")
+        time.sleep(2)
+
+
+def login(http: httpx.Client, address: str) -> httpx.Response:
+    return http.post("/v1/auth/login", json={"email": address, "password": PASSWORD})
+
+
+def create(http: httpx.Client, person: dict) -> str:
+    """Crea la cuenta (o la reutiliza si quedó de un intento anterior) y devuelve su user_id."""
+    body = {"email": person["email"], "password": PASSWORD}
+    if person["role"] == "user" and person["verified"]:
+        r = http.post("/v1/auth/register", json=body)
+    else:
+        token = issue_service_token(os.environ["SERVICE_TOKEN_SECRET"], issuer="seeder",
+                                    audience="auth-service", scope="accounts:seed")
+        r = http.post("/internal/v1/accounts", headers={"Authorization": f"Bearer {token}"},
+                      json=body | {"role": person["role"], "verified": person["verified"]})
+    if r.status_code == 201:
+        return r.json()["user_id"]
+    if r.status_code == 409:
+        r = login(http, person["email"])
+        if r.status_code == 200:
+            return r.json()["user"]["user_id"]
+    sys.exit(f"No se pudo crear {person['email']}: {r.status_code} {r.text}")
+
+
+def event(name: str, city: str, venue: str, shape: str, opens: datetime, owner: str,
+          queue_opens: datetime | None = None, occupied_share: float = 0) -> tuple:
+    """El mensaje va sin coordenadas ni asientos ocupados; demo.json (el catálogo que ve el cliente) lleva el
+    plano completo y la lista de ocupados (off_sale)."""
+    zones, plan = stub_catalog.venue(shape)
+    off_sale = stub_catalog.occupied(zones, occupied_share, name) if occupied_share else set()
+    data = stub_catalog.published(name, stub_catalog.VENUES[shape][1], opens, shape, off_sale) | {"owner_id": owner}
+    if queue_opens is not None:
+        data["queue_opens_at"] = iso(queue_opens)
+    envelopes = [message("event.published", stub_catalog.PRODUCER, data),
+                 message("event.status_changed", stub_catalog.PRODUCER, {
+                     "event_id": data["event_id"], "status": "ON_SALE",
+                     "sale_opens_at": data["sale_opens_at"]})]
+    shown = data | {"city": city, "venue_name": venue, "capacity": stub_catalog.capacity(data), "zones": zones,
+                    "plan": plan, "off_sale": sorted(off_sale)}
+    return envelopes, shown
+
+
+def write(demo: dict) -> None:
+    DEMO.parent.mkdir(parents=True, exist_ok=True)
+    tmp = DEMO.with_suffix(".tmp")
+    tmp.write_text(json.dumps(demo, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(DEMO)
+
+
+# --- Real services (auto): accounts in auth, profiles and friendships in profile, events in catalog ---
+
+CATALOG = os.environ.get("CATALOG_URL", "http://catalog-service:8000")
+PROFILE = os.environ.get("PROFILE_URL", "http://profile-service:8000")
+# (name, catalog city id, venue shape, seconds from start-up until the sale opens)
+# theater: square, 900 seats · auditorium: fan, about 2,000 · stadium: ellipse, about 5,000
+CATALOG_EVENTS = [("Rock Night", "MTY", "auditorium", -60),
+                  ("Indie Festival", "CDMX", "stadium", 180),
+                  ("Symphony Orchestra", "GDL", "theater", 7200)]
+
+
+def wait_ready(http: httpx.Client, name: str) -> None:
+    deadline = time.monotonic() + 120
+    while True:
+        try:
+            if http.get("/health/ready").status_code == 200:
+                return
+        except httpx.HTTPError:
+            pass
+        if time.monotonic() > deadline:
+            sys.exit(f"{name} did not become ready within 2 min")
+        time.sleep(2)
+
+
+def check(r: httpx.Response, *expected: int) -> httpx.Response:
+    if r.status_code not in expected:
+        sys.exit(f"{r.request.method} {r.request.url.path}: {r.status_code} {r.text}")
+    return r
+
+
+def bearer(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def wait_profile(profile: httpx.Client, token: str) -> None:
+    """The profile appears when profile-service consumes user.registered."""
+    deadline = time.monotonic() + 60
+    while profile.get("/v1/profile/me", headers=bearer(token)).status_code == 404:
+        if time.monotonic() > deadline:
+            sys.exit("profile-service did not create the profiles (is user.registered flowing?)")
+        time.sleep(0.5)
+
+
+def befriend(profile: httpx.Client, group: list[dict]) -> int:
+    """Every pair of the group: one sends the request, the other accepts it (friendship.created)."""
+    for i, sender in enumerate(group):
+        for recipient in group[i + 1:]:
+            check(profile.post("/v1/friends/requests", json={"email": recipient["email"]},
+                               headers=bearer(sender["token"])), 202)
+    ids = {p["user_id"] for p in group}
+    accepted = 0
+    for person in group:
+        requests = check(profile.get("/v1/friends/requests", params={"limit": 100},
+                                     headers=bearer(person["token"])), 200).json()["items"]
+        for r in requests:
+            if r["sender_id"] in ids:
+                check(profile.post(f"/v1/friends/requests/{r['request_id']}:accept",
+                                   headers=bearer(person["token"])), 200)
+                accepted += 1
+    return accepted
+
+
+def catalog_event(catalog: httpx.Client, token: str, name: str, city: str, shape: str,
+                  opens: datetime) -> dict:
+    """Created and published by the manager through catalog, which sends event.published. Part of each
+    venue starts occupied (blocked_seats): it never goes on sale and the map paints it taken."""
+    venues = check(catalog.get("/v1/venues", params={"city": city}), 200).json()["items"]
+    venue = next(v for v in venues if v["shape"] == shape)
+    layout = check(catalog.get(f"/v1/venues/{venue['id']}/plan"), 200).json()
+    blocked = stub_catalog.occupied(layout["zones"], OCCUPIED_SHARE, name)
+    starts = opens + timedelta(days=30)
+    created = check(catalog.post("/v1/manager/events", headers=bearer(token), json={
+        "venue_id": venue["id"], "title": name, "event_date": starts.date().isoformat(),
+        "starts_at": iso(starts), "sale_opens_at": iso(opens),
+        "prices": [{"zone_id": z["zone_id"], "amount_minor": z["default_price_minor"]} for z in layout["zones"]],
+        "blocked_seats": sorted(blocked)}), 201).json()
+    check(catalog.patch(f"/v1/manager/events/{created['id']}", headers=bearer(token),
+                        json={"status": "ON_SALE"}), 200)
+    event = check(catalog.get(f"/v1/events/{created['id']}"), 200).json()
+    plan = check(catalog.get(f"/v1/events/{created['id']}/plan"), 200).json()
+    return {"event_id": event["id"], "owner_id": None, "venue_id": event["venue"]["id"], "name": name,
+            "venue_class": event["venue"]["venue_class"], "sale_opens_at": event["sale_opens_at"],
+            "starts_at": event["starts_at"], "city": event["venue"]["city"],
+            "venue_name": event["venue"]["name"], "capacity": event["venue"]["capacity"] - len(blocked),
+            "zones": plan["zones"], "plan": plan["plan"], "off_sale": plan["blocked_seats"]}
+
+
+def auto() -> None:
+    with (httpx.Client(base_url=AUTH, timeout=10) as http,
+          httpx.Client(base_url=CATALOG, timeout=10) as catalog,
+          httpx.Client(base_url=PROFILE, timeout=10) as profile):
+        wait_for_auth(http)
+        wait_ready(catalog, "catalog-service")
+        wait_ready(profile, "profile-service")
+        if login(http, MANAGER["email"]).status_code == 200:
+            if DEMO.exists():
+                print("Data already present: nothing created (deploy/reset-data.sh starts from scratch).")
+                return
+            sys.exit("Accounts exist but demo.json is missing: reset the data with deploy/reset-data.sh.")
+        now = datetime.now(UTC)
+        people = [{"name": n, "email": email(n), "role": "user", "verified": True, "group": g}
+                  for g, names in enumerate(GROUPS) for n in names] + [MANAGER, UNVERIFIED]
+        for person in people:
+            person["user_id"] = create(http, person)
+            person["token"] = check(login(http, person["email"]), 200).json()["access_token"]
+        for person in people:
+            wait_profile(profile, person["token"])
+            check(profile.patch("/v1/profile/me", json={"name": person["name"]},
+                                headers=bearer(person["token"])), 200)
+        friendships = 0
+        friends = {p["user_id"]: [] for p in people}
+        for g in range(len(GROUPS)):
+            group = [p for p in people if p.get("group") == g]
+            friendships += befriend(profile, group)
+            for a, b in combinations([p["user_id"] for p in group], 2):
+                friends[a].append(b)
+                friends[b].append(a)
+        manager = next(p for p in people if p["role"] == "manager")
+        events = []
+        for name, city, shape, opens_in in CATALOG_EVENTS:
+            shown = catalog_event(catalog, manager["token"], name, city, shape, now + timedelta(seconds=opens_in))
+            events.append(shown | {"owner_id": manager["user_id"]})
+    write({"generated_at": iso(now), "events": events,
+           "profiles": [{"user_id": p["user_id"], "name": p["name"], "email": p["email"],
+                         "role": p["role"], "friends": friends[p["user_id"]]} for p in people]})
+    print(f"Created {len(people)} accounts (password {PASSWORD}), {friendships} friendships in profile-service "
+          f"and {len(events)} events published by catalog-service.")
+    for e in events:
+        print(f"  {e['name']} ({e['city']}, {e['plan']['shape']}): {e['capacity']} on sale, "
+              f"{len(e['off_sale'])} taken; opens {e['sale_opens_at']}")
+
+
+def new_event(opens_in: int, city: str, queue_in: int | None = None) -> None:
+    if queue_in is not None and not 0 <= queue_in <= opens_in:
+        sys.exit("La fila debe abrir entre ahora y el inicio de la venta (0 <= fila <= venta).")
+    demo = json.loads(DEMO.read_text(encoding="utf-8"))
+    manager = next(p["user_id"] for p in demo["profiles"] if p["role"] == "manager")
+    now = datetime.now(UTC)
+    name = f"Concierto {now:%H:%M:%S}"
+    queue_opens = None if queue_in is None else now + timedelta(seconds=queue_in)
+    messages, shown = event(name, city, "Teatro de pruebas", "teatro", now + timedelta(seconds=opens_in), manager,
+                            queue_opens)
+    asyncio.run(publish(messages))
+    demo["events"].insert(0, shown)
+    write(demo)
+    queue = shown.get("queue_opens_at", f"{QUEUE_DEFAULT_MIN} min antes de la venta")
+    print(f"event_id={shown['event_id']} name={name} queue_opens_at={queue} sale_opens_at={shown['sale_opens_at']}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="seeder")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("auto")
+    e = sub.add_parser("event")
+    e.add_argument("--opens-in", type=int, default=60, help="segundos hasta la apertura")
+    e.add_argument("--queue-in", type=int, help="segundos hasta que abre la fila (por omisión, "
+                                                    f"{QUEUE_DEFAULT_MIN} min antes de la venta)")
+    e.add_argument("--city", default="Puebla")
+    args = parser.parse_args()
+    if args.cmd == "auto":
+        auto()
+    else:
+        new_event(args.opens_in, args.city, args.queue_in)
+
+
+if __name__ == "__main__":
+    main()

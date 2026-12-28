@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/friendship.removed.v1.schema.json",
+  "title": "friendship.removed",
+  "description": "Amistad eliminada.",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "friendship.removed"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "profile-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "user_id",
+        "friend_id",
+        "since"
+      ],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "friend_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$",
+          "description": "Fecha de la amistad aceptada (R4)."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "d9b2d63d-a233-4123-847a-7ac09ca1d5b2",
+      "type": "friendship.removed",
+      "schema_version": 1,
+      "occurred_at": "2026-12-05T20:00:00Z",
+      "producer": "profile-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "user_id": "7a1c9a50-13a3-4d0e-8c5e-2f6d1b0a9c11",
+        "friend_id": "11111111-2222-4333-8444-555555555555",
+        "since": "2026-11-01T10:00:00Z"
+      }
+    }
+  ]
+}

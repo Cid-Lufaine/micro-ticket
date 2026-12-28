@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/event.published.v1.schema.json",
+  "title": "event.published",
+  "description": "Evento publicado con su distribución de asientos. La capacidad es el número total de asientos.",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "event.published"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "catalog-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "owner_id",
+        "venue_id",
+        "sale_opens_at",
+        "starts_at",
+        "zones"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "owner_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "venue_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "venue_class": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "sale_opens_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "queue_opens_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$",
+          "description": "Opcional. Apertura de la fila; no puede ser posterior a sale_opens_at. Si falta, la fila abre QUEUE_OPENS_BEFORE_SALE_MIN antes de sale_opens_at."
+        },
+        "starts_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "zones": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "zone_id",
+              "price",
+              "rows"
+            ],
+            "properties": {
+              "zone_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "price": {
+                "type": "object",
+                "required": [
+                  "amount_minor",
+                  "currency"
+                ],
+                "properties": {
+                  "amount_minor": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "currency": {
+                    "const": "MXN"
+                  }
+                }
+              },
+              "rows": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "row_id",
+                    "seats"
+                  ],
+                  "properties": {
+                    "row_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "seats": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "seat_id",
+                          "number"
+                        ],
+                        "properties": {
+                          "seat_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Único dentro del evento."
+                          },
+                          "number": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "Posición en la fila; contiguos = números consecutivos."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "d9b2d63d-a233-4123-847a-7ac09ca1d5b2",
+      "type": "event.published",
+      "schema_version": 1,
+      "occurred_at": "2026-12-05T20:00:00Z",
+      "producer": "catalog-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "event_id": "b3a1f0d2-7c44-4e0a-9a6e-1d2c3b4a5f60",
+        "owner_id": "7a1c9a50-13a3-4d0e-8c5e-2f6d1b0a9c11",
+        "venue_id": "11111111-2222-4333-8444-555555555555",
+        "name": "Concierto de prueba",
+        "venue_class": "C",
+        "sale_opens_at": "2026-12-05T20:00:00Z",
+        "starts_at": "2027-01-15T02:00:00Z",
+        "zones": [
+          {
+            "zone_id": "B1",
+            "name": "Balcón 1",
+            "price": {
+              "amount_minor": 120000,
+              "currency": "MXN"
+            },
+            "rows": [
+              {
+                "row_id": "B1-R05",
+                "seats": [
+                  {
+                    "seat_id": "B1-R05-S12",
+                    "number": 12
+                  },
+                  {
+                    "seat_id": "B1-R05-S13",
+                    "number": 13
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

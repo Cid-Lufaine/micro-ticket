@@ -1,0 +1,30 @@
+# 503 service_unavailable en problem+json cuando no hay backend sano (SAD S4).
+# - Sin contenedores sanos para Docker (o detenidos): su router desaparece y responde "unavailable".
+# - Contenedores que no pasan el health check de Traefik: "reservation-or-problem" conmuta a problem.
+# - Conexión fallida antes de detectar la caída: 502/504 se reescribe como 503.
+# Los 503 propios de reservation (payment_unavailable...) pasan intactos: solo se capturan 502 y 504.
+http:
+  routers:
+    unavailable:
+      rule: PathPrefix(`/v1`)
+      priority: 1
+      entryPoints: [web]
+      service: problem
+  middlewares:
+    bad-gateway:
+      errors:
+        status: ["502", "504"]
+        statusRewrites: {"502": 503, "504": 503}
+        service: problem
+        query: /
+  services:
+    reservation-or-problem:
+      failover:
+        service: reservation@docker
+        fallback: problem
+        healthCheck: {}
+    problem:
+      loadBalancer:
+        servers:
+          - url: http://problem:8080
+        healthCheck: {path: /health, interval: 5s, timeout: 2s}

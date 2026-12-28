@@ -1,0 +1,106 @@
+# Rutas del api-gateway (SAD 4.2). Lo que no está aquí (/internal, /psp, /metrics...) responde 404.
+# Límites por cuenta (cabecera Authorization). Cada instancia lleva su contador: estos valores son la mitad
+# del total previsto, para 2 réplicas (IMP-26). Cambiarlos si cambia deploy.replicas.
+http:
+  routers:
+    # La ruta real la publican las etiquetas de queue-service; esta responde si no queda ninguna instancia sana.
+    queues-unavailable:
+      rule: PathPrefix(`/v1/queues`)
+      priority: 1
+      entryPoints: [web]
+      service: problem
+    # catalog-service: the real routes come from its labels; these answer when no instance is healthy.
+    catalog-unavailable:
+      rule: PathPrefix(`/v1/cities`) || PathPrefix(`/v1/venues`) || PathPrefix(`/v1/events`) || PathPrefix(`/v1/manager`)
+      priority: 1
+      entryPoints: [web]
+      service: problem
+    # profile-service (one instance, off the purchase path).
+    profile:
+      rule: PathPrefix(`/v1/profile`) || PathPrefix(`/v1/friends`)
+      entryPoints: [web]
+      service: profile-or-problem
+      middlewares: [bad-gateway, limited, account]
+    # auth-service (Fase 6). Sin el límite por Authorization (login no la lleva): auth limita por correo y
+    # sus 429 pasan tal cual (IMP-39).
+    auth:
+      rule: PathPrefix(`/v1/auth`) || Path(`/.well-known/jwks.json`)
+      entryPoints: [web]
+      service: auth-or-problem
+      middlewares: [bad-gateway]
+    # Más estricto: intentos de retención.
+    holds-create:
+      rule: Method(`POST`) && Path(`/v1/holds`) && HeaderRegexp(`X-Event-ID`, `^[0-9a-fA-F-]{36}$`)
+      priority: 1000
+      entryPoints: [web]
+      service: event-or-problem
+      middlewares: [bad-gateway, limited, account-holds]
+    purchases:
+      rule: >-
+        (PathPrefix(`/v1/holds`) || PathPrefix(`/v1/orders`) || PathPrefix(`/v1/tickets/`)
+        || PathPrefix(`/v1/seat-map/`) || PathPrefix(`/v1/beneficiaries/`))
+        && HeaderRegexp(`X-Event-ID`, `^[0-9a-fA-F-]{36}$`)
+      entryPoints: [web]
+      service: event-or-problem
+      middlewares: [bad-gateway, limited, account]
+    # "Mis tickets" no lleva X-Event-ID; en la demo hay un solo stack de evento.
+    my-tickets:
+      rule: Path(`/v1/tickets`)
+      entryPoints: [web]
+      service: event-or-problem
+      middlewares: [bad-gateway, limited, account]
+  middlewares:
+    account:
+      rateLimit:
+        average: 5
+        burst: 10
+        sourceCriterion: {requestHeaderName: Authorization}
+    account-holds:
+      rateLimit:
+        average: 1
+        period: 2s
+        burst: 5
+        sourceCriterion: {requestHeaderName: Authorization}
+    # Ningún servicio responde 429, 502 ni 504: solo se reescribe lo que produce el gateway.
+    limited:
+      errors:
+        status: ["429"]
+        service: problem
+        query: /too-many-requests
+    bad-gateway:
+      errors:
+        status: ["502", "504"]
+        statusRewrites: {"502": 503, "504": 503}
+        service: problem
+        query: /
+  services:
+    queue-or-problem:
+      failover: {service: queue@docker, fallback: problem, healthCheck: {}}
+    event-or-problem:
+      failover: {service: event-gateway, fallback: problem, healthCheck: {}}
+    catalog-or-problem:
+      failover: {service: catalog@docker, fallback: problem, healthCheck: {}}
+    profile-or-problem:
+      failover: {service: profile, fallback: problem, healthCheck: {}}
+    profile:
+      loadBalancer:
+        servers:
+          - url: http://profile-service:8000
+        healthCheck: {path: /health/ready, interval: 5s, timeout: 2s}
+    auth-or-problem:
+      failover: {service: auth, fallback: problem, healthCheck: {}}
+    auth:
+      loadBalancer:
+        servers:
+          - url: http://auth-service:8000
+        healthCheck: {path: /health/ready, interval: 5s, timeout: 2s}
+    event-gateway:
+      loadBalancer:
+        servers:
+          - url: http://event-gateway:8080
+        healthCheck: {path: /ping, port: 8082, interval: 5s, timeout: 2s}
+    problem:
+      loadBalancer:
+        servers:
+          - url: http://problem:8080
+        healthCheck: {path: /health, interval: 5s, timeout: 2s}

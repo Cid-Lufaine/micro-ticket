@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/user.registered.v1.schema.json",
+  "title": "user.registered",
+  "description": "Cuenta creada (UC03). La verificación del correo se da por hecha en la demo. La consume profile-service (fuera de esta sección).",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "user.registered"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "auth-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "user_id",
+        "email",
+        "role",
+        "registered_at"
+      ],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "role": {
+          "enum": [
+            "user",
+            "manager"
+          ]
+        },
+        "registered_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "0b6f1c1e-6a51-4b8e-9a54-2f2a6c3d9e10",
+      "type": "user.registered",
+      "schema_version": 1,
+      "occurred_at": "2026-12-07T10:00:00Z",
+      "producer": "auth-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "user_id": "7a1c9a50-13a3-4d0e-8c5e-2f6d1b0a9c11",
+        "email": "ana@ticketguard.test",
+        "role": "user",
+        "registered_at": "2026-12-07T10:00:00Z"
+      }
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+"""Cobro idempotente por order_id, resolución de cobros PENDING y reembolso."""
+import asyncio
+import hashlib
+import json
+import logging
+import uuid
+from datetime import timedelta
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from ticketguard_common.context import correlation_id, current_correlation_id
+from ticketguard_common.errors import ProblemError, not_found
+from ticketguard_common.messaging.envelope import Envelope
+from ticketguard_common.messaging.sql import add_to_outbox
+
+from . import metrics
+from .psp import Psp, Result
+from .settings import Settings
+
+log = logging.getLogger("ticketguard.payments")
+COLUMNS = "id, order_id, status, amount_minor, failure_code"
+FINAL = {Result.APPROVED: ("SUCCEEDED", None), Result.DECLINED: ("FAILED", "declined"),
+         Result.NOT_CHARGED: ("FAILED", "psp_timeout")}
+
+
+def present(row) -> dict:
+    return {"id": str(row.id), "order_id": str(row.order_id), "status": row.status,
+            "amount": {"amount_minor": row.amount_minor, "currency": "MXN"},
+            "failure_code": row.failure_code}
+
+
+class PaymentService:
+    def __init__(self, sessions: async_sessionmaker[AsyncSession], psp: Psp, settings: Settings):
+        self.sessions, self.psp, self.s = sessions, psp, settings
+
+    async def create(self, order_id: uuid.UUID, amount: int, method: dict) -> tuple[dict, bool]:
+        """(pago, repetido). El cobro queda registrado PENDING antes de llamar a la pasarela."""
+        # Solo el hash del cuerpo: los datos del medio de pago no se guardan (R11).
+        digest = hashlib.sha256(json.dumps(
+            [str(order_id), amount, method], sort_keys=True).encode()).hexdigest()
+        wait = timedelta(seconds=self.s.psp_timeout_sec + self.s.psp_resolve_interval_sec)
+        async with self.sessions.begin() as session:
+            new = (await session.execute(text(
+                "INSERT INTO payments (id, order_id, request_hash, amount_minor, correlation_id, "
+                "next_check_at) VALUES (:id, :o, :h, :a, :c, clock_timestamp() + :wait) "
+                f"ON CONFLICT (order_id) DO NOTHING RETURNING {COLUMNS}"),
+                {"id": uuid.uuid4(), "o": order_id, "h": digest, "a": amount,
+                 "c": current_correlation_id(), "wait": wait})).first()
+            if new is None:
+                old = (await session.execute(text(
+                    f"SELECT request_hash, {COLUMNS} FROM payments WHERE order_id = :o"),
+                    {"o": order_id})).one()
+                if old.request_hash != digest:
+                    raise ProblemError(422, "idempotency_key_reuse", "Idempotency key reused",
+                                       "The order was already charged with a different body.")
+                return present(old), True
+        result = await self.psp.charge(new.id, amount, method["token"])
+        return await self._complete(new.id, result), False
+
+    async def _complete(self, payment_id: uuid.UUID, result: Result) -> dict:
+        """PENDING → final una sola vez, con payment.completed en la misma transacción."""
+        final, changed = FINAL.get(result), None
+        async with self.sessions.begin() as session:
+            if final is not None:
+                changed = (await session.execute(text(
+                    "UPDATE payments SET status = :s, failure_code = :f, "
+                    "completed_at = clock_timestamp() WHERE id = :id AND status = 'PENDING' "
+                    f"RETURNING correlation_id, {COLUMNS}"),
+                    {"s": final[0], "f": final[1], "id": payment_id})).first()
+            if changed is not None:
+                await add_to_outbox(session, Envelope(
+                    type="payment.completed", producer="payment-service",
+                    correlation_id=changed.correlation_id, data={
+                        "payment_id": str(changed.id), "order_id": str(changed.order_id),
+                        "status": changed.status, "failure_code": changed.failure_code}))
+            row = changed or (await session.execute(text(
+                f"SELECT {COLUMNS} FROM payments WHERE id = :id"), {"id": payment_id})).one()
+        if changed is not None:
+            metrics.PAYMENTS.labels(changed.status, changed.failure_code or "").inc()
+            log.info("Cobro %s", changed.status, extra={"order_id": str(changed.order_id)})
+        return present(row)
+
+    async def find(self, *, payment_id: uuid.UUID | None = None,
+                   order_id: uuid.UUID | None = None) -> dict:
+        where, value = ("id = :v", payment_id) if payment_id else ("order_id = :v", order_id)
+        async with self.sessions() as session:
+            row = (await session.execute(text(
+                f"SELECT {COLUMNS} FROM payments WHERE {where}"), {"v": value})).first()
+        if row is None:
+            raise not_found()
+        return present(row)
+
+    async def refund(self, payment_id: uuid.UUID) -> dict:
+        async with self.sessions.begin() as session:
+            row = (await session.execute(text(
+                "UPDATE payments SET status = 'REFUNDED', refunded_at = clock_timestamp() "
+                f"WHERE id = :id AND status = 'SUCCEEDED' RETURNING {COLUMNS}"),
+                {"id": payment_id})).first()
+        if row is not None:
+            metrics.REFUNDS.inc()
+            log.info("Reembolso", extra={"order_id": str(row.order_id)})
+            return present(row)
+        found = await self.find(payment_id=payment_id)
+        if found["status"] != "REFUNDED":
+            raise ProblemError(409, "invalid_transition", "Invalid transition",
+                               "The payment is not SUCCEEDED.")
+        return found
+
+    # --- Cobros PENDING (tarea de fondo) ---------------------------------------
+
+    async def run_resolver(self) -> None:
+        while True:
+            await self.resolve()
+            await asyncio.sleep(self.s.psp_resolve_interval_sec / 2)
+
+    async def resolve(self) -> int:
+        """Pregunta a la pasarela por los cobros sin resultado (también tras una caída propia)."""
+        async with self.sessions.begin() as session:
+            due = (await session.execute(text(
+                "UPDATE payments SET next_check_at = clock_timestamp() + :wait WHERE id IN ("
+                "SELECT id FROM payments WHERE status = 'PENDING' "
+                "AND next_check_at <= clock_timestamp() ORDER BY next_check_at LIMIT 20 "
+                "FOR NO KEY UPDATE SKIP LOCKED) RETURNING id, correlation_id, "
+                "created_at < clock_timestamp() - CAST(:settled AS interval) AS settled"),
+                {"wait": timedelta(seconds=self.s.psp_resolve_interval_sec),
+                 "settled": timedelta(seconds=self.s.psp_not_found_after_sec)})).all()
+        results = await asyncio.gather(*(self.psp.find(r.id) for r in due))
+        for r, result in zip(due, results, strict=True):
+            # Un 404 reciente podría ser un cobro que todavía viaja hacia la pasarela.
+            if result is Result.UNKNOWN or (result is Result.NOT_CHARGED and not r.settled):
+                continue
+            token = correlation_id.set(r.correlation_id)
+            try:
+                await self._complete(r.id, result)
+            finally:
+                correlation_id.reset(token)
+        return len(due)

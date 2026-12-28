@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/admission.granted.v1.schema.json",
+  "title": "admission.granted",
+  "description": "Pase de admisión emitido (D1). Fecha límite común de inactividad (D4b).",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "admission.granted"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "queue-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "user_id",
+        "pass_id",
+        "inactive_expires_at"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "pass_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22,64}$",
+          "description": "Valor opaco del pase de admisión (X-Admission-Pass). No registrar en logs."
+        },
+        "inactive_expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "d9b2d63d-a233-4123-847a-7ac09ca1d5b2",
+      "type": "admission.granted",
+      "schema_version": 1,
+      "occurred_at": "2026-12-05T20:00:00Z",
+      "producer": "queue-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "event_id": "b3a1f0d2-7c44-4e0a-9a6e-1d2c3b4a5f60",
+        "user_id": "7a1c9a50-13a3-4d0e-8c5e-2f6d1b0a9c11",
+        "pass_id": "kR3n0yXw5mQb7TzV1cLd9A",
+        "inactive_expires_at": "2026-12-05T20:10:00Z"
+      }
+    }
+  ]
+}

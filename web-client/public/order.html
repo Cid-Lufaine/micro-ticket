@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tu orden — TicketGuard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/order.js"></script>
+</head>
+<body>
+<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">Mis tickets</a><span id="who" class="soft"></span></header>
+<main>
+<div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+<section id="pending" class="narrow card center" hidden>
+  <h1>Estamos confirmando tu pago</h1>
+  <p><strong>No pagues otra vez.</strong> Tus asientos siguen reservados mientras consultamos a la pasarela (hasta 2 minutos).</p>
+  <p id="wait" class="soft"></p>
+</section>
+<section id="paid" class="narrow card center" hidden>
+  <h1 class="ok">✓ Compra confirmada</h1>
+  <p id="summary"></p>
+  <div class="actions"><a class="button primary" href="/tickets.html">Ver mis tickets</a></div>
+</section>
+<section id="failed" class="narrow card center" hidden>
+  <h1>La compra no se completó</h1>
+  <p id="why"></p>
+  <p id="left" class="soft"></p>
+  <div class="actions"><button id="next" class="primary" hidden>Continuar</button></div>
+</section>
+</main>
+</body>
+</html>

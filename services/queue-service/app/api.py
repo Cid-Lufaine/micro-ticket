@@ -1,0 +1,94 @@
+"""API pública de la fila (UC07, UC08)."""
+import math
+import uuid
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, FastAPI, Response
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import OutOfMemoryError
+from redis.exceptions import TimeoutError as RedisTimeoutError
+
+from ticketguard_common.auth import CurrentUser, VerifiedUser
+from ticketguard_common.errors import (ProblemError, not_found, problem_response,
+                                       service_unavailable)
+
+from . import metrics
+from .store import Entry, QueueStore
+
+QUEUE_FULL_RETRY_SEC = 120
+
+
+def poll_after(position: int, rate: int) -> int:
+    """De 2 a 10 s: un cuarto de la espera estimada."""
+    return min(10, max(2, math.ceil(position / rate / 4)))
+
+
+def _iso(ms: str) -> str:
+    return datetime.fromtimestamp(int(ms) / 1000, UTC).isoformat(
+        timespec="milliseconds").replace("+00:00", "Z")
+
+
+def present(event: str, entry: Entry) -> dict:
+    f = entry.fields
+    body = {"entry_id": f["entry_id"], "event_id": event, "status": f["status"],
+            "joined_at": _iso(f["joined_at"])}
+    if entry.status == "WAITING" and entry.position:
+        body |= {"position": entry.position, "poll_after": poll_after(entry.position, entry.rate)}
+    elif entry.status == "ADMITTED":
+        body["admission_pass"] = f["pass_id"]
+        if "first_hold_seen" not in f:  # después de la primera retención ya no vence por tiempo
+            body["inactive_expires_at"] = _iso(f["inactive_expires_at"])
+    elif "ended_reason" in f:
+        body["ended_reason"] = f["ended_reason"]
+    if (s := entry.social) is not None:  # IMP-48: solo en GET, y solo los campos que aplican
+        if s.friends_admitted:
+            body["friends_admitted"] = s.friends_admitted
+        if s.holder_ticket:
+            body["holder_ticket"] = s.holder_ticket
+        if s.purchased:
+            body["has_purchased"] = True
+    return body
+
+
+def install_api(app: FastAPI, store: QueueStore) -> None:
+    router = APIRouter(prefix="/v1/queues/{event_id}/entries")
+
+    @router.post("")
+    async def join(event_id: uuid.UUID, user: VerifiedUser, response: Response):
+        event = str(event_id)
+        code, entry = await store.join(event, user.user_id)
+        if code == "NOT_FOUND":
+            raise ProblemError(404, "event_not_found", "Event not found")
+        if code == "NOT_OPEN":
+            raise ProblemError(409, "queue_not_open", "Queue not open")
+        if code == "FULL":
+            metrics.QUEUE_FULL.labels(event).inc()
+            raise ProblemError(503, "queue_full", "Queue is full", "Try again in a few minutes.",
+                               retry_after=QUEUE_FULL_RETRY_SEC)
+        if code == "CREATED" and entry.status == "ADMITTED":  # paso directo
+            metrics.ADMISSIONS.labels(event).inc()
+        response.status_code = 202 if code == "CREATED" else 200
+        response.headers["Cache-Control"] = "no-store"
+        return present(event, entry)
+
+    @router.get("/{entry_id}")
+    async def read(event_id: uuid.UUID, entry_id: uuid.UUID, user: CurrentUser,
+                   response: Response):
+        entry = await store.get(str(event_id), user.user_id, str(entry_id))
+        if entry is None:
+            raise not_found()
+        response.headers["Cache-Control"] = "no-store"
+        return present(str(event_id), entry)
+
+    @router.delete("/{entry_id}", status_code=204)
+    async def leave(event_id: uuid.UUID, entry_id: uuid.UUID, user: CurrentUser):
+        if not await store.leave(str(event_id), user.user_id, str(entry_id)):
+            raise not_found()
+
+    app.include_router(router)
+
+    async def unavailable(_, exc):
+        return problem_response(service_unavailable(retry_after=5))
+
+    for error in (RedisConnectionError, RedisTimeoutError, OutOfMemoryError):
+        app.add_exception_handler(error, unavailable)

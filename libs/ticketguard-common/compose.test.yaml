@@ -1,0 +1,31 @@
+# docker compose -f libs/ticketguard-common/compose.test.yaml run --rm --build tests
+# docker compose -f libs/ticketguard-common/compose.test.yaml down -v
+name: ticketguard-test
+services:
+  tests:
+    build: {context: ., dockerfile: Dockerfile.test}
+    environment:
+      TEST_AMQP_URL: amqp://test:test@rabbitmq/
+      TEST_DB_URL: postgresql+psycopg://test:test@postgres/test
+      TEST_REDIS_URL: redis://redis/0
+    volumes: ["../../contracts:/contracts:ro", "../../deploy/platform/rabbitmq:/topology:ro", "../../services:/services:ro"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+  postgres:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment: {POSTGRES_USER: test, POSTGRES_PASSWORD: test}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: {test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U test"], interval: 2s, retries: 20}
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    healthcheck: {test: [CMD, redis-cli, ping], interval: 2s, retries: 20}
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine@sha256:606d8c0d6b3c18d1da9afc53bc7cdb2a8d5486df91b5a9830e9e07626c9ae281
+    entrypoint: [sh, /topology/start.sh]
+    environment: {BROKER_USER: test, BROKER_PASSWORD: test}
+    volumes:
+      - ../../deploy/platform/rabbitmq:/topology:ro
+      - ../../deploy/platform/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-ticketguard.conf:ro
+    healthcheck: {test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity], interval: 5s, timeout: 10s, retries: 20}

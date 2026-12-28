@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/event.status_changed.v1.schema.json",
+  "title": "event.status_changed",
+  "description": "Cambio del estado de venta.",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "event.status_changed"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "catalog-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "status",
+        "sale_opens_at"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ON_SALE",
+            "PAUSED",
+            "CANCELLED",
+            "CLOSED"
+          ]
+        },
+        "sale_opens_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "d9b2d63d-a233-4123-847a-7ac09ca1d5b2",
+      "type": "event.status_changed",
+      "schema_version": 1,
+      "occurred_at": "2026-12-05T20:00:00Z",
+      "producer": "catalog-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "event_id": "b3a1f0d2-7c44-4e0a-9a6e-1d2c3b4a5f60",
+        "status": "ON_SALE",
+        "sale_opens_at": "2026-12-05T20:00:00Z"
+      }
+    }
+  ]
+}

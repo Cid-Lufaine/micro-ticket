@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TicketGuard — User &amp; Manager Portal</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L4 5v6c0 5.5 3.4 10.3 8 11 4.6-.7 8-5.5 8-11V5l-8-3z"/>
+          <path d="M9 12l2 2 4-4"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">TicketGuard</div>
+        <div id="topbar-subtitle" class="brand-sub">Named Event Ticketing Platform</div>
+      </div>
+    </div>
+
+    <!-- Role-specific navigation (populated dynamically on login) -->
+    <nav id="main-nav" class="nav-tabs hidden" aria-label="Main navigation"></nav>
+
+    <div class="topbar-actions">
+      <div id="user-chip" class="user-chip hidden">
+        <span id="user-chip-role" class="role-badge">user</span>
+        <span id="user-chip-email" class="user-chip-email"></span>
+      </div>
+
+      <button id="btn-theme" class="icon-btn" type="button" title="Toggle light / dark mode" aria-label="Toggle theme">
+        <!-- Moon icon (shown in light mode) -->
+        <svg id="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+        <!-- Sun icon (shown in dark mode) -->
+        <svg id="icon-sun" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="5"/>
+          <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+          <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+      </button>
+
+      <button id="btn-logout" class="btn btn-outline btn-sm hidden" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- SCREEN 0: ACCESS (VISITOR -> LOGIN / REGISTER / RECOVER)          -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <section id="view-auth" class="auth-shell">
+      <div class="auth-card card">
+        <div class="auth-header">
+          <h1>Sign in to TicketGuard</h1>
+          <p class="muted">
+            Sign in to open your <strong>User</strong> or <strong>Manager</strong> portal based on your account role.
+          </p>
+        </div>
+
+        <div class="auth-switcher" role="tablist">
+          <button class="auth-tab active" data-auth-mode="login" type="button">Sign in</button>
+          <button class="auth-tab" data-auth-mode="register" type="button">Create account</button>
+          <button class="auth-tab" data-auth-mode="reset" type="button">Reset password</button>
+        </div>
+
+        <!-- Login Form (UC05) -->
+        <form id="form-login" class="auth-form">
+          <label class="field">
+            <span>Email address</span>
+            <input id="login-email" type="email" required autocomplete="email" placeholder="name@ticketguard.com" />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••" />
+          </label>
+          <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+        </form>
+
+        <!-- Register Form (UC03) -->
+        <form id="form-register" class="auth-form hidden">
+          <label class="field">
+            <span>Email address</span>
+            <input id="reg-email" type="email" required placeholder="new.user@ticketguard.com" />
+          </label>
+          <label class="field">
+            <span>Password (minimum 8 characters)</span>
+            <input id="reg-password" type="password" required minlength="8" placeholder="At least 8 characters" />
+          </label>
+          <label class="field">
+            <span>Confirm password</span>
+            <input id="reg-password-confirm" type="password" required minlength="8" placeholder="Re-enter your password" />
+          </label>
+          <label class="field">
+            <span>Account type</span>
+            <select id="reg-role">
+              <option value="user">User (buy tickets, manage friends &amp; profile)</option>
+              <option value="manager">Manager (administer own events &amp; profile)</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-primary btn-block">Create account</button>
+        </form>
+
+        <!-- Password Reset Form (UC04) -->
+        <div id="form-reset-wrap" class="auth-form hidden">
+          <form id="form-reset-request" class="stack-sm">
+            <label class="field">
+              <span>Account email</span>
+              <input id="reset-email" type="email" required placeholder="you@ticketguard.com" />
+            </label>
+            <button type="submit" class="btn btn-primary btn-block">Send reset link</button>
+            <p class="muted small">
+              For security, we always return a generic confirmation without revealing whether an email exists. Reset tokens expire after 1 hour.
+            </p>
+          </form>
+
+          <hr class="divider" />
+
+          <form id="form-reset-confirm" class="stack-sm">
+            <div class="small muted"><strong>Already have a reset token?</strong></div>
+            <label class="field">
+              <span>Reset token</span>
+              <input id="reset-token" type="text" required placeholder="UUID from reset link" />
+            </label>
+            <label class="field">
+              <span>New password (minimum 8 characters)</span>
+              <input id="reset-new-password" type="password" required minlength="8" placeholder="New password" />
+            </label>
+            <button type="submit" class="btn btn-outline btn-block">Confirm new password</button>
+          </form>
+        </div>
+
+        <details class="demo-accounts">
+          <summary>Demo accounts available</summary>
+          <p class="muted small">Shared demo password: <code>TicketGuard2026!</code></p>
+          <div class="demo-grid">
+            <button type="button" class="demo-btn" data-demo-email="alice@ticketguard.com">
+              <strong>Alice Dupont</strong>
+              <span>User · 49/50 friends (R4)</span>
+            </button>
+            <button type="button" class="demo-btn" data-demo-email="bob@ticketguard.com">
+              <strong>Bob Ramírez</strong>
+              <span>User · ~30 friends</span>
+            </button>
+            <button type="button" class="demo-btn" data-demo-email="manager@ticketguard.com">
+              <strong>Sofía Organizador</strong>
+              <span>Manager · Events portal</span>
+            </button>
+            <button type="button" class="demo-btn" data-demo-email="organizer@ticketguard.com">
+              <strong>Miguel Promotor</strong>
+              <span>Manager · Events portal</span>
+            </button>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- SCREEN 1: USER PORTAL (role === "user")                           -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <section id="view-user" class="portal hidden">
+      <!-- Sub-view: User Friends (UC06, R4, R5) -->
+      <div id="user-panel-friends" class="sub-panel">
+        <div class="page-head">
+          <div>
+            <h1>My Friends</h1>
+            <p class="muted">Manage your list of linked friends authorized to receive named tickets.</p>
+          </div>
+          <button id="btn-refresh-friends" class="btn btn-outline btn-sm" type="button">↻ Refresh</button>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi card">
+            <div class="kpi-label">Friend capacity (R4)</div>
+            <div class="kpi-value-row">
+              <span id="u-r4-count" class="kpi-val">0 / 50</span>
+              <span id="u-r4-badge" class="badge badge-blue">Available</span>
+            </div>
+            <div class="progress-track">
+              <div id="u-r4-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="kpi card">
+            <div class="kpi-label">Eligible for checkout (≥ 24 h)</div>
+            <div id="u-eligible-count" class="kpi-val text-ok">0</div>
+            <div class="muted small">Friendships existing at least 24 h before sale opening</div>
+          </div>
+
+          <div class="kpi card">
+            <div class="kpi-label">Incoming requests</div>
+            <div id="u-pending-count" class="kpi-val text-blue">0</div>
+            <div class="muted small">Awaiting your mutual acceptance (7-day expiry)</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- Left: Invite friend + Incoming pending requests -->
+          <div class="stack">
+            <div class="card">
+              <div class="card-head">
+                <h2>Add friend by email</h2>
+                <span class="badge badge-blue">Rule R5</span>
+              </div>
+              <form id="form-send-friend" class="stack-sm">
+                <label class="field">
+                  <span>Email address</span>
+                  <input id="friend-invite-email" type="email" required placeholder="friend@example.com" />
+                </label>
+                <div class="row gap-sm wrap">
+                  <button type="submit" class="btn btn-primary">Send request</button>
+                </div>
+                <p class="muted small">
+                  If the person does not have a TicketGuard account yet, an invitation is logged and the pending request links automatically upon registration (expires after 7 days).
+                </p>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Received requests</h2>
+                <span id="u-pending-pill" class="badge badge-amber">0 pending</span>
+              </div>
+              <div id="u-pending-list" class="item-list"></div>
+            </div>
+          </div>
+
+          <!-- Right: Confirmed Friends list -->
+          <div class="card">
+            <div class="card-head">
+              <h2>Friends list</h2>
+              <input id="u-friends-search" class="search-input" type="search" placeholder="Filter by name or email..." />
+            </div>
+            <div id="u-friends-list" class="item-list scroll-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-view: User Profile & Security (UC23 + change password) -->
+      <div id="user-panel-profile" class="sub-panel hidden">
+        <div class="page-head">
+          <div>
+            <h1>My User Profile</h1>
+            <p class="muted">Update your personal details and account password.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>Personal information</h2>
+              <span id="u-verified-badge" class="badge badge-ok">Verified account</span>
+            </div>
+            <form id="form-user-profile" class="stack-sm">
+              <label class="field">
+                <span>Email address</span>
+                <input id="u-prof-email" type="email" disabled />
+              </label>
+              <label class="field">
+                <span>Full name</span>
+                <input id="u-prof-name" type="text" placeholder="Your name" />
+              </label>
+              <div class="grid-2-tight">
+                <label class="field">
+                  <span>Phone</span>
+                  <input id="u-prof-phone" type="text" placeholder="+33 6 ..." />
+                </label>
+                <label class="field">
+                  <span>City</span>
+                  <input id="u-prof-city" type="text" placeholder="Pau, Bordeaux, Mexico City..." />
+                </label>
+              </div>
+              <div class="form-footer">
+                <button type="submit" class="btn btn-primary">Save changes</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Change password</h2>
+            </div>
+            <form id="form-user-password" class="stack-sm">
+              <label class="field">
+                <span>Current password</span>
+                <input id="u-pwd-current" type="password" required />
+              </label>
+              <label class="field">
+                <span>New password (minimum 8 characters)</span>
+                <input id="u-pwd-new" type="password" required minlength="8" />
+              </label>
+              <div class="form-footer">
+                <button type="submit" class="btn btn-outline">Update password</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-view: User Tickets & Checkout (UC10, UC11, UC13, UC14, R4, R7, R10, R11, R12) -->
+      <div id="user-panel-tickets" class="sub-panel hidden">
+        <div class="page-head">
+          <div>
+            <h1>Checkout &amp; My Tickets</h1>
+            <p class="muted">Assign 1–6 contiguous seats to eligible friends (≥ 24 h), pay via the simulated gateway, and manage issued tickets.</p>
+          </div>
+          <span id="u-attempts-badge" class="badge badge-blue">Attempts left: 3 / 3 (R10)</span>
+        </div>
+
+        <div class="grid-2">
+          <!-- Left: Checkout form (UC10 + UC11) -->
+          <div class="card">
+            <div class="card-head">
+              <h2>Checkout Simulator (UC10 · UC11)</h2>
+              <span class="badge badge-blue">R7 · R11</span>
+            </div>
+            <p class="muted small">
+              Demo event: <strong>TicketGuard Festival · Pau Arena · Zone B1</strong> ($1,200.00 MXN per seat).
+              The browser submits the order to the reservation facade, which calls <code>payment-service</code> internally with <code>X-Service-Token</code>.
+            </p>
+
+            <form id="form-checkout" class="stack-sm">
+              <div class="grid-2-tight">
+                <label class="field">
+                  <span>Contiguous seats (1–6 · R7)</span>
+                  <select id="co-seat-count">
+                    <option value="1">1 seat (B1-R05-S10)</option>
+                    <option value="2" selected>2 seats (S10 – S11)</option>
+                    <option value="3">3 seats (S10 – S12)</option>
+                    <option value="4">4 seats (S10 – S13)</option>
+                    <option value="5">5 seats (S10 – S14)</option>
+                    <option value="6">6 seats (S10 – S15)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Currency</span>
+                  <select id="co-currency">
+                    <option value="MXN" selected>MXN ($1,200 / seat)</option>
+                    <option value="EUR">EUR (€65 / seat)</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="stack-sm">
+                <div class="small muted"><strong>Beneficiaries (R3 · R4 ≥ 24 h · R6 named tickets):</strong></div>
+                <div id="co-beneficiaries" class="stack-sm"></div>
+              </div>
+
+              <label class="field">
+                <span>Simulated payment method</span>
+                <input id="co-card-token" type="text" value="tok_simulated_card_4242" required />
+              </label>
+
+              <div class="checkout-total">
+                <div>
+                  <div class="small muted">Total amount</div>
+                  <div id="co-total-display" class="kpi-val">$2,400.00 MXN</div>
+                </div>
+                <div class="row gap-sm">
+                  <button id="btn-co-pay" type="submit" class="btn btn-primary">Pay now</button>
+                  <button id="btn-co-reset-attempts" type="button" class="btn btn-outline btn-sm hidden">Re-join queue (reset 3 attempts)</button>
+                </div>
+              </div>
+            </form>
+
+            <!-- Explicit SAD outcome box: PAID / 402 Declined / 202 PAYMENT_UNCERTAIN -->
+            <div id="co-outcome" class="outcome-box hidden"></div>
+          </div>
+
+          <!-- Right: Issued Tickets with R12 Cancellation -> real refund -->
+          <div class="card">
+            <div class="card-head">
+              <h2>My Issued Tickets (UC13 · UC14)</h2>
+              <span id="u-tickets-count" class="badge badge-blue">0 tickets</span>
+            </div>
+            <p class="muted small">
+              Tickets are issued only after payment finishes as <code>SUCCEEDED</code> (<strong>R11</strong>).
+              Cancelling a ticket triggers a real idempotent refund per <code>ticket_id</code> in <code>payment-service</code> (<strong>R12</strong>).
+            </p>
+            <div id="u-tickets-list" class="item-list scroll-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- SCREEN 2: MANAGER PORTAL (role === "manager")                     -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <section id="view-manager" class="portal hidden">
+      <!-- Sub-view: Manager Events (UC16–UC20, R13–R15) -->
+      <div id="manager-panel-events" class="sub-panel">
+        <div class="page-head">
+          <div>
+            <h1>My Events</h1>
+            <p class="muted">Administer your own events exclusively: zone pricing, pause/resume sales, cancellations, and sales totals.</p>
+          </div>
+          <button class="btn btn-primary" type="button" disabled title="Available once catalog-service (P2) is connected">+ Create event</button>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi card">
+            <div class="kpi-label">Active own events</div>
+            <div class="kpi-val">—</div>
+            <div class="muted small">Only events created by this manager (R13)</div>
+          </div>
+          <div class="kpi card">
+            <div class="kpi-label">Tickets sold / held</div>
+            <div class="kpi-val">—</div>
+            <div class="muted small">Per-zone totals: free / held / sold (UC20)</div>
+          </div>
+          <div class="kpi card">
+            <div class="kpi-label">Sale lifecycle</div>
+            <div class="kpi-val-sm"><code>DRAFT → ON_SALE ⇄ PAUSED → CANCELLED</code></div>
+            <div class="muted small">A manager cannot manually close a sale</div>
+          </div>
+        </div>
+
+        <div class="card empty-module">
+          <span class="badge badge-blue">Integration with catalog-service (P2) &amp; reservation-service (P3)</span>
+          <h2>Event Management Panel (UC16 – UC20)</h2>
+          <p class="muted">
+            Your <strong>Manager</strong> account is authenticated with <code>role: "manager"</code>. Once P2 and P3 services are running, this panel connects directly to:
+          </p>
+          <div class="manager-capabilities">
+            <div class="cap-item">
+              <strong>UC16 · Create event (R13)</strong>
+              <p class="muted small">One event per venue per day (<code>POST /v1/manager/events</code>). Visible and editable by its owner only.</p>
+            </div>
+            <div class="cap-item">
+              <strong>UC17 · Pause or resume sale (R14)</strong>
+              <p class="muted small">Toggles <code>ON_SALE ⇄ PAUSED</code> up to 48 h before event start (<code>POST /v1/manager/events/{id}/pause|resume</code>).</p>
+            </div>
+            <div class="cap-item">
+              <strong>UC18 · Change zone prices (R14)</strong>
+              <p class="muted small">Allowed only while the event is in <code>DRAFT</code> or <code>PAUSED</code> state (<code>PATCH .../prices</code>).</p>
+            </div>
+            <div class="cap-item">
+              <strong>UC19 · Cancel event with 100% refund (R15)</strong>
+              <p class="muted small">Closes the virtual queue, releases holds, and triggers full asynchronous refunds (<code>POST .../cancel</code>).</p>
+            </div>
+            <div class="cap-item">
+              <strong>UC20 · Per-zone sales totals</strong>
+              <p class="muted small">Displays <code>free</code>, <code>held</code>, and <code>sold</code> counts per zone (<code>GET /v1/manager/events/{id}/sales</code>).</p>
+            </div>
+            <div class="cap-item">
+              <strong>Manager role boundary</strong>
+              <p class="muted small">Per <strong>UC06</strong> in the SAD, the Manager profile does not include a friends list or personal ticket checkout.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-view: Manager Profile & Security (UC23 + change password) -->
+      <div id="manager-panel-profile" class="sub-panel hidden">
+        <div class="page-head">
+          <div>
+            <h1>Manager Profile</h1>
+            <p class="muted">Organizer contact information and account password security.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>Organizer details</h2>
+              <span class="badge badge-blue">Role: Manager</span>
+            </div>
+            <form id="form-manager-profile" class="stack-sm">
+              <label class="field">
+                <span>Email address</span>
+                <input id="m-prof-email" type="email" disabled />
+              </label>
+              <label class="field">
+                <span>Full name</span>
+                <input id="m-prof-name" type="text" placeholder="Manager name" />
+              </label>
+              <div class="grid-2-tight">
+                <label class="field">
+                  <span>Phone</span>
+                  <input id="m-prof-phone" type="text" placeholder="+33 6 ..." />
+                </label>
+                <label class="field">
+                  <span>City</span>
+                  <input id="m-prof-city" type="text" placeholder="Paris, Mexico City..." />
+                </label>
+              </div>
+              <div class="form-footer">
+                <button type="submit" class="btn btn-primary">Save changes</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Change password</h2>
+            </div>
+            <form id="form-manager-password" class="stack-sm">
+              <label class="field">
+                <span>Current password</span>
+                <input id="m-pwd-current" type="password" required />
+              </label>
+              <label class="field">
+                <span>New password (minimum 8 characters)</span>
+                <input id="m-pwd-new" type="password" required minlength="8" />
+              </label>
+              <div class="form-footer">
+                <button type="submit" class="btn btn-outline">Update password</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+# Siempre en las corridas: redis-queue con un volumen propio, que se vacía al empezar.
+services:
+  redis-queue:
+    volumes: ["redis_load:/data"]
+volumes:
+  redis_load: {}

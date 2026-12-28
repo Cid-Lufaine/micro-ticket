@@ -1,0 +1,141 @@
+# Stack event (SAD 2.4): pasarela, reservation ×2 y su base. Arrancar con ./deploy/up.sh event.
+name: ticketguard-event
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+
+services:
+  event-gateway:
+    <<: *service
+    image: traefik:v3.7@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28
+    command:
+      - --entryPoints.web.address=:8080
+      - --entryPoints.ping.address=:8082
+      - --ping=true
+      - --ping.entryPoint=ping
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.docker=true
+      - --providers.docker.endpoint=tcp://socket-proxy:2375
+      - --providers.docker.exposedByDefault=false
+      - --serversTransport.forwardingTimeouts.dialTimeout=1s
+      - --providers.docker.network=ticketguard-event
+      - --providers.docker.constraints=Label(`ticketguard.gateway`,`event`)
+      - --global.sendAnonymousUsage=false
+      - --global.checkNewVersion=false
+      - --log.format=json
+      # Log de acceso: solo estos campos, nunca Authorization ni la IP (SAD 4.6).
+      - --accessLog=true
+      - --accessLog.format=json
+      - --accessLog.fields.defaultMode=drop
+      - --accessLog.fields.names.StartUTC=keep
+      - --accessLog.fields.names.RequestMethod=keep
+      - --accessLog.fields.names.RequestPath=keep
+      - --accessLog.fields.names.RouterName=keep
+      - --accessLog.fields.names.DownstreamStatus=keep
+      - --accessLog.fields.names.Duration=keep
+      - --accessLog.fields.headers.defaultMode=drop
+      - --accessLog.fields.headers.names.X-Request-Id=keep
+    volumes: ["./event-gateway:/etc/traefik/dynamic:ro"]
+    networks: [event, link, event_socket]
+    mem_limit: 512m
+    depends_on: [socket-proxy]
+    healthcheck:
+      test: [CMD, traefik, healthcheck, --ping, --ping.entryPoint=ping, --entryPoints.ping.address=:8082]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+
+  socket-proxy:
+    <<: *service
+    image: tecnativa/docker-socket-proxy:v0.4.2@sha256:1f3a6f303320723d199d2316a3e82b2e2685d86c275d5e3deeaf182573b47476
+    environment: {CONTAINERS: 1, EVENTS: 1, PING: 1, VERSION: 1, POST: 0, LOG_LEVEL: warning}
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    networks: [event_socket]
+    mem_limit: 64m
+
+  # Cuerpos problem+json de 503 y 429 que produce el propio gateway.
+  problem:
+    <<: *service
+    image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    volumes: ["../common/problem/problem.conf:/etc/nginx/conf.d/default.conf:ro"]
+    networks: [event]
+    mem_limit: 64m
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+
+  reservation-migrate:
+    image: ticketguard/reservation-service:0.1.0
+    build: &build {context: ../.., dockerfile: services/reservation-service/Dockerfile}
+    command: [python, -m, app.migrate]
+    restart: "no"
+    healthcheck: {disable: true}
+    environment: &env
+      DATABASE_URL: postgresql+psycopg://${RESERVATION_DB_USER:?}:${RESERVATION_DB_PASSWORD:?}@reservation-db:5432/reservation
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?}
+      HOLD_DURATION_SEC: ${HOLD_DURATION_SEC:-600}
+      MAX_FAILED_ATTEMPTS: ${MAX_FAILED_ATTEMPTS:-3}
+      EXPIRY_SWEEP_INTERVAL_SEC: ${EXPIRY_SWEEP_INTERVAL_SEC:-5}
+      HOLD_PAYING_EXTENSION_SEC: ${HOLD_PAYING_EXTENSION_SEC:-120}
+      RECONCILE_INTERVAL_SEC: ${RECONCILE_INTERVAL_SEC:-10}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks: [reservation_data]
+    depends_on:
+      reservation-db: {condition: service_healthy}
+
+  reservation-service:
+    <<: *service
+    image: ticketguard/reservation-service:0.1.0
+    build: *build
+    environment: *env
+    networks: [event, link, reservation_data]
+    mem_limit: 384m
+    deploy: {replicas: 2}
+    depends_on:
+      reservation-migrate: {condition: service_completed_successfully}
+    labels:
+      - traefik.enable=true
+      - ticketguard.gateway=event
+      - traefik.http.routers.reservation.rule=PathPrefix(`/v1/holds`) || PathPrefix(`/v1/orders`) || PathPrefix(`/v1/tickets`) || PathPrefix(`/v1/seat-map`) || PathPrefix(`/v1/beneficiaries`)
+      - traefik.http.routers.reservation.entryPoints=web
+      - traefik.http.routers.reservation.service=reservation-or-problem@file
+      - traefik.http.routers.reservation.middlewares=bad-gateway@file
+      - traefik.http.services.reservation.loadBalancer.server.port=8000
+      - traefik.http.services.reservation.loadBalancer.healthCheck.path=/health/ready
+      - traefik.http.services.reservation.loadBalancer.healthCheck.interval=5s
+      - traefik.http.services.reservation.loadBalancer.healthCheck.timeout=2s
+
+  reservation-db:
+    <<: *service
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_USER: ${RESERVATION_DB_USER:?}
+      POSTGRES_PASSWORD: ${RESERVATION_DB_PASSWORD:?}
+      POSTGRES_DB: reservation
+    volumes: ["reservation_db:/var/lib/postgresql/data"]
+    networks: [reservation_data]
+    mem_limit: 1g
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 20s
+
+networks:
+  event: {name: ticketguard-event}
+  link: {name: ticketguard-link, external: true}
+  event_socket: {internal: true}
+  # TB3: red privada; ni siquiera event-gateway alcanza la base.
+  reservation_data: {internal: true}
+
+volumes:
+  reservation_db: {}

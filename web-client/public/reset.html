@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Nueva contraseña — TicketGuard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/reset.js"></script>
+</head>
+<body>
+<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">Mis tickets</a><span id="who" class="soft"></span></header>
+<main>
+<div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+<section class="narrow card">
+  <h1>Nueva contraseña</h1>
+  <form id="form" class="stack">
+    <div><label for="password">Contraseña nueva (8 a 128 caracteres)</label><input id="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
+    <div><label for="confirm">Repítela</label><input id="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
+    <div class="actions"><button class="primary" id="submit">Guardar</button></div>
+  </form>
+  <div class="links"><a href="/forgot.html">Pedir otro enlace</a></div>
+</section>
+</main>
+</body>
+</html>

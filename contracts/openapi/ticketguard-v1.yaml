@@ -1,0 +1,1520 @@
+openapi: 3.1.0
+info:
+  title: TicketGuard API (fila virtual, venta y pago)
+  version: 1.0.0
+  description: |
+    Rutas de esta sección: auth-service (Fase 6), queue-service, reservation-service, payment-service y psp-sim.
+    Fuente: SAD v1.5 (3.1, 3.2) corregido por docs/decisiones-fila-venta.md.
+
+    Convenciones: JSON UTF-8, fechas ISO 8601 en UTC, UUID v4, importes en unidad menor (MXN).
+    Los errores usan application/problem+json (RFC 9457) con `code` estable.
+    Un recurso ajeno responde 404. Los clientes deben ignorar campos desconocidos.
+    La Idempotency-Key se comprueba ANTES que el pase de admisión.
+    Cualquier ruta /v1 puede responder 429 `too_many_requests` (límite por cuenta, más estricto en POST /v1/holds)
+    y 503 `service_unavailable` (sin backend sano, Retry-After: 10).
+    429 `too_many_requests` y 503 `service_unavailable` llevan Retry-After.
+servers:
+  - url: https://localhost
+    description: Entrada pública (Traefik); solo rutas /v1 y /.well-known/jwks.json
+tags:
+  - name: auth
+    description: Cuentas y tokens (UC03–UC05, SAD 3.2 y 4.5)
+  - name: auth-internal
+    description: Sin ruta pública; token de servicio (seeder)
+  - name: queue
+  - name: reservation
+  - name: payment-internal
+    description: Sin ruta pública; token de servicio
+  - name: psp-sim
+    description: Sin ruta pública; red interna
+  - name: catalog
+    description: Public catalogue (UC01, UC02); no token needed
+  - name: catalog-manager
+    description: Event administration (UC17, UC18); manager role
+  - name: profile
+    description: Personal data and friends (R4, R5)
+security:
+  - userToken: []
+
+paths:
+  /v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: Crear una cuenta (UC03); la verificación del correo se da por hecha
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Credentials'}}}}
+      responses:
+        '201':
+          description: Cuenta creada; publica user.registered
+          content: {application/json: {schema: {$ref: '#/components/schemas/Account'}}}
+        '409':
+          description: 'email_taken'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Iniciar sesión (UC05)
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Credentials'}}}}
+      responses:
+        '200':
+          description: Access token de 15 min y refresh token de 7 días
+          content: {application/json: {schema: {$ref: '#/components/schemas/TokenPair'}}}
+        '401':
+          description: 'invalid_credentials'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshToken
+      summary: Renovar la sesión; rota el refresh token (reutilizar uno ya usado revoca la sesión)
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/RefreshRequest'}}}}
+      responses:
+        '200':
+          description: Tokens nuevos
+          content: {application/json: {schema: {$ref: '#/components/schemas/TokenPair'}}}
+        '401':
+          description: 'invalid_refresh_token'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Cerrar la sesión (aditivo, IMP-37); revoca el refresh token y su familia
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/RefreshRequest'}}}}
+      responses:
+        '204': {description: 'Sesión cerrada (también si el token no existe)'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /v1/auth/password-reset:
+    post:
+      tags: [auth]
+      operationId: requestPasswordReset
+      summary: Pedir un enlace de recuperación (UC04); el enlace se escribe en el log
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ResetRequest'}}}}
+      responses:
+        '202': {description: 'Siempre, exista o no el correo'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /v1/auth/password-reset/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmPasswordReset
+      summary: Fijar una contraseña nueva con el enlace (un solo uso, 30 min)
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ResetConfirm'}}}}
+      responses:
+        '204': {description: 'Contraseña cambiada; todas las sesiones terminan'}
+        '410':
+          description: 'token_expired (vencido, usado o desconocido)'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /v1/auth/password:
+    post:
+      tags: [auth]
+      operationId: changePassword
+      summary: Cambiar la contraseña propia (exige la actual); todas las sesiones terminan
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PasswordChange'}}}}
+      responses:
+        '204': {description: Contraseña cambiada}
+        '401':
+          description: 'unauthorized (token) o invalid_credentials (contraseña actual)'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /.well-known/jwks.json:
+    get:
+      tags: [auth]
+      operationId: jwks
+      summary: Claves públicas RS256 (publicadas; la demo no verifica firmas, SAD 4.5)
+      security: []
+      responses:
+        '200':
+          description: JWK Set
+          content: {application/json: {schema: {type: object, required: [keys], properties: {keys: {type: array, items: {type: object}}}}}}
+
+  /internal/v1/accounts:
+    post:
+      tags: [auth-internal]
+      operationId: seedAccount
+      summary: Crear cuentas manager o sin verificar (solo el seeder, IMP-40)
+      security: [{serviceToken: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/SeedAccount'}}}}
+      responses:
+        '201':
+          description: Cuenta creada
+          content: {application/json: {schema: {$ref: '#/components/schemas/Account'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/InsufficientScope'}
+        '409':
+          description: 'email_taken'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /v1/queues/{eventId}/entries:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [queue]
+      operationId: joinQueue
+      summary: Unirse a la fila (UC07)
+      responses:
+        '200':
+          description: Ya tiene una entrada activa; se devuelve la misma
+          content: {application/json: {schema: {$ref: '#/components/schemas/QueueEntry'}}}
+        '202':
+          description: Entrada nueva (puede quedar ADMITTED por paso directo)
+          content: {application/json: {schema: {$ref: '#/components/schemas/QueueEntry'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/NotVerified'}
+        '404':
+          description: 'event_not_found'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '409':
+          description: 'queue_not_open'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503':
+          description: 'queue_full (3 × capacidad) o service_unavailable'
+          headers: {Retry-After: {$ref: '#/components/headers/RetryAfter'}}
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+
+  /v1/queues/{eventId}/entries/{entryId}:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+      - {name: entryId, in: path, required: true, schema: {type: string, format: uuid}}
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [queue]
+      operationId: getQueueEntry
+      summary: Consultar la posición (UC08)
+      responses:
+        '200':
+          description: Estado de la entrada
+          content: {application/json: {schema: {$ref: '#/components/schemas/QueueEntry'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      tags: [queue]
+      operationId: leaveQueue
+      summary: Salir de la fila o renunciar al pase (UC08)
+      responses:
+        '204': {description: Salida registrada}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v1/holds:
+    parameters:
+      - $ref: '#/components/parameters/EventIdHeader'
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [reservation]
+      operationId: createHold
+      summary: Retener de 1 a 6 asientos contiguos, todo o nada (UC09, UC10)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/AdmissionPass'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HoldRequest'}
+      responses:
+        '200':
+          description: Ya existe una retención activa del comprador (otra clave); se devuelve la existente
+          content: {application/json: {schema: {$ref: '#/components/schemas/Hold'}}}
+        '201':
+          description: Retención creada, o repetición de la respuesta original con la misma clave
+          headers: {Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/Hold'}}}
+        '400': {$ref: '#/components/responses/MissingHeader'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: >-
+            account_not_verified; invalid_admission_pass;
+            attempts_exhausted (el pase agotó los 3 intentos, R10; prevalece sobre invalid_admission_pass);
+            admission_not_ready (reintentar en 1 s); admission_expired (D4b)
+          headers: {Retry-After: {$ref: '#/components/headers/RetryAfter'}}
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '409':
+          description: seats_unavailable; already_has_ticket; beneficiary_already_has_ticket; sale_not_open
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '422':
+          description: >-
+            idempotency_key_reuse; event_mismatch; seats_not_contiguous;
+            invalid_beneficiary (reason not_friend, friendship_too_recent o duplicate_beneficiary); validation_error
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    get:
+      tags: [reservation]
+      operationId: listHolds
+      summary: Retenciones propias; recupera el resultado tras una respuesta perdida (S3)
+      parameters:
+        - {name: event_id, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: status, in: query, schema: {type: string, enum: [active]}}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de retenciones
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties: {items: {type: array, items: {$ref: '#/components/schemas/Hold'}}}
+        '400': {$ref: '#/components/responses/MissingHeader'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v1/holds/{holdId}:
+    parameters:
+      - $ref: '#/components/parameters/HoldIdPath'
+      - $ref: '#/components/parameters/EventIdHeader'
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [reservation]
+      operationId: getHold
+      responses:
+        '200':
+          description: Retención propia
+          content: {application/json: {schema: {$ref: '#/components/schemas/Hold'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      tags: [reservation]
+      operationId: cancelHold
+      summary: Cancelar la retención; cuenta como intento fallido (UC15, R10)
+      responses:
+        '204': {description: Cancelada; asientos liberados}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'invalid_transition: la retención ya no está ACTIVE'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v1/holds/{holdId}/checkout:
+    parameters:
+      - $ref: '#/components/parameters/HoldIdPath'
+      - $ref: '#/components/parameters/EventIdHeader'
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [reservation]
+      operationId: checkoutHold
+      summary: Pagar la retención (UC11)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CheckoutRequest'}
+      responses:
+        '200':
+          description: PAID
+          headers: {Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/CheckoutResult'}}}
+        '202':
+          description: PAYMENT_UNCERTAIN; consultar la orden cada retry_after segundos
+          headers: {Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/CheckoutResult'}}}
+        '400': {$ref: '#/components/responses/MissingHeader'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '402':
+          description: payment_declined con attempts_left; la retención termina y libera los asientos. Con reason platform_failure el intento no cuenta (IMP-19)
+          headers: {Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}}
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'hold_expired'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503':
+          description: payment_unavailable (circuit breaker abierto) o service_unavailable
+          headers: {Retry-After: {$ref: '#/components/headers/RetryAfter'}}
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+
+  /v1/orders/{orderId}:
+    parameters:
+      - {name: orderId, in: path, required: true, schema: {type: string, format: uuid}}
+      - $ref: '#/components/parameters/EventIdHeader'
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [reservation]
+      operationId: getOrder
+      summary: Estado de la orden (UC12); nunca muestra éxito antes de PAID
+      responses:
+        '200':
+          description: Orden propia
+          content: {application/json: {schema: {$ref: '#/components/schemas/Order'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v1/tickets:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [reservation]
+      operationId: listTickets
+      summary: Mis tickets como titular o pagador (UC13); no requiere X-Event-ID
+      parameters:
+        - {name: role, in: query, required: true, schema: {type: string, enum: [holder, buyer]}}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Página de tickets
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties: {items: {type: array, items: {$ref: '#/components/schemas/Ticket'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v1/tickets/{ticketId}:
+    parameters:
+      - {name: ticketId, in: path, required: true, schema: {type: string, format: uuid}}
+      - $ref: '#/components/parameters/EventIdHeader'
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [reservation]
+      operationId: getTicket
+      responses:
+        '200':
+          description: Ticket visible para su titular o pagador
+          content: {application/json: {schema: {$ref: '#/components/schemas/Ticket'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v1/seat-map/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+      - $ref: '#/components/parameters/EventIdHeader'
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [reservation]
+      operationId: getSeatMap
+      summary: Asientos no libres del evento, para pintar el mapa (IMP-46)
+      description: |
+        Informativo: puede ir hasta 1 s por detrás (cada instancia guarda la respuesta un instante). Lo definitivo es
+        la respuesta de POST /v1/holds. Solo lista asientos que el evento puso a la venta; el plano completo es de
+        catalog. X-Event-ID debe coincidir con eventId (422 `event_mismatch`).
+      responses:
+        '200':
+          description: Asientos retenidos o vendidos
+          content: {application/json: {schema: {$ref: '#/components/schemas/SeatMap'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v1/beneficiaries/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+      - $ref: '#/components/parameters/EventIdHeader'
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [reservation]
+      operationId: getBeneficiaries
+      summary: El usuario y sus amigos, marcando a quién se le puede comprar un asiento (IMP-49)
+      description: |
+        Informativo: POST /v1/holds lo vuelve a comprobar. `has_seat`: ya tiene asiento retenido o vendido en el
+        evento (I2). `friendship_too_recent`: la amistad no tenía 24 h a la apertura de la venta (R4). `can_buy` es
+        false si el usuario ya confirmó su compra en el evento (I3). X-Event-ID debe coincidir con eventId.
+      responses:
+        '200':
+          description: Beneficiarios posibles; el primero es el propio usuario
+          content: {application/json: {schema: {$ref: '#/components/schemas/Beneficiaries'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /internal/v1/payments:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [payment-internal]
+      operationId: createPayment
+      summary: Cobrar una orden; Idempotency-Key = order_id
+      security: [{serviceToken: []}]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaymentRequest'}
+      responses:
+        '200':
+          description: Repetición idempotente
+          headers: {Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/Payment'}}}
+        '201':
+          description: Cobro creado
+          content: {application/json: {schema: {$ref: '#/components/schemas/Payment'}}}
+        '400': {$ref: '#/components/responses/MissingHeader'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/InsufficientScope'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    get:
+      tags: [payment-internal]
+      operationId: findPayment
+      summary: Resolver un resultado incierto por clave
+      security: [{serviceToken: []}]
+      parameters:
+        - {name: idempotency_key, in: query, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Pago existente
+          content: {application/json: {schema: {$ref: '#/components/schemas/Payment'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/InsufficientScope'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /internal/v1/payments/{paymentId}:
+    parameters:
+      - $ref: '#/components/parameters/PaymentIdPath'
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [payment-internal]
+      operationId: getPayment
+      security: [{serviceToken: []}]
+      responses:
+        '200':
+          description: Estado del pago
+          content: {application/json: {schema: {$ref: '#/components/schemas/Payment'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/InsufficientScope'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /internal/v1/payments/{paymentId}/refunds:
+    parameters:
+      - $ref: '#/components/parameters/PaymentIdPath'
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [payment-internal]
+      operationId: refundPayment
+      summary: Reembolso total idempotente (pago tardío, S2 paso 7)
+      security: [{serviceToken: []}]
+      responses:
+        '200':
+          description: Pago REFUNDED (nuevo o repetido)
+          content: {application/json: {schema: {$ref: '#/components/schemas/Payment'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/InsufficientScope'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 'invalid_transition: el pago no está SUCCEEDED'
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+
+  /psp/charges:
+    post:
+      tags: [psp-sim]
+      operationId: pspCharge
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reference, amount, token]
+              properties:
+                reference: {type: string, format: uuid, description: payment_id}
+                amount: {$ref: '#/components/schemas/Money'}
+                token: {type: string}
+      responses:
+        '200':
+          description: Aprobado (70 %) o rechazado (30 %) tras 100–500 ms
+          content: {application/json: {schema: {$ref: '#/components/schemas/PspCharge'}}}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /psp/charges/{reference}:
+    get:
+      tags: [psp-sim]
+      operationId: pspFindCharge
+      summary: Resultado de un cobro sin respuesta (IMP-21)
+      description: |
+        payment-service la usa para resolver los cobros PENDING. No crea ni repite cobros.
+        El cobro avanza aunque quien lo pidió haya colgado. Un 404 solo significa "no se cobró" si el
+        cobro ya no puede estar en camino (10 s); un 503 no dice nada del cobro.
+        Estado en memoria: un reinicio de psp-sim olvida los cobros (LIM-2).
+      security: []
+      parameters:
+        - {name: reference, in: path, required: true, description: payment_id, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Cobro terminado (mismo cuerpo que POST /psp/charges)
+          content: {application/json: {schema: {$ref: '#/components/schemas/PspCharge'}}}
+        '202':
+          description: En proceso; volver a preguntar
+          content: {application/json: {schema: {$ref: '#/components/schemas/PspChargePending'}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503':
+          description: 'service_unavailable: psp-sim en modo down'
+          headers: {Retry-After: {$ref: '#/components/headers/RetryAfter'}}
+          content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+
+  /psp/admin/faults:
+    post:
+      tags: [psp-sim]
+      operationId: pspFaults
+      summary: Configurar fallos para los experimentos
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PspFaults'}
+      responses:
+        '200':
+          description: Configuración vigente
+          content: {application/json: {schema: {$ref: '#/components/schemas/PspFaults'}}}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  # --- catalog-service (public catalogue UC01-UC02, manager administration UC17-UC18) ---
+  /v1/cities:
+    get:
+      tags: [catalog]
+      operationId: listCities
+      security: []
+      responses:
+        '200':
+          description: Cities with venues
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties: {items: {type: array, items: {$ref: '#/components/schemas/City'}}}
+
+  /v1/venues:
+    get:
+      tags: [catalog]
+      operationId: listVenues
+      security: []
+      parameters:
+        - {name: city, in: query, schema: {type: string, maxLength: 32}}
+      responses:
+        '200':
+          description: Venues with their zones and default prices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties: {items: {type: array, items: {$ref: '#/components/schemas/Venue'}}}
+
+  /v1/venues/{venueId}/plan:
+    parameters:
+      - {name: venueId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [catalog]
+      operationId: getVenuePlan
+      summary: Venue layout with coordinates (to choose blocked seats before publishing)
+      security: []
+      responses:
+        '200':
+          description: Plan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [venue_id, plan, zones]
+                properties:
+                  venue_id: {type: string, format: uuid}
+                  plan: {type: object}
+                  zones:
+                    type: array
+                    items:
+                      type: object
+                      required: [zone_id, name, default_price_minor, rows]
+                      properties:
+                        zone_id: {type: string}
+                        name: {type: string}
+                        default_price_minor: {type: integer}
+                        rows: {type: array, items: {$ref: '#/components/schemas/LayoutRow'}}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /v1/events:
+    get:
+      tags: [catalog]
+      operationId: listEvents
+      summary: Published events (never DRAFT), ordered by start time; Cache-Control max-age=5
+      security: []
+      parameters:
+        - {name: city, in: query, schema: {type: string, maxLength: 32}}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Page of events
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties: {items: {type: array, items: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '400': {description: invalid_cursor, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  /v1/events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+    get:
+      tags: [catalog]
+      operationId: getEvent
+      security: []
+      responses:
+        '200':
+          description: Event with venue, zones and prices
+          content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /v1/events/{eventId}/plan:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+    get:
+      tags: [catalog]
+      operationId: getEventPlan
+      summary: Full seat layout with coordinates, to draw the map
+      description: |
+        Seat states (held, sold) come from reservation (GET /v1/seat-map/{eventId}); blocked_seats never go
+        on sale. Cache-Control max-age=300: the layout of a published event does not change.
+      security: []
+      responses:
+        '200':
+          description: Plan
+          content: {application/json: {schema: {$ref: '#/components/schemas/EventPlan'}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /v1/events/{eventId}/zones/{zoneId}/seatmap:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+      - {name: zoneId, in: path, required: true, schema: {type: string, maxLength: 64}}
+    get:
+      tags: [catalog]
+      operationId: getZoneLayout
+      security: []
+      responses:
+        '200':
+          description: Rows and seats of one zone, with coordinates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event_id, zone_id, name, seat_count, rows]
+                properties:
+                  event_id: {type: string, format: uuid}
+                  zone_id: {type: string}
+                  name: {type: string}
+                  seat_count: {type: integer}
+                  rows: {type: array, items: {$ref: '#/components/schemas/LayoutRow'}}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /v1/events/{eventId}/availability:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+    get:
+      tags: [catalog]
+      operationId: getAvailability
+      summary: Availability per zone from redis-cache (fed by availability.changed and availability.snapshot)
+      description: |
+        Without the cache (redis-cache down, or no message received yet) the answer is still 200 with
+        stale=true and no zones: browsing keeps working (SAD 2.2). The final answer is POST /v1/holds.
+      security: []
+      responses:
+        '200':
+          description: Availability
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event_id, zones, stale, as_of]
+                properties:
+                  event_id: {type: string, format: uuid}
+                  stale: {type: boolean}
+                  as_of: {type: [string, 'null'], format: date-time}
+                  zones:
+                    type: array
+                    items:
+                      type: object
+                      required: [zone_id, available, held, sold, version, as_of]
+                      properties:
+                        zone_id: {type: string}
+                        available: {type: integer}
+                        held: {type: integer}
+                        sold: {type: integer}
+                        version: {type: integer}
+                        as_of: {type: string, format: date-time}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /v1/manager/events:
+    post:
+      tags: [catalog-manager]
+      operationId: createEvent
+      summary: Creates a DRAFT event (R13 one show per venue and day)
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/EventCreate'}}}
+      responses:
+        '201':
+          description: Created
+          content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: forbidden (not a manager), content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '409': {description: venue_date_taken, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '422': {description: 'validation_error, venue_not_found, zone_not_found or seat_not_found', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+    get:
+      tags: [catalog-manager]
+      operationId: listMyEvents
+      summary: Events created by the calling manager, drafts included
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties: {items: {type: array, items: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: forbidden, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  /v1/manager/events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+    get:
+      tags: [catalog-manager]
+      operationId: getMyEvent
+      responses:
+        '200':
+          description: Event
+          content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: forbidden, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [catalog-manager]
+      operationId: updateEvent
+      summary: Prices (only in DRAFT), sale date, cancellation window and status
+      description: |
+        DRAFT -> ON_SALE requires a price for every zone and publishes event.published and
+        event.status_changed through the outbox, in the same transaction. Later status changes, or a new
+        sale_opens_at, publish event.status_changed. Transitions: DRAFT -> ON_SALE | CANCELLED;
+        ON_SALE -> PAUSED | CANCELLED | CLOSED; PAUSED -> ON_SALE | CANCELLED | CLOSED.
+        Another manager's event answers 404.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/EventUpdate'}}}
+      responses:
+        '200':
+          description: Updated
+          content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: forbidden, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: 'invalid_transition or event_published', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '422': {description: 'validation_error, zone_not_found or price_missing', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  # --- profile-service (personal data and friends, R4-R5) ---
+  /v1/profile/me:
+    get:
+      tags: [profile]
+      operationId: getMyProfile
+      responses:
+        '200':
+          description: Profile
+          content: {application/json: {schema: {$ref: '#/components/schemas/Profile'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {description: 'profile_not_found: user.registered not processed yet; retry', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+    patch:
+      tags: [profile]
+      operationId: updateMyProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: [string, 'null']}
+                phone: {type: [string, 'null']}
+                city: {type: [string, 'null']}
+      responses:
+        '200':
+          description: Profile
+          content: {application/json: {schema: {$ref: '#/components/schemas/Profile'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {description: profile_not_found, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  /v1/friends:
+    get:
+      tags: [profile]
+      operationId: listFriends
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Page of friendships
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties: {items: {type: array, items: {$ref: '#/components/schemas/Friendship'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  /v1/friends/requests:
+    get:
+      tags: [profile]
+      operationId: listFriendRequests
+      summary: Pending requests received
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Page of requests
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties: {items: {type: array, items: {$ref: '#/components/schemas/FriendRequest'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [profile]
+      operationId: sendFriendRequest
+      summary: Always 202, whether or not the email has an account (R5); expires in 7 days
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties: {email: {type: string, format: email}}
+      responses:
+        '202': {description: Accepted}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {description: 'friend_limit_reached (R4: 50 friends)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /v1/friends/requests/{requestId}:accept:
+    parameters:
+      - {name: requestId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [profile]
+      operationId: acceptFriendRequest
+      summary: Only the recipient; publishes friendship.created
+      responses:
+        '200':
+          description: Friendship
+          content: {application/json: {schema: {$ref: '#/components/schemas/Friendship'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: friend_limit_reached, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  /v1/friends/{friendId}:
+    parameters:
+      - {name: friendId, in: path, required: true, schema: {type: string, format: uuid}}
+    delete:
+      tags: [profile]
+      operationId: removeFriend
+      summary: Publishes friendship.removed
+      responses:
+        '204': {description: Removed}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /health/live:
+    get:
+      tags: [queue, reservation, payment-internal, psp-sim, catalog, profile]
+      operationId: live
+      summary: El proceso responde; no consulta dependencias (cada servicio, red interna)
+      security: []
+      responses:
+        '200': {description: Vivo}
+  /health/ready:
+    get:
+      tags: [queue, reservation, payment-internal, psp-sim, catalog, profile]
+      operationId: ready
+      summary: Almacén propio y migraciones correctos; no depende del broker
+      security: []
+      responses:
+        '200': {description: Listo}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+components:
+  securitySchemes:
+    userToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Claims: user_id (o sub), role, verified, exp. La firma no se verifica en la demo (4.5).'
+    serviceToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'JWT de servicio firmado (HS256): aud=payment-service y scope payments:write, o aud=auth-service y scope accounts:seed.'
+
+  parameters:
+    EventIdPath: {name: eventId, in: path, required: true, schema: {type: string, format: uuid}}
+    HoldIdPath: {name: holdId, in: path, required: true, schema: {type: string, format: uuid}}
+    PaymentIdPath: {name: paymentId, in: path, required: true, schema: {type: string, format: uuid}}
+    EventIdHeader:
+      name: X-Event-ID
+      in: header
+      required: true
+      description: Enruta al stack del evento; si no coincide con el cuerpo o recurso, 422 event_mismatch
+      schema: {type: string, format: uuid}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Se conserva 24 h
+      schema: {type: string, format: uuid}
+    AdmissionPass:
+      name: X-Admission-Pass
+      in: header
+      required: true
+      schema: {type: string, pattern: '^[A-Za-z0-9_-]{22,64}$'}
+    RequestId:
+      name: X-Request-ID
+      in: header
+      required: false
+      description: Se genera si falta; se devuelve en la respuesta
+      schema: {type: string, pattern: '^[A-Za-z0-9_.:-]{1,128}$'}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+    Cursor: {name: cursor, in: query, schema: {type: string}}
+
+  headers:
+    RetryAfter: {description: Segundos, schema: {type: integer, minimum: 1}}
+    IdempotentReplayed: {description: 'true si se repite la respuesta original', schema: {type: string, enum: ['true']}}
+
+  responses:
+    Unauthorized:
+      description: 'unauthorized'
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    NotVerified:
+      description: 'account_not_verified (R2)'
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    InsufficientScope:
+      description: 'insufficient_scope'
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    NotFound:
+      description: 'not_found (inexistente o ajeno)'
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    MissingHeader:
+      description: 'missing_header'
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    Unprocessable:
+      description: 'validation_error, event_mismatch o idempotency_key_reuse'
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    TooManyRequests:
+      description: 'too_many_requests'
+      headers: {Retry-After: {$ref: '#/components/headers/RetryAfter'}}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    Unavailable:
+      description: 'service_unavailable'
+      headers: {Retry-After: {$ref: '#/components/headers/RetryAfter'}}
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code, detail, request_id]
+      properties:
+        type: {type: string, format: uri}
+        title: {type: string}
+        status: {type: integer}
+        code: {$ref: '#/components/schemas/ErrorCode'}
+        detail: {type: string}
+        request_id: {type: string}
+        retry_after: {type: integer, minimum: 1}
+        attempts_left: {type: integer, minimum: 0}
+        reason: {type: string}
+        errors: {type: array, items: {type: object}}
+    ErrorCode:
+      description: >-
+        Códigos estables. Añadir un código es compatible: el cliente debe tratar uno desconocido según
+        su estado HTTP. Los marcados con (*) no están en el SAD 3.2 (decisión de implementación IMP-6).
+      type: string
+      oneOf:
+        - {const: bad_request, description: '400 (*) petición mal formada'}
+        - {const: missing_header, description: '400 (*) falta una cabecera obligatoria (Idempotency-Key, X-Event-ID, X-Admission-Pass)'}
+        - {const: unauthorized, description: '401 (*) token ausente, inválido o vencido'}
+        - {const: payment_declined, description: '402 pago rechazado'}
+        - {const: forbidden, description: '403 (*) operación prohibida por rol'}
+        - {const: account_not_verified, description: '403 (*) cuenta sin verificar (R2)'}
+        - {const: insufficient_scope, description: '403 (*) token de servicio sin el scope requerido'}
+        - {const: invalid_admission_pass, description: '403 pase mal formado, ajeno o terminado'}
+        - {const: admission_not_ready, description: '403 el pase es desconocido: su evento aún no llegó (IMP-14); reintentar en 1 s'}
+        - {const: admission_expired, description: '403 (*) primera retención después de inactive_expires_at (D4b)'}
+        - {const: attempts_exhausted, description: '403 (*) el pase agotó los 3 intentos (R10)'}
+        - {const: not_found, description: '404 (*) recurso inexistente o ajeno'}
+        - {const: event_not_found, description: '404 evento inexistente'}
+        - {const: method_not_allowed, description: '405 (*)'}
+        - {const: queue_not_open, description: '409 la fila no está abierta'}
+        - {const: seats_unavailable, description: '409 algún asiento ya no está libre (IMP-2)'}
+        - {const: already_has_ticket, description: '409 el comprador ya tiene una reserva confirmada'}
+        - {const: beneficiary_already_has_ticket, description: '409 un beneficiario ya tiene asiento'}
+        - {const: sale_not_open, description: '409 la venta no está ON_SALE'}
+        - {const: hold_expired, description: '409 la retención venció, se canceló o su plazo de pago se agotó'}
+        - {const: invalid_transition, description: '409 el estado no permite la operación'}
+        - {const: validation_error, description: '422 (*) cuerpo o parámetros inválidos'}
+        - {const: event_mismatch, description: '422 X-Event-ID no coincide'}
+        - {const: idempotency_key_reuse, description: '422 misma clave con otro cuerpo'}
+        - {const: seats_not_contiguous, description: '422 asientos no contiguos, de distinta fila, repetidos, inexistentes o más de 6 (IMP-17)'}
+        - {const: invalid_beneficiary, description: '422 beneficiario no permitido (reason)'}
+        - {const: too_many_requests, description: '429 límite superado'}
+        - {const: http_error, description: '(*) otro estado HTTP sin código propio'}
+        - {const: internal_error, description: '500 (*) error no controlado'}
+        - {const: queue_full, description: '503 fila llena (3 × capacidad)'}
+        - {const: payment_unavailable, description: '503 circuit breaker abierto'}
+        - {const: service_unavailable, description: '503 saturación o dependencia caída'}
+        - {const: invalid_credentials, description: '401 correo o contraseña incorrectos'}
+        - {const: invalid_refresh_token, description: '401 (*) refresh token vencido, revocado, reutilizado o desconocido'}
+        - {const: email_taken, description: '409 correo ya registrado'}
+        - {const: token_expired, description: '410 enlace de recuperación vencido, usado o desconocido'}
+        - {const: invalid_cursor, description: '400 (*) cursor not produced by this API'}
+        - {const: venue_not_found, description: '422 (*) the venue does not exist'}
+        - {const: zone_not_found, description: '422 (*) a price or zone is not in the venue'}
+        - {const: seat_not_found, description: '422 (*) blocked_seats lists a seat that is not in the venue'}
+        - {const: price_missing, description: '422 (*) publishing needs a price for every zone'}
+        - {const: venue_date_taken, description: '409 R13: the venue already has an event that day'}
+        - {const: event_published, description: '409 (*) prices are frozen once the event is published'}
+        - {const: profile_not_found, description: '404 (*) the profile does not exist yet (user.registered pending)'}
+        - {const: friend_limit_reached, description: '409 R4: 50 friends'}
+    City:
+      type: object
+      required: [id, name, country]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        country: {type: string}
+    Venue:
+      type: object
+      required: [id, name, city_id, venue_class, shape, capacity, zones]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        city_id: {type: string}
+        venue_class: {type: string, enum: [A, B, C]}
+        shape: {type: string, enum: [theater, auditorium, stadium]}
+        capacity: {type: integer}
+        zones:
+          type: array
+          items:
+            type: object
+            required: [zone_id, name, seat_count, default_price_minor]
+            properties:
+              zone_id: {type: string}
+              name: {type: string}
+              seat_count: {type: integer}
+              default_price_minor: {type: integer}
+    Price:
+      type: object
+      required: [amount_minor, currency]
+      properties:
+        amount_minor: {type: integer, minimum: 0}
+        currency: {type: string, const: MXN}
+    CatalogEvent:
+      type: object
+      required: [id, title, status, venue, event_date, starts_at, sale_opens_at, queue_opens_at,
+                 cancellation_window_hours, zones]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        status: {type: string, enum: [DRAFT, ON_SALE, PAUSED, CANCELLED, CLOSED]}
+        venue:
+          type: object
+          required: [id, name, city_id, city, venue_class, shape, capacity]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
+            city_id: {type: string}
+            city: {type: string}
+            venue_class: {type: string, enum: [A, B, C]}
+            shape: {type: string}
+            capacity: {type: integer}
+        event_date: {type: string, format: date}
+        starts_at: {type: string, format: date-time}
+        sale_opens_at: {type: string, format: date-time}
+        queue_opens_at: {type: [string, 'null'], format: date-time}
+        cancellation_window_hours: {type: integer}
+        zones:
+          type: array
+          items:
+            type: object
+            required: [zone_id, name, seat_count, price]
+            properties:
+              zone_id: {type: string}
+              name: {type: string}
+              seat_count: {type: integer}
+              price: {oneOf: [{$ref: '#/components/schemas/Price'}, {type: 'null'}]}
+    ZonePrice:
+      type: object
+      required: [zone_id, amount_minor]
+      properties:
+        zone_id: {type: string, maxLength: 64}
+        amount_minor: {type: integer, minimum: 0}
+        currency: {type: string, const: MXN}
+    EventCreate:
+      type: object
+      required: [venue_id, title, event_date, starts_at, sale_opens_at]
+      properties:
+        venue_id: {type: string, format: uuid}
+        title: {type: string, minLength: 2, maxLength: 200}
+        event_date: {type: string, format: date}
+        starts_at: {type: string, format: date-time}
+        sale_opens_at: {type: string, format: date-time, description: 'Before starts_at'}
+        queue_opens_at: {type: string, format: date-time, description: 'Optional; not after sale_opens_at'}
+        cancellation_window_hours: {type: integer, minimum: 0, default: 48}
+        prices: {type: array, items: {$ref: '#/components/schemas/ZonePrice'}}
+        blocked_seats: {type: array, items: {type: string}, description: 'Seats never put on sale'}
+    EventUpdate:
+      type: object
+      properties:
+        status: {type: string, enum: [ON_SALE, PAUSED, CANCELLED, CLOSED]}
+        sale_opens_at: {type: string, format: date-time}
+        cancellation_window_hours: {type: integer, minimum: 0}
+        prices: {type: array, items: {$ref: '#/components/schemas/ZonePrice'}, description: 'Only in DRAFT'}
+    LayoutRow:
+      type: object
+      required: [row_id, seats]
+      properties:
+        row_id: {type: string}
+        seats:
+          type: array
+          items:
+            type: object
+            required: [seat_id, number, x, y]
+            properties:
+              seat_id: {type: string}
+              number: {type: integer, minimum: 1}
+              x: {type: number}
+              y: {type: number, description: 'Grows away from the stage; unit = seat spacing'}
+    EventPlan:
+      type: object
+      required: [event_id, plan, blocked_seats, zones]
+      properties:
+        event_id: {type: string, format: uuid}
+        plan:
+          type: object
+          required: [shape, stage, focus]
+          properties:
+            shape: {type: string}
+            stage: {type: array, items: {type: number}, description: '[x, y, width, height]'}
+            field: {type: array, items: {type: number}}
+            focus: {type: array, items: {type: number}}
+        blocked_seats: {type: array, items: {type: string}}
+        zones:
+          type: array
+          items:
+            type: object
+            required: [zone_id, name, price, rows]
+            properties:
+              zone_id: {type: string}
+              name: {type: string}
+              price: {$ref: '#/components/schemas/Price'}
+              rows: {type: array, items: {$ref: '#/components/schemas/LayoutRow'}}
+    Profile:
+      type: object
+      required: [user_id, email, name, phone, city]
+      properties:
+        user_id: {type: string, format: uuid}
+        email: {type: string}
+        name: {type: [string, 'null']}
+        phone: {type: [string, 'null']}
+        city: {type: [string, 'null']}
+    Friendship:
+      type: object
+      required: [friendship_id, friend_id, friend_email, friend_name, since]
+      properties:
+        friendship_id: {type: string, format: uuid}
+        friend_id: {type: string, format: uuid}
+        friend_email: {type: string}
+        friend_name: {type: [string, 'null']}
+        since: {type: string, format: date-time}
+    FriendRequest:
+      type: object
+      required: [request_id, sender_id, recipient_email, status, created_at]
+      properties:
+        request_id: {type: string, format: uuid}
+        sender_id: {type: string, format: uuid}
+        sender_email: {type: [string, 'null']}
+        sender_name: {type: [string, 'null']}
+        recipient_email: {type: string}
+        status: {type: string, enum: [pending, accepted, rejected, expired]}
+        created_at: {type: string, format: date-time}
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: {type: string, maxLength: 254, description: 'Se normaliza (sin espacios, minúsculas)'}
+        password: {type: string, minLength: 8, maxLength: 128, description: 'En login basta con 1 carácter'}
+    Account:
+      type: object
+      required: [user_id, email, role, verified]
+      properties:
+        user_id: {type: string, format: uuid}
+        email: {type: string}
+        role: {type: string, enum: [user, manager]}
+        verified: {type: boolean}
+    TokenPair:
+      type: object
+      required: [access_token, token_type, expires_in, refresh_token, refresh_expires_in, user]
+      properties:
+        access_token: {type: string, description: 'JWT RS256: iss, sub, user_id, role, verified, iat, exp, jti; cabecera kid'}
+        token_type: {type: string, const: Bearer}
+        expires_in: {type: integer, description: Segundos (900)}
+        refresh_token: {type: string}
+        refresh_expires_in: {type: integer, description: Segundos (604800)}
+        user: {$ref: '#/components/schemas/Account'}
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token: {type: string}
+    ResetRequest:
+      type: object
+      required: [email]
+      properties:
+        email: {type: string, maxLength: 254}
+    ResetConfirm:
+      type: object
+      required: [token, password]
+      properties:
+        token: {type: string}
+        password: {type: string, minLength: 8, maxLength: 128}
+    PasswordChange:
+      type: object
+      required: [current_password, password]
+      properties:
+        current_password: {type: string}
+        password: {type: string, minLength: 8, maxLength: 128}
+    SeedAccount:
+      allOf: [{$ref: '#/components/schemas/Credentials'}]
+      properties:
+        role: {type: string, enum: [user, manager], default: user}
+        verified: {type: boolean, default: true}
+    Money:
+      type: object
+      required: [amount_minor, currency]
+      properties:
+        amount_minor: {type: integer, minimum: 0}
+        currency: {type: string, const: MXN}
+    Page:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: {type: array}
+        next_cursor: {type: [string, 'null']}
+    QueueEntry:
+      type: object
+      required: [entry_id, event_id, status]
+      properties:
+        entry_id: {type: string, format: uuid}
+        event_id: {type: string, format: uuid}
+        status: {type: string, enum: [WAITING, ADMITTED, EXPIRED, LEFT, DONE]}
+        position: {type: integer, minimum: 1, description: Solo en WAITING}
+        poll_after: {type: integer, minimum: 2, maximum: 10, description: 'Segundos; solo en WAITING'}
+        joined_at: {type: string, format: date-time}
+        admission_pass: {type: string, description: Solo en ADMITTED}
+        inactive_expires_at: {type: string, format: date-time, description: 'Solo en ADMITTED y antes de la primera retención: vence si no la hay'}
+        ended_reason:
+          type: string
+          enum: [PAID, ATTEMPTS_EXHAUSTED, LEFT, INACTIVE, EVENT_CANCELLED, EVENT_CLOSED]
+          description: Solo en EXPIRED, LEFT y DONE (IMP-8)
+        friends_admitted:
+          type: array
+          items: {type: string, format: uuid}
+          description: >-
+            Solo en GET, en WAITING o ADMITTED y si no está vacío (IMP-48): amigos con pase vigente en este evento
+            cuya amistad cuenta para la venta (R4); pueden comprarle un boleto.
+        holder_ticket:
+          type: object
+          description: Solo en GET (IMP-48). Ticket emitido a nombre del usuario en este evento; si payer_id no es él, se lo compró un amigo.
+          required: [ticket_id, seat_id, payer_id]
+          properties:
+            ticket_id: {type: string, format: uuid}
+            seat_id: {type: string}
+            payer_id: {type: string, format: uuid}
+        has_purchased:
+          type: boolean
+          description: Solo en GET y solo si es true (IMP-48). Ya hizo su compra en el evento (I3); no podrá retener otra vez.
+    SeatAssignment:
+      type: object
+      required: [seat_id, beneficiary_id]
+      properties:
+        seat_id: {type: string, minLength: 1}
+        beneficiary_id: {type: string, format: uuid}
+    HoldRequest:
+      type: object
+      required: [event_id, seats]
+      properties:
+        event_id: {type: string, format: uuid}
+        seats:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items: {$ref: '#/components/schemas/SeatAssignment'}
+    Hold:
+      type: object
+      required: [id, status, event_id, expires_at, attempts_left, seats, total]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [ACTIVE, PAYING, CONFIRMED, EXPIRED, CANCELLED, PAYMENT_DECLINED]}
+        event_id: {type: string, format: uuid}
+        expires_at: {type: string, format: date-time}
+        attempts_left: {type: integer, minimum: 0, maximum: 3}
+        seats: {type: array, items: {$ref: '#/components/schemas/SeatAssignment'}}
+        total: {$ref: '#/components/schemas/Money'}
+        order_id: {type: string, format: uuid, description: Presente tras el checkout}
+    CheckoutRequest:
+      type: object
+      required: [payment_method]
+      properties:
+        payment_method:
+          type: object
+          required: [type, token]
+          properties:
+            type: {type: string, const: simulated_card}
+            token: {type: string, minLength: 1}
+    OrderStatus:
+      type: string
+      enum: [PENDING_PAYMENT, PAYMENT_UNCERTAIN, PAID, PAYMENT_FAILED, EXPIRED_UNPAID]
+    CheckoutResult:
+      type: object
+      required: [order_id, status]
+      properties:
+        order_id: {type: string, format: uuid}
+        status: {type: string, enum: [PAID, PAYMENT_UNCERTAIN]}
+        hold_expires_at: {type: string, format: date-time}
+        retry_after: {type: integer, minimum: 1}
+    Order:
+      type: object
+      required: [id, hold_id, event_id, status, total]
+      properties:
+        id: {type: string, format: uuid}
+        hold_id: {type: string, format: uuid}
+        event_id: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        total: {$ref: '#/components/schemas/Money'}
+        retry_after: {type: integer, minimum: 1}
+        ticket_ids: {type: array, items: {type: string, format: uuid}}
+    Ticket:
+      type: object
+      required: [id, event_id, seat_id, holder_id, payer_id, status, issued_at]
+      properties:
+        id: {type: string, format: uuid}
+        event_id: {type: string, format: uuid}
+        order_id: {type: string, format: uuid}
+        seat_id: {type: string}
+        holder_id: {type: string, format: uuid}
+        payer_id: {type: string, format: uuid}
+        status: {type: string, enum: [ISSUED, CANCELLED]}
+        issued_at: {type: string, format: date-time}
+    SeatMap:
+      type: object
+      required: [event_id, unavailable, as_of]
+      properties:
+        event_id: {type: string, format: uuid}
+        unavailable:
+          type: array
+          description: seat_id de los asientos retenidos (HELD) o vendidos (SOLD); los demás están libres.
+          items: {type: string}
+        as_of: {type: string, format: date-time}
+    Beneficiaries:
+      type: object
+      required: [event_id, can_buy, people]
+      properties:
+        event_id: {type: string, format: uuid}
+        can_buy: {type: boolean}
+        people:
+          type: array
+          items:
+            type: object
+            required: [user_id, is_self, available]
+            properties:
+              user_id: {type: string, format: uuid}
+              is_self: {type: boolean}
+              available: {type: boolean}
+              reason: {type: string, enum: [has_seat, friendship_too_recent], description: Solo si available es false}
+    PaymentRequest:
+      type: object
+      required: [order_id, amount, payment_method]
+      properties:
+        order_id: {type: string, format: uuid}
+        amount: {$ref: '#/components/schemas/Money'}
+        payment_method: {$ref: '#/components/schemas/CheckoutRequest/properties/payment_method'}
+    Payment:
+      type: object
+      required: [id, order_id, status, amount, failure_code]
+      properties:
+        id: {type: string, format: uuid}
+        order_id: {type: string, format: uuid}
+        status: {type: string, enum: [PENDING, SUCCEEDED, FAILED, REFUNDED]}
+        amount: {$ref: '#/components/schemas/Money'}
+        failure_code: {type: [string, 'null'], enum: [declined, psp_timeout, null]}
+    PspCharge:
+      type: object
+      required: [charge_id, reference, result]
+      properties:
+        charge_id: {type: string, format: uuid}
+        reference: {type: string, format: uuid}
+        result: {type: string, enum: [approved, declined]}
+    PspChargePending:
+      type: object
+      required: [reference, status]
+      properties:
+        reference: {type: string, format: uuid}
+        status: {type: string, const: processing}
+    PspFaults:
+      type: object
+      properties:
+        delay_min_ms: {type: integer, minimum: 0}
+        delay_max_ms: {type: integer, minimum: 0}
+        approval_rate: {type: number, minimum: 0, maximum: 1}
+        mode: {type: string, enum: [normal, slow, down]}

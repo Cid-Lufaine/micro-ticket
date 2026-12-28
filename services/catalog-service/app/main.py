@@ -1,0 +1,41 @@
+"""catalog-service: cities, venues, events, prices and the availability read view (SAD 2.2)."""
+from pathlib import Path
+
+from redis.asyncio import Redis
+
+from ticketguard_common.app import create_app
+from ticketguard_common.db import (install_db_error_handlers, make_engine, make_sessions,
+                                   migration_check)
+from ticketguard_common.messaging.broker import Publisher
+from ticketguard_common.messaging.consumer import Consumer
+from ticketguard_common.messaging.sql import SqlOutboxRelay, SqlProcessor
+
+from .api import install_api
+from .availability import AvailabilityCache
+from .events import EventService
+from .settings import Settings
+from .topology import QUEUE
+
+MIGRATIONS = Path(__file__).parent / "migrations"
+
+settings = Settings()
+engine = make_engine(settings.database_url, pool_size=settings.db_pool_api)
+background = make_engine(settings.database_url, pool_size=settings.db_pool_background)
+sessions, background_sessions = make_sessions(engine), make_sessions(background)
+publisher = Publisher(settings.rabbitmq_url)
+redis = Redis.from_url(settings.redis_url, socket_timeout=settings.redis_timeout_sec,
+                       socket_connect_timeout=settings.redis_timeout_sec, decode_responses=True)
+cache = AvailabilityCache(redis)
+
+app = create_app(
+    settings.service_name, log_level=settings.log_level,
+    # Neither the broker nor redis-cache: without them browsing still works (SAD 4.3).
+    checks=[migration_check(engine, MIGRATIONS)],
+    tasks=[SqlOutboxRelay(settings.service_name, background_sessions, publisher,
+                          interval_sec=settings.outbox_interval_sec).run,
+           Consumer(settings.rabbitmq_url, QUEUE, SqlProcessor(QUEUE, background_sessions),
+                    {"availability.changed": cache.on_changed,
+                     "availability.snapshot": cache.on_snapshot}).run],
+    on_shutdown=[publisher.close, redis.aclose, engine.dispose, background.dispose])
+install_db_error_handlers(app)
+install_api(app, sessions, EventService(sessions), cache)

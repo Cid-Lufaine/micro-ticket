@@ -1,0 +1,134 @@
+"""Public catalogue (UC01, UC02) and manager administration (UC17, UC18)."""
+import uuid
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, FastAPI, Query, Response
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from ticketguard_common.auth import CurrentUser, User
+from ticketguard_common.errors import ProblemError, not_found
+
+from .availability import AvailabilityCache
+from .events import EventCreate, EventService, EventUpdate, event_view
+from .models import City
+
+BROWSE_CACHE = "public, max-age=5"  # listings: availability may be up to 5 s old (SAD 2.2)
+PLAN_CACHE = "public, max-age=300"  # the layout of a published event does not change
+
+
+def manager(user: CurrentUser) -> User:
+    if user.role != "manager":
+        raise ProblemError(403, "forbidden", "Manager role required",
+                           "Only managers can administer events.")
+    return user
+
+
+Manager = Annotated[User, Depends(manager)]
+
+
+def _cursor(value: str | None) -> tuple[datetime, uuid.UUID] | None:
+    if not value:
+        return None
+    try:
+        starts, _, event_id = value.partition("_")
+        return datetime.fromisoformat(starts), uuid.UUID(event_id)
+    except ValueError as exc:
+        raise ProblemError(400, "invalid_cursor", "Invalid cursor") from exc
+
+
+def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events: EventService,
+                cache: AvailabilityCache) -> None:
+    public = APIRouter(prefix="/v1")
+
+    @public.get("/cities")
+    async def cities(response: Response):
+        async with sessions() as session:
+            rows = (await session.scalars(select(City).order_by(City.name))).all()
+        response.headers["Cache-Control"] = PLAN_CACHE
+        return {"items": [{"id": c.id, "name": c.name, "country": c.country} for c in rows]}
+
+    @public.get("/venues")
+    async def venues(response: Response, city: str | None = Query(default=None, max_length=32)):
+        response.headers["Cache-Control"] = PLAN_CACHE
+        return {"items": [{
+            "id": str(v.id), "name": v.name, "city_id": v.city_id, "venue_class": v.venue_class,
+            "shape": v.shape, "capacity": v.capacity,
+            "zones": [{"zone_id": z.zone_id, "name": z.name, "seat_count": z.seat_count,
+                       "default_price_minor": z.default_price_minor} for z in v.zones]}
+            for v in await events.venues(city)]}
+
+    @public.get("/venues/{venue_id}/plan")
+    async def venue_plan(venue_id: uuid.UUID, response: Response):
+        """The venue layout with coordinates; managers use it to choose blocked seats before publishing."""
+        venue = next((v for v in await events.venues(None) if v.id == venue_id), None)
+        if venue is None:
+            raise not_found("Venue not found.")
+        response.headers["Cache-Control"] = PLAN_CACHE
+        return {"venue_id": str(venue.id), "plan": venue.plan,
+                "zones": [{"zone_id": z.zone_id, "name": z.name, "default_price_minor": z.default_price_minor,
+                           "rows": z.layout} for z in venue.zones]}
+
+    @public.get("/events")
+    async def list_events(response: Response, city: str | None = Query(default=None, max_length=32),
+                          limit: int = Query(default=20, ge=1, le=100),
+                          cursor: str | None = Query(default=None, max_length=100)):
+        response.headers["Cache-Control"] = BROWSE_CACHE
+        return await events.listing(city, limit, _cursor(cursor))
+
+    @public.get("/events/{event_id}")
+    async def get_event(event_id: uuid.UUID, response: Response):
+        response.headers["Cache-Control"] = BROWSE_CACHE
+        return event_view(await events.public(event_id))
+
+    @public.get("/events/{event_id}/plan")
+    async def plan(event_id: uuid.UUID, response: Response):
+        """The whole seat layout with coordinates, to draw the map. Seat states come from reservation."""
+        event = await events.public(event_id)
+        response.headers["Cache-Control"] = PLAN_CACHE
+        prices = {p.zone_id: p.amount_minor for p in event.prices}
+        return {"event_id": str(event.id), "plan": event.venue.plan, "blocked_seats": event.blocked_seats,
+                "zones": [{"zone_id": z.zone_id, "name": z.name,
+                           "price": {"amount_minor": prices.get(z.zone_id), "currency": "MXN"},
+                           "rows": z.layout} for z in event.venue.zones]}
+
+    @public.get("/events/{event_id}/zones/{zone_id}/seatmap")
+    async def zone_seatmap(event_id: uuid.UUID, zone_id: str, response: Response):
+        event = await events.public(event_id)
+        zone = next((z for z in event.venue.zones if z.zone_id == zone_id), None)
+        if zone is None:
+            raise not_found("Zone not found for this event.")
+        response.headers["Cache-Control"] = PLAN_CACHE
+        return {"event_id": str(event.id), "zone_id": zone.zone_id, "name": zone.name,
+                "seat_count": zone.seat_count, "rows": zone.layout}
+
+    @public.get("/events/{event_id}/availability")
+    async def availability(event_id: uuid.UUID, response: Response):
+        """Disposable copy in redis-cache. Without it browsing still answers, marked stale (SAD 2.2)."""
+        await events.public(event_id)
+        zones = await cache.read(str(event_id))
+        response.headers["Cache-Control"] = "no-store"
+        return {"event_id": str(event_id), "zones": zones or [], "stale": not zones,
+                "as_of": max((z["as_of"] for z in zones), default=None) if zones else None}
+
+    admin = APIRouter(prefix="/v1/manager/events")
+
+    @admin.post("", status_code=201)
+    async def create(body: EventCreate, user: Manager):
+        return await events.create(user.user_id, body)
+
+    @admin.get("")
+    async def mine(user: Manager):
+        return {"items": await events.mine(user.user_id)}
+
+    @admin.get("/{event_id}")
+    async def read(event_id: uuid.UUID, user: Manager):
+        return await events.read(user.user_id, event_id)
+
+    @admin.patch("/{event_id}")
+    async def update(event_id: uuid.UUID, body: EventUpdate, user: Manager):
+        return await events.update(user.user_id, event_id, body)
+
+    app.include_router(public)
+    app.include_router(admin)

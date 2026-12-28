@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pago — TicketGuard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/checkout.js"></script>
+</head>
+<body>
+<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">Mis tickets</a><span id="who" class="soft"></span></header>
+<main>
+<div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+<section id="main" class="narrow card" hidden>
+  <h1>Paga tu retención</h1>
+  <p class="soft">Tus asientos están reservados durante</p>
+  <p id="timer" class="timer" role="timer"></p>
+  <p id="state" class="soft"></p>
+  <table>
+    <thead><tr><th>Asiento</th><th>Persona</th><th class="num">Precio</th></tr></thead>
+    <tbody id="list"></tbody>
+  </table>
+  <p class="total"><span>Total</span><span id="total"></span></p>
+  <p class="soft">Tarjeta simulada. Intentos restantes: <span id="attempts"></span> de 3.</p>
+  <div id="actions" class="actions">
+    <button id="pay" class="primary">Pagar</button>
+    <button id="cancel">Cancelar retención</button>
+  </div>
+</section>
+</main>
+</body>
+</html>

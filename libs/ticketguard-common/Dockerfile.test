@@ -1,0 +1,9 @@
+# Imagen de pruebas: no hace falta Python en el host.
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /lib
+COPY pyproject.toml constraints.txt ./
+COPY src src
+RUN pip install --no-cache-dir --root-user-action=ignore -c constraints.txt ".[postgres,redis,test]"
+COPY tests tests
+CMD ["pytest", "-q", "tests"]

@@ -1,0 +1,8 @@
+*
+!libs/ticketguard-common/pyproject.toml
+!libs/ticketguard-common/constraints.txt
+!libs/ticketguard-common/src
+!services
+**/__pycache__
+**/tests
+**/.env

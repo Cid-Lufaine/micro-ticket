@@ -1,0 +1,56 @@
+# CI: each suite runs exactly as on a developer machine (its compose.test.yaml, against real
+# PostgreSQL / Redis / RabbitMQ), then every image of both stacks is built.
+# Based on the GitHub workflow of the group repository (p4-services) and its Drone version.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - libs/ticketguard-common
+          - services/auth-service
+          - services/catalog-service
+          - services/profile-service
+          - services/queue-service
+          - services/reservation-service
+          - services/payment-service
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tests
+        run: docker compose -f ${{ matrix.suite }}/compose.test.yaml run --rm --build tests
+      - name: Clean up
+        if: always()
+        run: docker compose -f ${{ matrix.suite }}/compose.test.yaml down -v
+
+  build:
+    name: Build images
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose files
+        run: |
+          for stack in platform event; do
+            docker compose --env-file .env.example -f deploy/$stack/compose.yaml config --quiet
+          done
+      - name: Build platform and event images
+        run: |
+          for stack in platform event; do
+            docker compose --env-file .env.example -f deploy/$stack/compose.yaml build
+          done

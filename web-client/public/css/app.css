@@ -1,0 +1,100 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f5f5f7; --card: #fff; --ink: #1d1d1f; --soft: #5c5c66; --line: #d5d5dc;
+  --accent: #1f5fbf; --on-accent: #fff; --bad: #a3231f; --bad-bg: #fdeceb; --ok: #1a6b32;
+  /* Asientos: disponible (verde), elegido (azul), ocupado (gris) */
+  --seat-free: #e2f3e7; --seat-free-line: #2e7d4f; --seat-chosen: #1f5fbf; --seat-on-chosen: #fff;
+  --seat-taken: #c9c9d0; --seat-on-taken: #6b6b75;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17171a; --card: #222227; --ink: #f1f1f4; --soft: #a9a9b4; --line: #3d3d46;
+    --accent: #6ba6ff; --on-accent: #10141c; --bad: #ff9b95; --bad-bg: #3a2322; --ok: #6ed28a;
+    --seat-free: #1c3626; --seat-free-line: #5fbf85; --seat-chosen: #3d7be0; --seat-on-chosen: #fff;
+    --seat-taken: #3a3a42; --seat-on-taken: #8d8d98;
+  }
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; background: var(--bg); color: var(--ink) }
+header { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .75rem 1.25rem; background: var(--card); border-bottom: 1px solid var(--line) }
+header a { color: inherit; text-decoration: none }
+header .brand { font-weight: 700; margin-right: auto }
+main { max-width: 78rem; margin: 0 auto; padding: 1.25rem }
+.narrow { max-width: 36rem; margin: 0 auto }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1.25rem }
+.center { text-align: center }
+h1 { font-size: 1.5rem; margin: 0 0 .75rem }
+h2 { font-size: 1.125rem; margin: 0 0 .75rem }
+.soft { color: var(--soft) }
+.big { font-size: 4rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; margin: .25rem 0 }
+.timer { font-size: 2.5rem; font-weight: 700; font-variant-numeric: tabular-nums; margin: 0 }
+.urgent { color: var(--bad) }
+.ok { color: var(--ok) }
+button, .button, select { font: inherit; padding: .6rem 1rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--card); color: var(--ink) }
+button, .button { cursor: pointer; text-decoration: none; display: inline-block }
+button:disabled { opacity: .55; cursor: not-allowed }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600 }
+.small { padding: .2rem .6rem }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem }
+.center .actions { justify-content: center }
+.notice { padding: .75rem 1rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--card); margin-bottom: 1rem }
+.notice.error { color: var(--bad); background: var(--bad-bg); border-color: currentColor }
+.notice button { color: var(--ink) }
+form label { display: block; margin-bottom: .25rem }
+select { width: 100% }
+.seats { display: grid; grid-template-columns: minmax(0, 1fr) 18.5rem; gap: 1.25rem; align-items: start }
+.seats aside { position: sticky; top: 1rem }
+@media (max-width: 56rem) { .seats { grid-template-columns: minmax(0, 1fr) } .seats aside { position: static } }
+.tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem }
+.tabs [aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
+.venue-box { display: flex; justify-content: center }
+.venue { width: 100%; max-height: 20rem }
+.venue .field { fill: color-mix(in srgb, var(--line) 45%, transparent); stroke: var(--soft); stroke-width: .15; stroke-dasharray: .8 .5 }
+.venue .stage-shape { fill: var(--ink) }
+.venue .stage-label { fill: var(--card); font-size: 1.4px; letter-spacing: .3px; text-anchor: middle; dominant-baseline: central }
+.venue .zone { cursor: pointer; opacity: .35 }
+.venue .zone:hover { opacity: .7 }
+.venue .zone.on { opacity: 1 }
+.venue .zone circle { fill: var(--seat-free-line) }
+.venue .zone circle.taken { fill: var(--seat-taken) }
+.venue .zone circle.chosen { fill: var(--seat-chosen) }
+.small-print { font-size: .8rem; text-align: center; margin: .25rem 0 .75rem }
+.zone-info { font-weight: 600; margin: 0 0 .75rem }
+.map { overflow: auto; padding: .25rem; max-height: 34rem }
+.stage { min-width: 12rem; margin: 0 auto .75rem; text-align: center; letter-spacing: .3em; font-size: .8rem; background: var(--line); border-radius: .25rem; padding: .25rem }
+.plano { position: relative; margin: 0 auto }
+.plano > * { position: absolute }
+.row-name { width: 1.45rem; line-height: 1.45rem; text-align: center; font-size: .7rem; color: var(--soft) }
+.seat, .swatch { width: 1.45rem; height: 1.45rem; padding: 0; font-size: .65rem; border-radius: 50%; font-variant-numeric: tabular-nums;
+  background: var(--seat-free); border: 1px solid var(--seat-free-line); color: var(--ink) }
+.seat:hover:not(:disabled) { border-width: 2px }
+.seat[aria-pressed=true], .swatch.chosen { background: var(--seat-chosen); border-color: var(--seat-chosen); color: var(--seat-on-chosen); font-weight: 700 }
+.seat[aria-pressed=true] { outline: 2px solid var(--seat-chosen); outline-offset: 1px }
+.seat:disabled, .swatch.taken { background: var(--seat-taken); border-color: var(--seat-taken); color: var(--seat-on-taken); opacity: 1 }
+.swatch { display: inline-grid; place-items: center; font-style: normal; margin-right: .4rem; vertical-align: middle }
+.legend { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .85rem; color: var(--ink); align-items: center; margin-top: .75rem }
+.plain { list-style: none; padding: 0; margin: 0 }
+#list li + li { margin-top: .75rem }
+.total { display: flex; justify-content: space-between; font-weight: 700; margin: 1rem 0 .25rem }
+table { width: 100%; border-collapse: collapse }
+th, td { text-align: left; padding: .5rem .25rem; border-bottom: 1px solid var(--line) }
+.num { text-align: right }
+.ticket { display: grid; gap: .1rem; padding: 1rem; border: 1px solid var(--line); border-left: .4rem solid var(--accent); border-radius: .5rem; background: var(--card) }
+.tag { font-size: .8rem; color: var(--soft) }
+.events li + li { margin-top: 1rem }
+.event h2 { margin-bottom: .25rem }
+.event p { margin: .25rem 0 }
+.timer-inline { font-variant-numeric: tabular-nums }
+form.stack { display: grid; gap: .9rem }
+form.stack input { width: 100%; font: inherit; padding: .6rem .75rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--card); color: var(--ink) }
+.links { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem }
+#who { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem }
+#who a { color: var(--accent) }
+/* Avisos de amigos (IMP-48, IMP-49) */
+.friends-box { margin: 1rem 0; padding: .75rem 1rem; border-radius: .5rem; border: 1px solid var(--seat-chosen); background: color-mix(in srgb, var(--seat-chosen) 10%, var(--card)); text-align: left }
+.friends-box p { margin: 0 }
+.friends-box .actions { margin-top: .75rem }
+.people-info { font-size: .9rem; padding: .5rem .75rem; border-radius: .5rem; background: color-mix(in srgb, var(--seat-chosen) 10%, var(--card)); border: 1px solid var(--seat-chosen) }
+.people-info.error { color: var(--bad); background: var(--bad-bg); border-color: currentColor }

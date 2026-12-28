@@ -1,0 +1,341 @@
+{
+  "exchanges": [
+    {
+      "name": "ticketguard.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "queue-service.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "queue-service.events.retry.1s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 1000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "queue-service.events"
+      }
+    },
+    {
+      "name": "queue-service.events.retry.5s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "queue-service.events"
+      }
+    },
+    {
+      "name": "queue-service.events.retry.30s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 30000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "queue-service.events"
+      }
+    },
+    {
+      "name": "queue-service.events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "reservation-service.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "reservation-service.events.retry.1s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 1000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "reservation-service.events"
+      }
+    },
+    {
+      "name": "reservation-service.events.retry.5s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "reservation-service.events"
+      }
+    },
+    {
+      "name": "reservation-service.events.retry.30s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 30000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "reservation-service.events"
+      }
+    },
+    {
+      "name": "reservation-service.events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "catalog-service.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "catalog-service.events.retry.1s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 1000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "catalog-service.events"
+      }
+    },
+    {
+      "name": "catalog-service.events.retry.5s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "catalog-service.events"
+      }
+    },
+    {
+      "name": "catalog-service.events.retry.30s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 30000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "catalog-service.events"
+      }
+    },
+    {
+      "name": "catalog-service.events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "profile-service.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "profile-service.events.retry.1s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 1000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "profile-service.events"
+      }
+    },
+    {
+      "name": "profile-service.events.retry.5s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "profile-service.events"
+      }
+    },
+    {
+      "name": "profile-service.events.retry.30s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 30000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "profile-service.events"
+      }
+    },
+    {
+      "name": "profile-service.events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "queue-service.events",
+      "destination_type": "queue",
+      "routing_key": "event.published",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "queue-service.events",
+      "destination_type": "queue",
+      "routing_key": "event.status_changed",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "queue-service.events",
+      "destination_type": "queue",
+      "routing_key": "hold.created",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "queue-service.events",
+      "destination_type": "queue",
+      "routing_key": "hold.closed",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "queue-service.events",
+      "destination_type": "queue",
+      "routing_key": "friendship.created",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "queue-service.events",
+      "destination_type": "queue",
+      "routing_key": "friendship.removed",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "queue-service.events",
+      "destination_type": "queue",
+      "routing_key": "ticket.issued",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "reservation-service.events",
+      "destination_type": "queue",
+      "routing_key": "event.published",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "reservation-service.events",
+      "destination_type": "queue",
+      "routing_key": "event.status_changed",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "reservation-service.events",
+      "destination_type": "queue",
+      "routing_key": "friendship.created",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "reservation-service.events",
+      "destination_type": "queue",
+      "routing_key": "friendship.removed",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "reservation-service.events",
+      "destination_type": "queue",
+      "routing_key": "admission.granted",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "reservation-service.events",
+      "destination_type": "queue",
+      "routing_key": "admission.ended",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "reservation-service.events",
+      "destination_type": "queue",
+      "routing_key": "payment.completed",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "catalog-service.events",
+      "destination_type": "queue",
+      "routing_key": "availability.changed",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "catalog-service.events",
+      "destination_type": "queue",
+      "routing_key": "availability.snapshot",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "profile-service.events",
+      "destination_type": "queue",
+      "routing_key": "user.registered",
+      "arguments": {}
+    }
+  ]
+}

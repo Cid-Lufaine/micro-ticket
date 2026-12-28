@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/availability.snapshot.v1.schema.json",
+  "title": "availability.snapshot",
+  "description": "Todas las zonas del evento: al arrancar y a petición.",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "availability.snapshot"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "reservation-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "zones"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "zones": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "zone_id",
+              "available",
+              "held",
+              "sold",
+              "version",
+              "as_of"
+            ],
+            "properties": {
+              "zone_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "available": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "held": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sold": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Monótona por zona; el consumidor descarta versiones menores o iguales."
+              },
+              "as_of": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "d9b2d63d-a233-4123-847a-7ac09ca1d5b2",
+      "type": "availability.snapshot",
+      "schema_version": 1,
+      "occurred_at": "2026-12-05T20:00:00Z",
+      "producer": "reservation-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "event_id": "b3a1f0d2-7c44-4e0a-9a6e-1d2c3b4a5f60",
+        "zones": [
+          {
+            "zone_id": "B1",
+            "available": 498,
+            "held": 2,
+            "sold": 0,
+            "version": 7,
+            "as_of": "2026-12-05T20:00:00Z"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Fila de espera — TicketGuard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/queue.js"></script>
+</head>
+<body>
+<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">Mis tickets</a><span id="who" class="soft"></span></header>
+<main>
+<div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+<section id="waiting" class="narrow card center">
+  <p id="event" class="soft"></p>
+  <h1>Tu lugar en la fila</h1>
+  <p id="position" class="big">…</p>
+  <p id="status"></p>
+  <p id="next" class="soft"></p>
+  <div id="social" class="friends-box" role="status" aria-live="polite" hidden>
+    <p id="social-text"></p>
+    <div id="social-actions" class="actions" hidden>
+      <button id="ticket-leave" class="primary">Salir de la fila</button>
+      <button id="ticket-stay">Seguir para comprar a mis amigos</button>
+    </div>
+  </div>
+  <p class="soft">Puedes refrescar o abrir otro dispositivo: conservas el mismo lugar.</p>
+  <div class="actions"><button id="leave">Salir de la fila</button></div>
+</section>
+<section id="ended" class="narrow card center" hidden>
+  <h1>Tu turno terminó</h1>
+  <p id="reason"></p>
+  <div class="actions">
+    <button id="again" class="primary">Volver a la fila</button>
+    <a id="mine" class="button primary" href="/tickets.html" hidden>Ver mis tickets</a>
+    <a class="button" href="/">Inicio</a>
+  </div>
+</section>
+</main>
+</body>
+</html>

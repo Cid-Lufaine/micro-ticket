@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Entorno y secretos
+.env
+*.pem
+*.key
+secrets/
+
+# Node / herramientas
+node_modules/
+
+# Resultados de pruebas de carga
+tests/load/results/
+
+# Sistema / editores
+.DS_Store
+.idea/
+.vscode/
+
+# Datos de prueba generados (tokens)
+scripts/out/
+
+# Demo del cliente web (contiene tokens de prueba)
+web-client/public/demo/*
+!web-client/public/demo/.gitkeep

@@ -1,0 +1,13 @@
+# docker compose -f services/queue-service/compose.test.yaml run --rm --build tests
+# docker compose -f services/queue-service/compose.test.yaml down -v
+name: ticketguard-queue-test
+services:
+  tests:
+    build: {context: ../.., dockerfile: services/queue-service/Dockerfile.test}
+    environment: {TEST_REDIS_URL: redis://redis/0}
+    volumes: ["./app:/srv/app:ro", "./tests:/srv/tests:ro", "../../contracts:/contracts:ro"]
+    depends_on:
+      redis: {condition: service_healthy}
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    healthcheck: {test: [CMD, redis-cli, ping], interval: 2s, retries: 20}

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/ticket.issued.v1.schema.json",
+  "title": "ticket.issued",
+  "description": "Ticket nominativo emitido.",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "ticket.issued"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "reservation-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "ticket_id",
+        "event_id",
+        "holder_id",
+        "payer_id",
+        "seat_id"
+      ],
+      "properties": {
+        "ticket_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "holder_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "payer_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seat_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "d9b2d63d-a233-4123-847a-7ac09ca1d5b2",
+      "type": "ticket.issued",
+      "schema_version": 1,
+      "occurred_at": "2026-12-05T20:00:00Z",
+      "producer": "reservation-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "ticket_id": "11111111-2222-4333-8444-555555555555",
+        "event_id": "b3a1f0d2-7c44-4e0a-9a6e-1d2c3b4a5f60",
+        "holder_id": "7a1c9a50-13a3-4d0e-8c5e-2f6d1b0a9c11",
+        "payer_id": "7a1c9a50-13a3-4d0e-8c5e-2f6d1b0a9c11",
+        "seat_id": "B1-R05-S12"
+      }
+    }
+  ]
+}

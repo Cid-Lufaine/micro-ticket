@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ticketguard-common"
+version = "0.1.0"
+description = "Base común de los servicios TicketGuard"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.32,<1",
+  "pydantic-settings>=2.6,<3",
+  "pyjwt>=2.10,<3",
+  "prometheus-client>=0.21,<1",
+  "aio-pika>=9.5,<10",
+]
+
+[project.optional-dependencies]
+postgres = ["sqlalchemy[asyncio]>=2.0.36,<2.1", "psycopg[binary]>=3.2,<4", "alembic>=1.14,<2"]
+redis = ["redis>=5.2,<6"]
+http = ["httpx>=0.28,<1"]
+test = [
+  "pytest>=8.3,<9", "pytest-asyncio>=0.25,<1", "httpx>=0.28,<1", "pyyaml>=6,<7",
+  "jsonschema[format]>=4.23,<5", "openapi-spec-validator>=0.7,<1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

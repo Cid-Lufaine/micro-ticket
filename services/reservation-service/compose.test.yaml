@@ -1,0 +1,49 @@
+# docker compose -f services/reservation-service/compose.test.yaml run --rm --build tests
+# docker compose -f services/reservation-service/compose.test.yaml down -v
+# El pago es real: payment-service, su base, psp-sim y RabbitMQ con la topología de la plataforma.
+name: ticketguard-reservation-test
+x-secret: &secret test-secret-test-secret-test-secret-00
+services:
+  tests:
+    build: {context: ../.., dockerfile: services/reservation-service/Dockerfile.test}
+    environment:
+      TEST_DB_URL: postgresql+psycopg://test:test@postgres/test
+      TEST_AMQP_URL: amqp://test:test@rabbitmq/
+      SERVICE_TOKEN_SECRET: *secret
+    volumes: ["./app:/srv/app:ro", "./tests:/srv/tests:ro", "../../contracts:/contracts:ro", "../../tests/invariants:/invariants:ro"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      payment-service: {condition: service_healthy}
+      psp-sim: {condition: service_healthy}
+  postgres: &postgres
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment: {POSTGRES_USER: test, POSTGRES_PASSWORD: test}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: {test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U test"], interval: 2s, retries: 20}
+  payment-db: *postgres
+  payment-migrate:
+    build: &payment {context: ../.., dockerfile: services/payment-service/Dockerfile}
+    command: [python, -m, app.migrate]
+    healthcheck: {disable: true}
+    environment: &payment-env
+      DATABASE_URL: postgresql+psycopg://test:test@payment-db/test
+      RABBITMQ_URL: amqp://test:test@rabbitmq/
+      SERVICE_TOKEN_SECRET: *secret
+    depends_on:
+      payment-db: {condition: service_healthy}
+  payment-service:
+    build: *payment
+    environment: *payment-env
+    depends_on:
+      payment-migrate: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
+  psp-sim:
+    build: {context: ../.., dockerfile: services/psp-sim/Dockerfile}
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine@sha256:606d8c0d6b3c18d1da9afc53bc7cdb2a8d5486df91b5a9830e9e07626c9ae281
+    entrypoint: [sh, /topology/start.sh]
+    environment: {BROKER_USER: test, BROKER_PASSWORD: test}
+    volumes:
+      - ../../deploy/platform/rabbitmq:/topology:ro
+      - ../../deploy/platform/rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-ticketguard.conf:ro
+    healthcheck: {test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity], interval: 5s, timeout: 10s, retries: 20}

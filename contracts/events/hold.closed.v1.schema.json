@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/hold.closed.v1.schema.json",
+  "title": "hold.closed",
+  "description": "Retención terminada. attempts es el total del pase; con PAID o attempts=3 queue termina el pase (D4a). pass_id evita que un mensaje atrasado afecte a un pase posterior (D5, D6).",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "hold.closed"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "reservation-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "hold_id",
+        "event_id",
+        "user_id",
+        "pass_id",
+        "reason",
+        "counts_as_attempt",
+        "attempts"
+      ],
+      "properties": {
+        "hold_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "pass_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22,64}$",
+          "description": "Valor opaco del pase de admisión (X-Admission-Pass). No registrar en logs."
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "PAID",
+            "EXPIRED",
+            "CANCELLED_BY_USER",
+            "PAYMENT_DECLINED",
+            "EVENT_CANCELLED",
+            "PLATFORM_FAILURE"
+          ]
+        },
+        "counts_as_attempt": {
+          "type": "boolean"
+        },
+        "attempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "d9b2d63d-a233-4123-847a-7ac09ca1d5b2",
+      "type": "hold.closed",
+      "schema_version": 1,
+      "occurred_at": "2026-12-05T20:00:00Z",
+      "producer": "reservation-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "hold_id": "0c9d1e52-3a7b-4f10-8d2e-6b5a4c3d2e1f",
+        "event_id": "b3a1f0d2-7c44-4e0a-9a6e-1d2c3b4a5f60",
+        "user_id": "7a1c9a50-13a3-4d0e-8c5e-2f6d1b0a9c11",
+        "pass_id": "kR3n0yXw5mQb7TzV1cLd9A",
+        "reason": "PAYMENT_DECLINED",
+        "counts_as_attempt": true,
+        "attempts": 1
+      }
+    }
+  ]
+}

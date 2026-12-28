@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Recuperar contraseña — TicketGuard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/forgot.js"></script>
+</head>
+<body>
+<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">Mis tickets</a><span id="who" class="soft"></span></header>
+<main>
+<div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+<section class="narrow card">
+  <h1>Recuperar contraseña</h1>
+  <form id="form" class="stack">
+    <div><label for="email">Correo de tu cuenta</label><input id="email" type="email" autocomplete="username" required maxlength="254"></div>
+    <div class="actions"><button class="primary" id="submit">Enviar enlace</button></div>
+  </form>
+  <p id="sent" hidden>Si el correo tiene cuenta, te enviamos un enlace válido por 30 minutos.
+    En la demo no se envían correos: el enlace aparece en el log de auth-service
+    (<code>docker logs ticketguard-platform-auth-service-1</code>).</p>
+  <div class="links"><a href="/login.html">Volver a iniciar sesión</a></div>
+</section>
+</main>
+</body>
+</html>

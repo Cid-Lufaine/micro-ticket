@@ -1,0 +1,108 @@
+"""API pública de retenciones, checkout, órdenes y tickets (SAD 3.2)."""
+import uuid
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, FastAPI, Header, Query
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from ticketguard_common.auth import CurrentUser, VerifiedUser
+from ticketguard_common.errors import problem_response
+
+from .beneficiaries import BeneficiaryService
+from .checkout import CheckoutService
+from .holds import HoldService, event_mismatch
+from .seatmap import SeatMapService
+from .tickets import TicketService
+
+EventHeader = Annotated[uuid.UUID, Header(alias="X-Event-ID")]
+KeyHeader = Annotated[uuid.UUID, Header(alias="Idempotency-Key")]
+Limit = Annotated[int, Query(ge=1, le=100)]
+
+
+class SeatAssignment(BaseModel):
+    seat_id: str = Field(min_length=1, max_length=64, pattern=r"^[^\x00]+$")
+    beneficiary_id: uuid.UUID
+
+
+class HoldRequest(BaseModel):
+    event_id: uuid.UUID
+    # El límite de 6 es el paso 5 de la validación, no del formato; 100 solo acota el cuerpo.
+    seats: list[SeatAssignment] = Field(max_length=100)
+
+
+class PaymentMethod(BaseModel):
+    type: Literal["simulated_card"]
+    token: str = Field(min_length=1, max_length=255)
+
+
+class CheckoutRequest(BaseModel):
+    payment_method: PaymentMethod
+
+
+def install_api(app: FastAPI, holds: HoldService, checkout: CheckoutService,
+                tickets: TicketService, seat_map: SeatMapService,
+                beneficiaries: BeneficiaryService) -> None:
+    router = APIRouter(prefix="/v1/holds")
+
+    @router.post("")
+    async def create(body: HoldRequest, user: VerifiedUser, event_id: EventHeader, key: KeyHeader,
+                     # Opcional aquí: la clave se comprueba ANTES que el pase.
+                     admission: Annotated[str | None, Header(alias="X-Admission-Pass")] = None):
+        status, content, replayed = await holds.create(
+            user.user_id, key, str(event_id), admission, body.model_dump(mode="json"))
+        headers = {"Idempotent-Replayed": "true"} if replayed else None
+        return JSONResponse(content, status, headers)
+
+    @router.get("")
+    async def list_holds(user: CurrentUser, header: EventHeader, event_id: uuid.UUID,
+                         status: Literal["active"] | None = None,
+                         limit: Limit = 20, cursor: str | None = None):
+        if header != event_id:
+            raise event_mismatch()
+        return await holds.list(user.user_id, str(event_id), status == "active", limit, cursor)
+
+    @router.get("/{hold_id}")
+    async def read(hold_id: uuid.UUID, user: CurrentUser, event_id: EventHeader):
+        return await holds.get(user.user_id, hold_id, str(event_id))
+
+    @router.delete("/{hold_id}", status_code=204)
+    async def cancel(hold_id: uuid.UUID, user: CurrentUser, event_id: EventHeader):
+        await holds.cancel(user.user_id, hold_id, str(event_id))
+
+    @router.post("/{hold_id}/checkout")
+    async def pay(hold_id: uuid.UUID, body: CheckoutRequest, user: CurrentUser,
+                  event_id: EventHeader, key: KeyHeader):
+        answer = await checkout.checkout(user.user_id, key, hold_id, str(event_id),
+                                         body.payment_method.model_dump())
+        headers = {"Idempotent-Replayed": "true"} if answer.replayed else None
+        if answer.status >= 400:
+            return problem_response(answer.problem(), headers)
+        return JSONResponse(answer.body, answer.status, headers)
+
+    @app.get("/v1/orders/{order_id}")
+    async def order(order_id: uuid.UUID, user: CurrentUser, event_id: EventHeader):
+        return await checkout.order(user.user_id, order_id, str(event_id))
+
+    @app.get("/v1/tickets")
+    async def list_tickets(user: CurrentUser, role: Literal["holder", "buyer"],
+                           limit: Limit = 20, cursor: str | None = None):
+        return await tickets.list(user.user_id, role, limit, cursor)
+
+    @app.get("/v1/tickets/{ticket_id}")
+    async def ticket(ticket_id: uuid.UUID, user: CurrentUser, event_id: EventHeader):
+        return await tickets.get(user.user_id, ticket_id, str(event_id))
+
+    @app.get("/v1/seat-map/{event_id}")
+    async def seats(event_id: uuid.UUID, user: CurrentUser, header: EventHeader):
+        if header != event_id:
+            raise event_mismatch()
+        return await seat_map.unavailable(event_id)
+
+    @app.get("/v1/beneficiaries/{event_id}")
+    async def people(event_id: uuid.UUID, user: CurrentUser, header: EventHeader):
+        if header != event_id:
+            raise event_mismatch()
+        return await beneficiaries.list(user.user_id, event_id)
+
+    app.include_router(router)

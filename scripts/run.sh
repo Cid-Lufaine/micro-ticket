@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Uso: bash scripts/run.sh <seed|seeder|catalog|profile|token|test|psp|verify-h1|verify-h2|verify-h3> [argumentos]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export MSYS_NO_PATHCONV=1 # Git Bash: no convertir rutas del contenedor
+
+case "${1:-}" in
+  seed) cmd=(python seed.py) ;;
+  catalog) cmd=(python catalog.py) ;;
+  profile) cmd=(python profile_stub.py) ;;
+  token) cmd=(python token_stub.py) ;;
+  seeder) cmd=(python seeder.py) ;;
+  psp) cmd=(python psp.py) ;;
+  verify-h1) cmd=(python verify_h1.py) ;;
+  verify-h2) cmd=(python verify_h2.py) ;;
+  verify-h3) cmd=(python verify_h3.py) ;;
+  test) cmd=(python -m pytest -q -p no:cacheprovider tests) ;;
+  *) echo "Uso: $0 <seed|seeder|catalog|profile|token|test|psp|verify-h1|verify-h2|verify-h3> [argumentos]" >&2; exit 2 ;;
+esac
+shift
+compose=(docker compose --progress quiet --env-file .env -f deploy/platform/compose.yaml --profile tools)
+"${compose[@]}" build -q tools >&2
+exec "${compose[@]}" run --rm -T --no-deps tools "${cmd[@]}" "$@"
