@@ -156,8 +156,7 @@ def catalog_event(catalog: httpx.Client, token: str, name: str, city: str, shape
         if r.status_code != 409 or r.json().get("code") != "venue_date_taken":
             break
     created = check(r, 201).json()
-    check(catalog.patch(f"/v1/manager/events/{created['id']}", headers=bearer(token),
-                        json={"status": "ON_SALE"}), 200)
+    check(catalog.post(f"/v1/manager/events/{created['id']}/publish", headers=bearer(token)), 200)
     event = check(catalog.get(f"/v1/events/{created['id']}"), 200).json()
     plan = check(catalog.get(f"/v1/events/{created['id']}/plan"), 200).json()
     return {"event_id": event["id"], "owner_id": None, "venue_id": event["venue"]["id"], "name": name,

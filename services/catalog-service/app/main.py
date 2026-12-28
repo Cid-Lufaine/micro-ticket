@@ -1,4 +1,5 @@
 """catalog-service: cities, venues, events, prices and the availability read view (SAD 2.2)."""
+import asyncio
 from pathlib import Path
 
 from redis.asyncio import Redis
@@ -27,6 +28,18 @@ redis = Redis.from_url(settings.redis_url, socket_timeout=settings.redis_timeout
                        socket_connect_timeout=settings.redis_timeout_sec, decode_responses=True)
 cache = AvailabilityCache(redis)
 
+events = EventService(sessions)
+closer = EventService(background_sessions)
+
+
+async def close_started_events() -> None:
+    """CLOSED is automatic (SAD 2.3): events that have started stop selling."""
+    while True:
+        while await closer.close_started() == 100:
+            pass
+        await asyncio.sleep(settings.close_interval_sec)
+
+
 app = create_app(
     settings.service_name, log_level=settings.log_level,
     # Neither the broker nor redis-cache: without them browsing still works (SAD 4.3).
@@ -35,7 +48,8 @@ app = create_app(
                           interval_sec=settings.outbox_interval_sec).run,
            Consumer(settings.rabbitmq_url, QUEUE, SqlProcessor(QUEUE, background_sessions),
                     {"availability.changed": cache.on_changed,
-                     "availability.snapshot": cache.on_snapshot}).run],
+                     "availability.snapshot": cache.on_snapshot}).run,
+           close_started_events],
     on_shutdown=[publisher.close, redis.aclose, engine.dispose, background.dispose])
 install_db_error_handlers(app)
-install_api(app, sessions, EventService(sessions), cache)
+install_api(app, sessions, events, cache)

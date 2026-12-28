@@ -11,7 +11,7 @@ from ticketguard_common.auth import CurrentUser, User
 from ticketguard_common.errors import ProblemError, not_found
 
 from .availability import AvailabilityCache
-from .events import EventCreate, EventService, EventUpdate, Genre, event_view
+from .events import EventCreate, EventService, EventUpdate, Genre, PricesUpdate, event_view
 from .models import City
 
 BROWSE_CACHE = "public, max-age=5"  # listings: availability may be up to 5 s old (SAD 2.2)
@@ -130,6 +130,28 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
     @admin.patch("/{event_id}")
     async def update(event_id: uuid.UUID, body: EventUpdate, user: Manager):
         return await events.update(user.user_id, event_id, body)
+
+    # SAD 3.2 actions. Another manager's event answers 404; a user token, 403 (Manager dependency).
+    @admin.post("/{event_id}/publish")
+    async def publish(event_id: uuid.UUID, user: Manager):
+        return await events.publish(user.user_id, event_id)
+
+    @admin.patch("/{event_id}/prices")
+    async def prices(event_id: uuid.UUID, body: PricesUpdate, user: Manager):
+        return await events.change_prices(user.user_id, event_id, body)
+
+    @admin.post("/{event_id}/pause")
+    async def pause(event_id: uuid.UUID, user: Manager):
+        return await events.pause(user.user_id, event_id)
+
+    @admin.post("/{event_id}/resume")
+    async def resume(event_id: uuid.UUID, user: Manager):
+        return await events.resume(user.user_id, event_id)
+
+    @admin.post("/{event_id}/cancel", status_code=202)
+    async def cancel(event_id: uuid.UUID, user: Manager):
+        """Asynchronous (SAD S6): queue, reservation and payment act on event.status_changed."""
+        return await events.cancel(user.user_id, event_id)
 
     app.include_router(public)
     app.include_router(admin)

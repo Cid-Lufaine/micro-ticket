@@ -72,6 +72,13 @@ class Api:
         return await self.http.patch(f"/v1/manager/events/{event_id}", json=body,
                                      headers=headers or self.manager)
 
+    async def act(self, event_id, action, headers=None, json=None):
+        """A SAD 3.2 action: publish, pause, resume, cancel (POST) or prices (PATCH)."""
+        url = f"/v1/manager/events/{event_id}/{action}"
+        if action == "prices":
+            return await self.http.patch(url, json=json, headers=headers or self.manager)
+        return await self.http.post(url, headers=headers or self.manager)
+
     async def outbox(self, event_id):
         async with self.sessions() as s:
             rows = (await s.execute(text(
@@ -117,7 +124,11 @@ async def test_only_managers_administer_and_foreign_events_are_404(api):
     event = await api.create()
     other = token()
     assert (await api.http.get(f"/v1/manager/events/{event['id']}", headers=other)).status_code == 404
-    assert (await api.patch(event["id"], {"status": "CANCELLED"}, headers=other)).status_code == 404
+    for action in ("publish", "pause", "resume", "cancel", "prices"):
+        assert (await api.act(event["id"], action, headers=other,
+                              json={"prices": [{"zone_id": "Z1", "amount_minor": 1}]})).status_code == 404
+        r = await api.act(event["id"], action, headers=token("user"))
+        assert r.status_code == 403 and r.json()["code"] == "forbidden"
     mine = (await api.http.get("/v1/manager/events", headers=api.manager)).json()["items"]
     assert event["id"] in [e["id"] for e in mine]
 
@@ -143,12 +154,14 @@ async def test_validation(api):
 async def test_publish_needs_every_price_and_sends_messages_in_contract(api):
     event = await api.create(AUDITORIUM, blocked_seats=["PC-R01-S01", "PC-R01-S02"])
     assert (await api.http.get(f"/v1/events/{event['id']}")).status_code == 404  # drafts are not public
-    r = await api.patch(event["id"], {"status": "ON_SALE"})
+    r = await api.act(event["id"], "publish")
     assert r.status_code == 422 and r.json()["code"] == "price_missing"
     assert await api.outbox(event["id"]) == []
 
-    assert (await api.patch(event["id"], {"prices": await api.prices(AUDITORIUM)})).status_code == 200
-    r = await api.patch(event["id"], {"status": "ON_SALE"})
+    # In DRAFT prices change without any message: nothing has been published yet.
+    assert (await api.act(event["id"], "prices", json={"prices": await api.prices(AUDITORIUM)})).status_code == 200
+    assert await api.outbox(event["id"]) == []
+    r = await api.act(event["id"], "publish")
     assert r.status_code == 200 and r.json()["status"] == "ON_SALE"
     published, changed = await api.outbox(event["id"])
     for message in (published, changed):
@@ -161,34 +174,83 @@ async def test_publish_needs_every_price_and_sends_messages_in_contract(api):
     assert data["owner_id"] and data["venue_class"] == "B"
     assert changed["data"]["status"] == "ON_SALE"
 
-    # Frozen once published; a repeated status is not a change.
-    r = await api.patch(event["id"], {"prices": [{"zone_id": "PC", "amount_minor": 1}]})
-    assert r.status_code == 409 and r.json()["code"] == "event_published"
-    assert (await api.patch(event["id"], {"status": "ON_SALE"})).status_code == 200
-    assert len(await api.outbox(event["id"])) == 2
-
-
-async def test_status_machine_and_sale_date_changes(api):
-    event = await api.create(prices=await api.prices())
-    r = await api.patch(event["id"], {"status": "PAUSED"})
+    # R14: no price changes while ON_SALE; publishing twice is not a transition.
+    r = await api.act(event["id"], "prices", json={"prices": [{"zone_id": "PC", "amount_minor": 1}]})
+    assert r.status_code == 409 and r.json()["code"] == "prices_locked"
+    r = await api.act(event["id"], "publish")
     assert r.status_code == 409 and r.json()["code"] == "invalid_transition"
-    for status in ("ON_SALE", "PAUSED", "ON_SALE"):
-        assert (await api.patch(event["id"], {"status": status})).status_code == 200
+    assert len(await api.outbox(event["id"])) == 2
+    # The details PATCH no longer takes a status or prices: 422 instead of silently ignoring them.
+    assert (await api.patch(event["id"], {"status": "PAUSED"})).status_code == 422
+    assert (await api.patch(event["id"], {"prices": []})).status_code == 422
+
+
+async def test_pause_change_prices_resume_close_and_cancel(api):
+    event = await api.create(prices=await api.prices())
+    r = await api.act(event["id"], "pause")
+    assert r.status_code == 409 and r.json()["code"] == "invalid_transition"  # still DRAFT
+    assert (await api.act(event["id"], "publish")).status_code == 200
+    assert (await api.act(event["id"], "pause")).json()["status"] == "PAUSED"
+    r = await api.act(event["id"], "prices", json={"prices": [{"zone_id": "Z1", "amount_minor": 123_400}]})
+    assert r.status_code == 200
+    assert next(z for z in r.json()["zones"] if z["zone_id"] == "Z1")["price"]["amount_minor"] == 123_400
+    assert (await api.act(event["id"], "resume")).json()["status"] == "ON_SALE"
+    r = await api.act(event["id"], "resume")
+    assert r.status_code == 409 and r.json()["code"] == "invalid_transition"
     later = (datetime.fromisoformat(event["sale_opens_at"]) + timedelta(hours=1)).isoformat()
     assert (await api.patch(event["id"], {"sale_opens_at": later})).status_code == 200
-    assert (await api.patch(event["id"], {"status": "CLOSED"})).status_code == 200
-    assert (await api.patch(event["id"], {"status": "ON_SALE"})).status_code == 409
+
     messages = await api.outbox(event["id"])
-    assert [m["type"] for m in messages] == ["event.published"] + ["event.status_changed"] * 5
-    assert [m["data"]["status"] for m in messages[1:]] == ["ON_SALE", "PAUSED", "ON_SALE", "ON_SALE", "CLOSED"]
+    assert [m["type"] for m in messages] == ["event.published", "event.status_changed", "event.status_changed",
+                                             "event.prices_changed", "event.status_changed", "event.status_changed"]
+    assert [m["data"]["status"] for m in messages if m["type"] == "event.status_changed"] == [
+        "ON_SALE", "PAUSED", "ON_SALE", "ON_SALE"]
+    prices = next(m for m in messages if m["type"] == "event.prices_changed")["data"]["zones"]
+    assert {z["zone_id"] for z in prices} == {"Z1", "Z2"}  # every zone, not only the changed one
+    assert next(z for z in prices if z["zone_id"] == "Z1")["price"]["amount_minor"] == 123_400
     for message in messages:
         VALIDATORS[message["type"]].validate(message)
+
+    # CLOSED is automatic once the event starts; a closed event cannot be cancelled or edited.
+    starts = datetime.fromisoformat(event["starts_at"])
+    assert await EventService(api.sessions).close_started(now=starts) >= 1
+    assert (await api.http.get(f"/v1/events/{event['id']}")).json()["status"] == "CLOSED"
+    assert (await api.outbox(event["id"]))[-1]["data"]["status"] == "CLOSED"
+    r = await api.act(event["id"], "cancel")
+    assert r.status_code == 409 and r.json()["code"] == "invalid_transition"
+    assert (await api.patch(event["id"], {"genre": "pop"})).status_code == 409
+
+
+async def test_r14_no_pause_within_48_hours(api):
+    soon = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=30)
+    event = await api.create(AUDITORIUM, prices=await api.prices(AUDITORIUM), event_date=soon.date().isoformat(),
+                             starts_at=soon.isoformat(), sale_opens_at=(soon - timedelta(days=2)).isoformat())
+    assert (await api.act(event["id"], "publish")).status_code == 200
+    r = await api.act(event["id"], "pause")
+    assert r.status_code == 409 and r.json()["code"] == "pause_window_closed"
+
+
+async def test_r15_cancel_is_asynchronous_and_repeatable(api):
+    draft = await api.create(prices=await api.prices())
+    r = await api.act(draft["id"], "cancel")
+    assert r.status_code == 202 and r.json()["status"] == "CANCELLED"
+    assert await api.outbox(draft["id"]) == []  # never published: nobody else knows it
+
+    event = await api.create(prices=await api.prices())
+    await api.act(event["id"], "publish")
+    for _ in range(2):
+        r = await api.act(event["id"], "cancel")
+        assert r.status_code == 202 and r.json()["status"] == "CANCELLED"
+    statuses = [m["data"]["status"] for m in await api.outbox(event["id"]) if m["type"] == "event.status_changed"]
+    assert statuses == ["ON_SALE", "CANCELLED"]
+    for action in ("publish", "pause", "resume"):
+        assert (await api.act(event["id"], action)).status_code == 409
 
 
 async def test_public_catalogue(api):
     events = [await api.create(prices=await api.prices()) for _ in range(3)]
     for e in events:
-        await api.patch(e["id"], {"status": "ON_SALE"})
+        await api.act(e["id"], "publish")
     seen, cursor = [], None
     while True:
         r = await api.http.get("/v1/events", params={"city": "CDMX", "limit": 2} | ({"cursor": cursor} if cursor else {}))
@@ -202,7 +264,7 @@ async def test_public_catalogue(api):
     # Genre: "other" by default, set on creation or later, and filterable.
     assert events[0]["genre"] == "other"
     jazz = await api.create(prices=await api.prices(), genre="jazz")
-    await api.patch(jazz["id"], {"status": "ON_SALE"})
+    await api.act(jazz["id"], "publish")
     assert (await api.patch(events[0]["id"], {"genre": "rock"})).json()["genre"] == "rock"
     listed = (await api.http.get("/v1/events", params={"genre": "jazz", "limit": 100})).json()["items"]
     assert jazz["id"] in {e["id"] for e in listed} and {e["genre"] for e in listed} == {"jazz"}
@@ -220,7 +282,7 @@ async def test_public_catalogue(api):
 
 async def test_availability_cache_keeps_the_newest_version(api):
     event = await api.create(prices=await api.prices())
-    await api.patch(event["id"], {"status": "ON_SALE"})
+    await api.act(event["id"], "publish")
     r = (await api.http.get(f"/v1/events/{event['id']}/availability")).json()
     assert r["stale"] is True and r["zones"] == []
 
@@ -242,7 +304,7 @@ async def test_availability_cache_keeps_the_newest_version(api):
 
 async def test_browsing_survives_without_redis(api):
     event = await api.create(prices=await api.prices())
-    await api.patch(event["id"], {"status": "ON_SALE"})
+    await api.act(event["id"], "publish")
     api.cache.redis.connection_pool.connection_kwargs.update(host="127.0.0.1", port=1)
     await api.cache.redis.connection_pool.disconnect()
     r = await api.http.get(f"/v1/events/{event['id']}/availability")

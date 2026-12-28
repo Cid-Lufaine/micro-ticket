@@ -89,7 +89,7 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
 
 ### Block 2 — features (in parallel; each person stays in their folders)
 
-- [ ] **M2. Catalog manager actions.** The M1 routes: prices in DRAFT and PAUSED (`prices_locked` otherwise,
+- [x] **M2. Catalog manager actions** (branch `m2-catalog-actions`). The M1 routes: prices in DRAFT and PAUSED (`prices_locked` otherwise,
   `event.prices_changed` when PAUSED), pause refused within 48 h (`pause_window_closed`), publish, resume, cancel
   (202); PATCH keeps descriptive fields only; a job closes events when they start; remove `event_published`.
   Update the seeder (it publishes with PATCH). *Files:* `services/catalog-service`, `scripts/seeder.py`.
