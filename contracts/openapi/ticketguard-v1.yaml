@@ -786,18 +786,21 @@ paths:
       security: []
       responses:
         '200':
-          description: Rows and seats of one zone, with coordinates
+          description: Rows and seats of one zone, with coordinates, and which are not free (indicative)
           content:
             application/json:
               schema:
                 type: object
-                required: [event_id, zone_id, name, seat_count, rows]
+                required: [event_id, zone_id, name, seat_count, rows, unavailable, as_of, stale]
                 properties:
                   event_id: {type: string, format: uuid}
                   zone_id: {type: string}
                   name: {type: string}
                   seat_count: {type: integer}
                   rows: {type: array, items: {$ref: '#/components/schemas/LayoutRow'}}
+                  unavailable: {type: array, items: {type: string}, description: 'Seats held, sold or never on sale'}
+                  as_of: {type: [string, 'null'], format: date-time, description: 'null: seat states not known'}
+                  stale: {type: boolean, description: 'as_of older than 30 s, or null'}
         '404': {$ref: '#/components/responses/NotFound'}
 
   /v1/events/{eventId}/availability:
@@ -808,6 +811,8 @@ paths:
       operationId: getAvailability
       summary: Availability per zone from redis-cache (fed by availability.changed and availability.snapshot)
       description: |
+        as_of is that of the oldest zone; stale=true when it is more than 30 s old (SAD S4): reservation repeats
+        quiet zones every 10 s, so an old value means it cannot be reached.
         Without the cache (redis-cache down, or no message received yet) the answer is still 200 with
         stale=true and no zones: browsing keeps working (SAD 2.2). The final answer is POST /v1/holds.
       security: []

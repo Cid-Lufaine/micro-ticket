@@ -114,6 +114,7 @@ Not relational, so not generated: kept by hand from the code.
 | Key | Type | Content |
 |---|---|---|
 | `availability:{e}` | hash | One field per zone: JSON with available, held, sold, version and `as_of`; only newer versions replace it |
+| `availability-seats:{e}` | hash | One field per zone: JSON with the held and sold seats and `as_of`, for the public seat map |
 """
 
 if __name__ == "__main__":

@@ -167,6 +167,40 @@ async def test_una_retencion_fallida_no_anota_disponibilidad(make):
     assert await e.rows("SELECT 1 FROM availability_changes WHERE event_id = :e") == []
 
 
+async def test_a_quiet_event_is_announced_again_once(make):
+    e = await make(selling=False)
+    await e.publish(zones=2)
+    await e.status()
+    [(user, pass_id, _)] = await e.buyers(1)
+    await e.hold(user, pass_id, S[:1])
+    await e.availability.flush()
+    assert (await e.outbox("availability.changed"))[0]["unavailable"] == S[:1]
+    await e.availability.snapshot(quiet_only=True)
+    assert await e.outbox("availability.snapshot") == []  # just announced
+
+    await e.rows("UPDATE zones SET announced_at = now() - interval '11 s' WHERE event_id = :e AND zone_id = 'Z2'")
+    await asyncio.gather(*(e.availability.snapshot(quiet_only=True) for _ in range(3)))
+    [snapshot] = await e.outbox("availability.snapshot")
+    assert [(x["zone_id"], x["version"], x["unavailable"]) for x in snapshot["zones"]] == [
+        ("Z1", 2, S[:1]), ("Z2", 2, [])]
+
+    await e.status("CANCELLED")
+    await e.rows("UPDATE zones SET announced_at = NULL WHERE event_id = :e")
+    await e.availability.snapshot(quiet_only=True)
+    assert len(await e.outbox("availability.snapshot")) == 1
+
+
+async def test_old_availability_messages_are_purged(make):
+    e = await make()
+    await e.availability.flush()
+    await e.availability.snapshot()
+    await e.rows("UPDATE outbox SET published_at = now() - interval '2 hours' "
+                 "WHERE envelope->'data'->>'event_id' = :e2 AND type = 'availability.changed'", e2=e.id)
+    await e.availability.purge()
+    assert await e.outbox("availability.changed") == []
+    assert len(await e.outbox("availability.snapshot")) == 1  # not published yet: never lost
+
+
 async def test_snapshot_al_arrancar(make):
     e = await make(selling=False)
     await e.publish(zones=2)

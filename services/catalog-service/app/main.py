@@ -3,6 +3,7 @@ import asyncio
 from pathlib import Path
 
 from redis.asyncio import Redis
+from sqlalchemy import text
 
 from ticketguard_common.app import create_app
 from ticketguard_common.db import (install_db_error_handlers, make_engine, make_sessions,
@@ -40,6 +41,17 @@ async def close_started_events() -> None:
         await asyncio.sleep(settings.close_interval_sec)
 
 
+async def purge_messages() -> None:
+    """Availability is refreshed every few seconds. Forgetting its old message ids is safe: a repeated message
+    has an old version and is ignored."""
+    while True:
+        async with background_sessions.begin() as session:
+            await session.execute(text(
+                "DELETE FROM processed_messages WHERE type IN ('availability.changed','availability.snapshot') "
+                "AND processed_at < now() - interval '1 day'"))
+        await asyncio.sleep(3600)
+
+
 app = create_app(
     settings.service_name, log_level=settings.log_level,
     # Neither the broker nor redis-cache: without them browsing still works (SAD 4.3).
@@ -49,7 +61,7 @@ app = create_app(
            Consumer(settings.rabbitmq_url, QUEUE, SqlProcessor(QUEUE, background_sessions),
                     {"availability.changed": cache.on_changed,
                      "availability.snapshot": cache.on_snapshot}).run,
-           close_started_events],
+           close_started_events, purge_messages],
     on_shutdown=[publisher.close, redis.aclose, engine.dispose, background.dispose])
 install_db_error_handlers(app)
-install_api(app, sessions, events, cache)
+install_api(app, sessions, events, cache, settings.availability_stale_sec)

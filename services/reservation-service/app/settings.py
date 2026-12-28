@@ -15,6 +15,8 @@ class Settings(CommonSettings, BrokerSettings):
     max_seats_per_hold: int = Field(default=6, ge=1)
     expiry_sweep_interval_sec: float = Field(default=5, gt=0, le=5)  # M8
     availability_interval_sec: float = Field(default=1, gt=0)
+    # A quiet zone is announced again this often, so that catalog can tell "no changes" from "no news" (30 s, S4).
+    availability_refresh_sec: float = Field(default=10, gt=0, le=20)
     seat_map_cache_sec: float = Field(default=1, ge=0)  # IMP-46
     # Pago (R9, S2, SAD 4.4)
     payment_url: str = "http://payment-service:8000"

@@ -209,7 +209,18 @@ async function detail(id) {
   const plan = overview(event, geo, (i) => {
     for (const [zoneId, row] of rows) row.classList.toggle('on', zoneId === event.zones[i].zone_id);
     plan.paint(i, [], event.off_sale);
+    paintTaken(i);
   });
+  let picked = -1;
+  async function paintTaken(i) { // held and sold seats of the chosen zone
+    picked = i;
+    try {
+      const zone = await publicGet(`/v1/events/${id}/zones/${encodeURIComponent(event.zones[i].zone_id)}/seatmap`);
+      if (picked === i) plan.paint(i, [], [...event.off_sale, ...zone.unavailable]);
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err; // indicative only: the plan stays as it was
+    }
+  }
   plan.paint(-1, [], event.off_sale);
 
   box.replaceChildren(
@@ -225,10 +236,11 @@ async function detail(id) {
     s.buy ? el('div', { className: 'actions' }, joinButton(e), queueNote(e)) : '',
     el('div', { className: 'detail-body' },
       el('div', {}, el('h2', { textContent: 'Prices' }), table,
-        el('p', { className: 'soft note', textContent: availability?.stale || !availability
-          ? 'Availability is not available right now.' : 'Availability is indicative and updated every few seconds.' })),
+        el('p', { className: 'soft note', textContent: !availability?.zones.length
+          ? 'Availability is not available right now.' : availability.stale
+          ? `Approximate availability, last updated ${dateTime.format(Date.parse(availability.as_of))}.` : 'Availability is indicative and updated every few seconds.' })),
       el('div', { className: 'preview' }, el('h2', { textContent: 'Venue plan' }), plan.node,
-        el('p', { className: 'soft note', textContent: 'Click a zone to find it in the price list. Grey seats are not on sale.' }))),
+        el('p', { className: 'soft note', textContent: 'Click a zone to find it in the price list and see its taken seats. Grey seats are not available.' }))),
     el('div', { className: 'policy' }, el('strong', { textContent: 'TicketGuard anti-resale policy' }),
       el('p', { textContent: 'Each person can hold one ticket per event. You can buy up to 6 adjacent seats for '
         + 'yourself and friends of at least 24 hours; every ticket is issued in its holder\'s name and cannot be '
