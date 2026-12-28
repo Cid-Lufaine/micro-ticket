@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import Field
 
 from ticketguard_common.settings import BrokerSettings, CommonSettings
@@ -5,6 +7,8 @@ from ticketguard_common.settings import BrokerSettings, CommonSettings
 
 class Settings(CommonSettings, BrokerSettings):
     service_name: str = "reservation-service"
+    # api: only HTTP. worker: only the consumer and the background loops. all: both in one process.
+    role: Literal["all", "api", "worker"] = "all"
     database_url: str
     service_token_secret: str
     # 20 conexiones por instancia en total (SAD 4.4).
