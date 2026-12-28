@@ -4,9 +4,14 @@
 Run by scripts/verify_rules.sh. It creates its own event, sells three seats and cancels it at the end.
 """
 import json
+import ssl
 import sys
 import time
+import urllib.error
+import urllib.request
 import uuid
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 from playwright.sync_api import expect, sync_playwright
@@ -66,6 +71,20 @@ def hold(client, event, pass_id, seats):
             sys.exit(f"FAILED: hold: {r.status} {r.text()}")
         return None
     return until(attempt, "hold")
+
+
+def flood(path, n):
+    """n requests at once from this container's address: [(status, code)]."""
+    insecure = ssl._create_unverified_context()  # self-signed certificate
+
+    def one(_):
+        try:
+            with urllib.request.urlopen(BASE + path, context=insecure, timeout=20) as r:
+                return r.status, None
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())["code"]
+    with ThreadPoolExecutor(50) as pool:
+        return list(pool.map(one, range(n)))
 
 
 def main():
@@ -155,6 +174,12 @@ def main():
             until(lambda: carla("GET", f"/v1/holds/{h['id']}", event=event).json()["status"] == "CANCELLED",
                   "R15: the hold is cancelled")
             need(sales().json()["totals"]["sold"] == 0, "R15: nothing is left sold or held")
+
+            got = Counter(flood("/v1/cities", 1000))
+            need(set(got) == {(200, None), (429, "too_many_requests")} and got[(200, None)] >= 200,
+                 f"per-IP limit at the edge: {got[(200, None)]} of 1000 at once pass, the rest get 429")
+            time.sleep(3)
+            need(flood("/v1/cities", 1) == [(200, None)], "per-IP limit: the address is served again after a moment")
         finally:
             if event:
                 manager("POST", f"/v1/manager/events/{event}/cancel")  # repeating it is harmless

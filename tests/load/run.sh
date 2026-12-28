@@ -8,6 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1 LOAD_CPUS="${LOAD_CPUS:-4}"
+export EDGE_RATE_PER_SEC=0 # every simulated user comes from the generator's address: no per-IP limit (M14)
 VARIANT="${VARIANT:-}" # tests/load/variants/<variante>.{platform,event}.yaml, solo para probar (E2)
 ISOLATED=1
 compose() {
@@ -33,7 +34,7 @@ restore() {
   trap - EXIT
   set +e
   docker rm -f ticketguard-loadgen ticketguard-loadwatch ticketguard-cpu-sampler >/dev/null 2>&1 || true
-  unset ADMISSION_RATE_PER_SEC ADMISSION_CAP_ACTIVE_PASSES HOLD_DURATION_SEC
+  unset EDGE_RATE_PER_SEC ADMISSION_RATE_PER_SEC ADMISSION_CAP_ACTIVE_PASSES HOLD_DURATION_SEC
   VARIANT= ISOLATED=
   compose platform up -d --wait --wait-timeout 120 redis-queue traefik api-gateway queue-service psp-sim
   compose event up -d --wait --wait-timeout 120 --scale reservation-service=2 reservation-service event-gateway
@@ -85,6 +86,7 @@ finish() { # [desde hasta]: ventana del análisis en segundos
 }
 
 compose platform --profile tools build -q load >&2
+compose platform up -d --no-deps --wait --wait-timeout 120 api-gateway # without the per-IP limit
 case "${1:-}" in
   e1)
     for rep in $(seq "${FROM_REP:-1}" "${2:-10}"); do

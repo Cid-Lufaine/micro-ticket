@@ -93,6 +93,20 @@ services:
       - ticketguard.gateway=edge
       - traefik.http.routers.api.rule=PathPrefix(`/v1`) || Path(`/.well-known/jwks.json`)
       - traefik.http.routers.api.entryPoints=websecure
+      - traefik.http.routers.api.service=api
+      - traefik.http.routers.api.middlewares=ip-limited,ip-limit
+      # auth-service answers its own 429 with its own Retry-After (IMP-39): here they are not rewritten.
+      - traefik.http.routers.api-auth.rule=PathPrefix(`/v1/auth`)
+      - traefik.http.routers.api-auth.entryPoints=websecure
+      - traefik.http.routers.api-auth.priority=1000
+      - traefik.http.routers.api-auth.service=api
+      - traefik.http.routers.api-auth.middlewares=ip-limit
+      # Per client address (SAD 4.4), before the per-account limits. X-Forwarded-For is not trusted. 0 = no limit.
+      - traefik.http.middlewares.ip-limit.rateLimit.average=${EDGE_RATE_PER_SEC:-100}
+      - traefik.http.middlewares.ip-limit.rateLimit.burst=${EDGE_RATE_BURST:-200}
+      - traefik.http.middlewares.ip-limited.errors.status=429
+      - traefik.http.middlewares.ip-limited.errors.service=edge-problem
+      - traefik.http.middlewares.ip-limited.errors.query=/too-many-requests
       - traefik.http.services.api.loadBalancer.server.port=8080
 
   # Cuerpos problem+json de 503 y 429 que produce el propio gateway.
@@ -100,8 +114,14 @@ services:
     <<: *service
     image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
     volumes: ["../common/problem/problem.conf:/etc/nginx/conf.d/default.conf:ro"]
-    networks: [app]
+    networks: [app, edge]
     mem_limit: 64m
+    labels: # body of the edge's 429; the router never matches a real host
+      - traefik.enable=true
+      - ticketguard.gateway=edge
+      - traefik.http.routers.edge-problem.rule=Host(`problem.invalid`)
+      - traefik.http.routers.edge-problem.entryPoints=websecure
+      - traefik.http.services.edge-problem.loadBalancer.server.port=8080
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/health"]
       interval: 5s
