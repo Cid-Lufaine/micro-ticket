@@ -93,6 +93,33 @@ def status_changed(envelope, d):
          "at": envelope.occurred_at})]
 
 
+async def prices_changed(session, envelope) -> None:
+    """R14: the new prices apply to holds created from now on; an older message never overwrites a newer one."""
+    d = envelope.data
+    try:
+        event = _id(d["event_id"])
+        prices = {str(z["zone_id"]): int(z["price"]["amount_minor"]) for z in d["zones"]}
+        if not prices or min(prices.values()) < 0:
+            raise ValueError("invalid prices")
+    except (KeyError, ValueError, TypeError, AttributeError) as exc:
+        raise PermanentError("invalid event.prices_changed data") from exc
+    known = (await session.execute(text(
+        "SELECT 1 FROM events WHERE event_id = :e AND published_at IS NOT NULL"), {"e": event})).first()
+    if known is None:  # ahead of its event.published: the consumer's retries wait for it
+        raise RuntimeError("prices of an event that has not arrived yet")
+    zones = (await session.execute(text(
+        "UPDATE zones SET priced_at = :at WHERE event_id = :e AND zone_id = ANY(:zones) "
+        "AND (priced_at IS NULL OR priced_at <= :at) RETURNING zone_id"),
+        {"e": event, "zones": list(prices), "at": envelope.occurred_at})).scalars().all()
+    # Seats are locked in the same order as a hold does, so that they cannot deadlock.
+    await session.execute(text(
+        "UPDATE seats s SET price_minor = f.price FROM (SELECT seat_id, p.price FROM seats "
+        "JOIN unnest(CAST(:zones AS text[]), CAST(:prices AS bigint[])) AS p(zone_id, price) USING (zone_id) "
+        "WHERE event_id = :e AND price_minor <> p.price ORDER BY seat_id FOR NO KEY UPDATE OF seats) f "
+        "WHERE s.event_id = :e AND s.seat_id = f.seat_id"),
+        {"e": event, "zones": zones, "prices": [prices[z] for z in zones]})
+
+
 def _friendship(active: bool):
     def prepare(envelope, d):
         a, b = sorted((uuid.UUID(d["user_id"]), uuid.UUID(d["friend_id"])))
@@ -148,6 +175,7 @@ def payment_completed(max_attempts: int):
 
 HANDLERS = {
     "event.published": _permanent(published), "event.status_changed": _permanent(status_changed),
+    "event.prices_changed": prices_changed,
     "friendship.created": _permanent(_friendship(True)),
     "friendship.removed": _permanent(_friendship(False)),
     "admission.granted": _permanent(granted), "admission.ended": _permanent(ended)}

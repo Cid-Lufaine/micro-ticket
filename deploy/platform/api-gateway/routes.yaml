@@ -43,6 +43,15 @@ http:
       entryPoints: [web]
       service: event-or-problem
       middlewares: [bad-gateway, limited, account]
+    # Sales totals belong to reservation; the rest of /v1/manager is catalog's (its labels), hence the priority.
+    manager-sales:
+      rule: >-
+        Method(`GET`) && PathRegexp(`^/v1/manager/events/[0-9a-fA-F-]{36}/sales$`)
+        && HeaderRegexp(`X-Event-ID`, `^[0-9a-fA-F-]{36}$`)
+      priority: 1000
+      entryPoints: [web]
+      service: event-or-problem
+      middlewares: [bad-gateway, limited, account]
     # "Mis tickets" no lleva X-Event-ID; en la demo hay un solo stack de evento.
     my-tickets:
       rule: Path(`/v1/tickets`)

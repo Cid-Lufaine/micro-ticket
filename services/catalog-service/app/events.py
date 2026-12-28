@@ -6,11 +6,11 @@ a PAUSED event the change publishes event.prices_changed so reservation charges 
 never requested: close_started() sets it when the event starts. The layout is frozen once published.
 """
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -25,6 +25,9 @@ PRODUCER = "catalog-service"
 GENRES = ("rock", "pop", "electronic", "indie", "jazz", "acoustic", "classical", "latin", "other")
 Genre = Literal["rock", "pop", "electronic", "indie", "jazz", "acoustic", "classical", "latin", "other"]
 PAUSE_WINDOW = timedelta(hours=48)  # R14: no pausing within 48 h of the event
+
+# Local time of the three cities (SAD 1.1). Mexico has had no daylight saving time since 2022.
+VENUE_TIME = timezone(timedelta(hours=-6))
 
 
 class ZonePrice(BaseModel):
@@ -54,6 +57,8 @@ class EventCreate(BaseModel):
             raise ValueError("sale_opens_at must be before starts_at")
         if self.queue_opens_at is not None and self.queue_opens_at > self.sale_opens_at:
             raise ValueError("queue_opens_at cannot be after sale_opens_at")
+        if self.event_date != self.starts_at.astimezone(VENUE_TIME).date():  # R13 is checked on event_date
+            raise ValueError("event_date must be the day of starts_at in the venue's local time (UTC-6)")
         return self
 
 
@@ -176,12 +181,10 @@ class EventService:
                 raise
             return event_view(await self._get(session, event.id))
 
-    async def mine(self, owner_id: str) -> list[dict]:
+    async def mine(self, owner_id: str, limit: int, cursor: tuple[datetime, uuid.UUID] | None) -> dict:
         async with self.sessions() as session:
-            events = (await session.scalars(
-                select(Event).where(Event.owner_id == uuid.UUID(owner_id))
-                .order_by(Event.starts_at, Event.id))).unique().all()
-            return [event_view(e) for e in events]
+            return await self._page(session, select(Event).where(Event.owner_id == uuid.UUID(owner_id)),
+                                    limit, cursor)
 
     async def read(self, owner_id: str, event_id: uuid.UUID) -> dict:
         async with self.sessions() as session:
@@ -300,21 +303,35 @@ class EventService:
 
     # --- public reads -------------------------------------------------------------------
     async def listing(self, city: str | None, limit: int, cursor: tuple[datetime, uuid.UUID] | None,
-                      genre: str | None = None) -> dict:
+                      genre: str | None = None, venue_class: str | None = None,
+                      first: date | None = None, last: date | None = None) -> dict:
         async with self.sessions() as session:
             query = select(Event).join(Event.venue).where(Event.status != "DRAFT")
             if city:
                 query = query.where(Venue.city_id == city)
             if genre:
                 query = query.where(Event.genre == genre)
-            if cursor:
-                query = query.where((Event.starts_at, Event.id) > cursor)
-            events = (await session.scalars(
-                query.order_by(Event.starts_at, Event.id).limit(limit + 1))).unique().all()
-            more = len(events) > limit
-            events = events[:limit]
-            return {"items": [event_view(e) for e in events],
-                    "next_cursor": f"{iso(events[-1].starts_at)}_{events[-1].id}" if more else None}
+            if venue_class:
+                query = query.where(Venue.venue_class == venue_class)
+            if first:
+                query = query.where(Event.event_date >= first)
+            if last:
+                query = query.where(Event.event_date <= last)
+            return await self._page(session, query, limit, cursor)
+
+    @staticmethod
+    async def _page(session: AsyncSession, query, limit: int,
+                    cursor: tuple[datetime, uuid.UUID] | None) -> dict:
+        """Keyset page by (starts_at, id). The cursor keeps the microseconds: rounded, it would repeat events."""
+        if cursor:
+            query = query.where(tuple_(Event.starts_at, Event.id) > cursor)
+        events = (await session.scalars(
+            query.order_by(Event.starts_at, Event.id).limit(limit + 1))).unique().all()
+        more = len(events) > limit
+        events = events[:limit]
+        last = events[-1].starts_at.astimezone(UTC).isoformat().replace("+00:00", "Z") if more else None
+        return {"items": [event_view(e) for e in events],
+                "next_cursor": f"{last}_{events[-1].id}" if more else None}
 
     async def public(self, event_id: uuid.UUID) -> Event:
         """Drafts are not public: 404, like any other unknown event."""

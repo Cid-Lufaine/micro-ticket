@@ -464,6 +464,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
   /v1/seat-map/{eventId}:
@@ -728,6 +729,9 @@ paths:
       parameters:
         - {name: city, in: query, schema: {type: string, maxLength: 32}}
         - {name: genre, in: query, schema: {$ref: '#/components/schemas/Genre'}}
+        - {name: venue_class, in: query, schema: {type: string, enum: [A, B, C]}}
+        - {name: from, in: query, description: 'First event_date, included', schema: {type: string, format: date}}
+        - {name: to, in: query, description: 'Last event_date, included', schema: {type: string, format: date}}
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -764,7 +768,7 @@ paths:
       summary: Full seat layout with coordinates, to draw the map
       description: |
         Seat states (held, sold) come from reservation (GET /v1/seat-map/{eventId}); blocked_seats never go
-        on sale. Cache-Control max-age=300: the layout of a published event does not change.
+        on sale. Cache-Control max-age=5, like the event: the layout is fixed but its prices can change (R14).
       security: []
       responses:
         '200':
@@ -782,18 +786,21 @@ paths:
       security: []
       responses:
         '200':
-          description: Rows and seats of one zone, with coordinates
+          description: Rows and seats of one zone, with coordinates, and which are not free (indicative)
           content:
             application/json:
               schema:
                 type: object
-                required: [event_id, zone_id, name, seat_count, rows]
+                required: [event_id, zone_id, name, seat_count, rows, unavailable, as_of, stale]
                 properties:
                   event_id: {type: string, format: uuid}
                   zone_id: {type: string}
                   name: {type: string}
                   seat_count: {type: integer}
                   rows: {type: array, items: {$ref: '#/components/schemas/LayoutRow'}}
+                  unavailable: {type: array, items: {type: string}, description: 'Seats held, sold or never on sale'}
+                  as_of: {type: [string, 'null'], format: date-time, description: 'null: seat states not known'}
+                  stale: {type: boolean, description: 'as_of older than 30 s, or null'}
         '404': {$ref: '#/components/responses/NotFound'}
 
   /v1/events/{eventId}/availability:
@@ -804,6 +811,8 @@ paths:
       operationId: getAvailability
       summary: Availability per zone from redis-cache (fed by availability.changed and availability.snapshot)
       description: |
+        as_of is that of the oldest zone; stale=true when it is more than 30 s old (SAD S4): reservation repeats
+        quiet zones every 10 s, so an old value means it cannot be reached.
         Without the cache (redis-cache down, or no message received yet) the answer is still 200 with
         stale=true and no zones: browsing keeps working (SAD 2.2). The final answer is POST /v1/holds.
       security: []
@@ -852,16 +861,21 @@ paths:
     get:
       tags: [catalog-manager]
       operationId: listMyEvents
-      summary: Events created by the calling manager, drafts included
+      summary: Events created by the calling manager, drafts included, ordered by start time
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
       responses:
         '200':
-          description: Events
+          description: Page of events
           content:
             application/json:
               schema:
-                type: object
-                required: [items]
-                properties: {items: {type: array, items: {$ref: '#/components/schemas/CatalogEvent'}}}
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties: {items: {type: array, items: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '400': {description: invalid_cursor, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: forbidden, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
 
@@ -1362,7 +1376,7 @@ components:
         venue_id: {type: string, format: uuid}
         title: {type: string, minLength: 2, maxLength: 200}
         genre: {$ref: '#/components/schemas/Genre'}
-        event_date: {type: string, format: date}
+        event_date: {type: string, format: date, description: 'Day of starts_at in the venue local time (UTC-6); otherwise 422'}
         starts_at: {type: string, format: date-time}
         sale_opens_at: {type: string, format: date-time, description: 'Before starts_at'}
         queue_opens_at: {type: string, format: date-time, description: 'Optional; not after sale_opens_at'}

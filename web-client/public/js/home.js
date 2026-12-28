@@ -1,5 +1,5 @@
 // Home page: the public catalogue (catalog-service) and the entry to the purchase flow.
-// List: GET /v1/events (filters city and genre, keyset pages). Detail (#/event/<id>): the event, its plan and
+// List: GET /v1/events (FILTERS, keyset pages). Detail (#/event/<id>): the event, its plan and
 // availability per zone. "Join the queue" keeps the event in the session and goes to queue.html (or to log in).
 import {
   $, ApiError, countdown, currentUser, el, go, loadEvent, money, notice, publicGet, queueOpensAt, renderHeader,
@@ -8,6 +8,7 @@ import {
 import { geometry, overview } from './venue.js';
 
 const PAGE = 24;
+const FILTERS = ['city', 'genre', 'venue_class', 'from', 'to']; // element ids = query parameters
 const GENRES = {
   rock: ['Rock', '#dc2626'], pop: ['Pop', '#db2777'], electronic: ['Electronic', '#7c3aed'],
   indie: ['Indie', '#0d9488'], jazz: ['Jazz & Soul', '#d97706'], acoustic: ['Acoustic', '#ea580c'],
@@ -96,8 +97,7 @@ function card(e) {
 
 function query() {
   const q = new URLSearchParams({ limit: PAGE });
-  if ($('city').value) q.set('city', $('city').value);
-  if ($('genre').value) q.set('genre', $('genre').value);
+  for (const id of FILTERS) if ($(id).value) q.set(id, $(id).value);
   if (cursor) q.set('cursor', cursor);
   return q;
 }
@@ -134,8 +134,7 @@ function unavailable(e) {
 
 function keepFilters() {
   const q = new URLSearchParams();
-  if ($('city').value) q.set('city', $('city').value);
-  if ($('genre').value) q.set('genre', $('genre').value);
+  for (const id of FILTERS) if ($(id).value) q.set(id, $(id).value);
   history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`);
 }
 
@@ -150,9 +149,8 @@ async function filters() {
   } catch (e) {
     if (!(e instanceof ApiError)) throw e; // the list still works without the city names
   }
-  $('city').value = wanted.get('city') || '';
-  $('genre').value = wanted.get('genre') || '';
-  for (const id of ['city', 'genre']) {
+  for (const id of FILTERS) {
+    $(id).value = wanted.get(id) || '';
     $(id).onchange = () => {
       keepFilters();
       load(true);
@@ -211,7 +209,18 @@ async function detail(id) {
   const plan = overview(event, geo, (i) => {
     for (const [zoneId, row] of rows) row.classList.toggle('on', zoneId === event.zones[i].zone_id);
     plan.paint(i, [], event.off_sale);
+    paintTaken(i);
   });
+  let picked = -1;
+  async function paintTaken(i) { // held and sold seats of the chosen zone
+    picked = i;
+    try {
+      const zone = await publicGet(`/v1/events/${id}/zones/${encodeURIComponent(event.zones[i].zone_id)}/seatmap`);
+      if (picked === i) plan.paint(i, [], [...event.off_sale, ...zone.unavailable]);
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err; // indicative only: the plan stays as it was
+    }
+  }
   plan.paint(-1, [], event.off_sale);
 
   box.replaceChildren(
@@ -227,10 +236,11 @@ async function detail(id) {
     s.buy ? el('div', { className: 'actions' }, joinButton(e), queueNote(e)) : '',
     el('div', { className: 'detail-body' },
       el('div', {}, el('h2', { textContent: 'Prices' }), table,
-        el('p', { className: 'soft note', textContent: availability?.stale || !availability
-          ? 'Availability is not available right now.' : 'Availability is indicative and updated every few seconds.' })),
+        el('p', { className: 'soft note', textContent: !availability?.zones.length
+          ? 'Availability is not available right now.' : availability.stale
+          ? `Approximate availability, last updated ${dateTime.format(Date.parse(availability.as_of))}.` : 'Availability is indicative and updated every few seconds.' })),
       el('div', { className: 'preview' }, el('h2', { textContent: 'Venue plan' }), plan.node,
-        el('p', { className: 'soft note', textContent: 'Click a zone to find it in the price list. Grey seats are not on sale.' }))),
+        el('p', { className: 'soft note', textContent: 'Click a zone to find it in the price list and see its taken seats. Grey seats are not available.' }))),
     el('div', { className: 'policy' }, el('strong', { textContent: 'TicketGuard anti-resale policy' }),
       el('p', { textContent: 'Each person can hold one ticket per event. You can buy up to 6 adjacent seats for '
         + 'yourself and friends of at least 24 hours; every ticket is issued in its holder\'s name and cannot be '

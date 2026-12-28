@@ -1,7 +1,7 @@
 """Public catalogue (UC01, UC02) and manager administration (UC17, UC18)."""
 import uuid
-from datetime import datetime
-from typing import Annotated
+from datetime import date, datetime
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Response
 from sqlalchemy import select
@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ticketguard_common.auth import CurrentUser, User
 from ticketguard_common.errors import ProblemError, not_found
 
-from .availability import AvailabilityCache
+from .availability import AvailabilityCache, is_stale
 from .events import EventCreate, EventService, EventUpdate, Genre, PricesUpdate, event_view
 from .models import City
 
@@ -33,13 +33,16 @@ def _cursor(value: str | None) -> tuple[datetime, uuid.UUID] | None:
         return None
     try:
         starts, _, event_id = value.partition("_")
-        return datetime.fromisoformat(starts), uuid.UUID(event_id)
+        at = datetime.fromisoformat(starts)
+        if at.tzinfo is None:
+            raise ValueError("no time zone")
+        return at, uuid.UUID(event_id)
     except ValueError as exc:
         raise ProblemError(400, "invalid_cursor", "Invalid cursor") from exc
 
 
 def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events: EventService,
-                cache: AvailabilityCache) -> None:
+                cache: AvailabilityCache, stale_sec: float = 30) -> None:
     public = APIRouter(prefix="/v1")
 
     @public.get("/cities")
@@ -73,10 +76,13 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
     @public.get("/events")
     async def list_events(response: Response, city: str | None = Query(default=None, max_length=32),
                           genre: Genre | None = None,
+                          venue_class: Literal["A", "B", "C"] | None = None,
+                          first: Annotated[date | None, Query(alias="from")] = None,
+                          last: Annotated[date | None, Query(alias="to")] = None,
                           limit: int = Query(default=20, ge=1, le=100),
                           cursor: str | None = Query(default=None, max_length=100)):
         response.headers["Cache-Control"] = BROWSE_CACHE
-        return await events.listing(city, limit, _cursor(cursor), genre)
+        return await events.listing(city, limit, _cursor(cursor), genre, venue_class, first, last)
 
     @public.get("/events/{event_id}")
     async def get_event(event_id: uuid.UUID, response: Response):
@@ -85,9 +91,10 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
 
     @public.get("/events/{event_id}/plan")
     async def plan(event_id: uuid.UUID, response: Response):
-        """The whole seat layout with coordinates, to draw the map. Seat states come from reservation."""
+        """The whole seat layout with coordinates, to draw the map. Seat states come from reservation.
+        It carries prices, which change while PAUSED (R14): cached no longer than the event itself."""
         event = await events.public(event_id)
-        response.headers["Cache-Control"] = PLAN_CACHE
+        response.headers["Cache-Control"] = BROWSE_CACHE
         prices = {p.zone_id: p.amount_minor for p in event.prices}
         return {"event_id": str(event.id), "plan": event.venue.plan, "blocked_seats": event.blocked_seats,
                 "zones": [{"zone_id": z.zone_id, "name": z.name,
@@ -96,22 +103,29 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
 
     @public.get("/events/{event_id}/zones/{zone_id}/seatmap")
     async def zone_seatmap(event_id: uuid.UUID, zone_id: str, response: Response):
+        """Layout of a zone and which seats are not free. Indicative: POST /v1/holds decides (SAD UC02)."""
         event = await events.public(event_id)
         zone = next((z for z in event.venue.zones if z.zone_id == zone_id), None)
         if zone is None:
             raise not_found("Zone not found for this event.")
-        response.headers["Cache-Control"] = PLAN_CACHE
+        response.headers["Cache-Control"] = "no-store"
+        taken, as_of = await cache.taken(str(event_id), zone_id)
+        blocked = {s["seat_id"] for r in zone.layout for s in r["seats"]} & set(event.blocked_seats)
         return {"event_id": str(event.id), "zone_id": zone.zone_id, "name": zone.name,
-                "seat_count": zone.seat_count, "rows": zone.layout}
+                "seat_count": zone.seat_count, "rows": zone.layout,
+                "unavailable": sorted(blocked | set(taken or [])), "as_of": as_of,
+                "stale": is_stale(as_of, stale_sec)}
 
     @public.get("/events/{event_id}/availability")
     async def availability(event_id: uuid.UUID, response: Response):
-        """Disposable copy in redis-cache. Without it browsing still answers, marked stale (SAD 2.2)."""
+        """Disposable copy in redis-cache. Without it browsing still answers, marked stale (SAD 2.2).
+        as_of is that of the oldest zone: it is what the answer as a whole can promise."""
         await events.public(event_id)
         zones = await cache.read(str(event_id))
         response.headers["Cache-Control"] = "no-store"
-        return {"event_id": str(event_id), "zones": zones or [], "stale": not zones,
-                "as_of": max((z["as_of"] for z in zones), default=None) if zones else None}
+        as_of = min((z["as_of"] for z in zones or []), default=None)
+        return {"event_id": str(event_id), "zones": zones or [], "stale": is_stale(as_of, stale_sec),
+                "as_of": as_of}
 
     admin = APIRouter(prefix="/v1/manager/events")
 
@@ -120,8 +134,9 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
         return await events.create(user.user_id, body)
 
     @admin.get("")
-    async def mine(user: Manager):
-        return {"items": await events.mine(user.user_id)}
+    async def mine(user: Manager, limit: int = Query(default=20, ge=1, le=100),
+                   cursor: str | None = Query(default=None, max_length=100)):
+        return await events.mine(user.user_id, limit, _cursor(cursor))
 
     @admin.get("/{event_id}")
     async def read(event_id: uuid.UUID, user: Manager):

@@ -227,7 +227,7 @@ async def test_pause_change_prices_resume_close_and_cancel(api):
 
 async def test_r14_no_pause_within_48_hours(api):
     soon = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=30)
-    event = await api.create(AUDITORIUM, prices=await api.prices(AUDITORIUM), event_date=soon.date().isoformat(),
+    event = await api.create(AUDITORIUM, prices=await api.prices(AUDITORIUM), event_date=(soon - timedelta(hours=6)).date().isoformat(),
                              starts_at=soon.isoformat(), sale_opens_at=(soon - timedelta(days=2)).isoformat())
     assert (await api.act(event["id"], "publish")).status_code == 200
     r = await api.act(event["id"], "pause")
@@ -276,12 +276,69 @@ async def test_public_catalogue(api):
     assert (await api.http.post("/v1/manager/events", json=api.body(genre="polka"),
                                 headers=api.manager)).status_code == 422
 
-    plan = (await api.http.get(f"/v1/events/{events[0]['id']}/plan")).json()
+    r = await api.http.get(f"/v1/events/{events[0]['id']}/plan")
+    assert r.headers["cache-control"] == "public, max-age=5"  # it carries prices, which can change (R14)
+    plan = r.json()
     assert plan["plan"]["shape"] == "theater"
     assert {"seat_id", "number", "x", "y"} <= set(plan["zones"][0]["rows"][0]["seats"][0])
     zone = (await api.http.get(f"/v1/events/{events[0]['id']}/zones/Z1/seatmap")).json()
     assert zone["seat_count"] == sum(len(r["seats"]) for r in zone["rows"])
     assert (await api.http.get(f"/v1/events/{events[0]['id']}/zones/NOPE/seatmap")).status_code == 404
+
+
+async def test_event_date_is_the_day_of_the_show_at_the_venue(api):
+    """R13 is enforced on event_date, so it cannot be a different day from starts_at (UTC-6)."""
+    async def create(day, starts):
+        body = api.body(event_date=day, starts_at=starts, sale_opens_at="2031-01-01T00:00:00Z")
+        return await api.http.post("/v1/manager/events", json=body, headers=api.manager)
+
+    day = datetime(2100, 1, 1) + timedelta(days=uuid.uuid4().int % 50_000)
+    date, after = day.date().isoformat(), (day + timedelta(days=1)).date().isoformat()
+    assert (await create(after, f"{date}T20:00:00-06:00")).status_code == 422
+    assert (await create(after, f"{after}T02:00:00Z")).status_code == 422  # 20:00 of the day before
+    assert (await create(date, f"{after}T02:00:00Z")).status_code == 201
+    r = await create(date, f"{date}T18:00:00-06:00")
+    assert r.status_code == 409 and r.json()["code"] == "venue_date_taken"
+
+
+async def test_a_manager_lists_their_events_in_pages(api):
+    starts = [(datetime(2200, 1, 1, 20, tzinfo=UTC) + timedelta(days=uuid.uuid4().int % 50_000, microseconds=500_000))
+              for _ in range(3)]
+    mine = [(await api.create(starts_at=s.isoformat(), event_date=s.date().isoformat()))["id"] for s in starts]
+    await api.create(headers=token())  # another manager's
+    seen, cursor = [], None
+    for _ in range(3):
+        params = {"limit": 1} | ({"cursor": cursor} if cursor else {})
+        page = (await api.http.get("/v1/manager/events", params=params, headers=api.manager)).json()
+        seen += [e["id"] for e in page["items"]]
+        cursor = page["next_cursor"]
+    assert cursor is None and sorted(seen) == sorted(mine)
+    for bad in ("x", f"2030-01-01T00:00:00_{uuid.uuid4()}"):
+        r = await api.http.get("/v1/manager/events", params={"cursor": bad}, headers=api.manager)
+        assert r.status_code == 400 and r.json()["code"] == "invalid_cursor"
+
+
+async def test_filters_by_venue_class_and_date(api):
+    small = await api.create(THEATER, prices=await api.prices(THEATER))
+    medium = await api.create(AUDITORIUM, prices=await api.prices(AUDITORIUM))
+    for e in (small, medium):
+        await api.act(e["id"], "publish")
+
+    async def listed(**params):
+        r = await api.http.get("/v1/events", params={"limit": 100} | params)
+        assert r.status_code == 200, r.text
+        return r.json()["items"]
+
+    assert {e["venue"]["venue_class"] for e in await listed(venue_class="B")} == {"B"}
+    day = small["event_date"]
+    found = await listed(venue_class="C", **{"from": day, "to": day})  # both ends included
+    assert small["id"] in {e["id"] for e in found} and {e["event_date"] for e in found} == {day}
+    after = (datetime.fromisoformat(day) + timedelta(days=1)).date().isoformat()
+    before = (datetime.fromisoformat(day) - timedelta(days=1)).date().isoformat()
+    assert small["id"] not in {e["id"] for e in await listed(**{"from": after})}
+    assert small["id"] not in {e["id"] for e in await listed(to=before)}
+    for bad in ({"venue_class": "Z"}, {"from": "soon"}):
+        assert (await api.http.get("/v1/events", params=bad)).status_code == 422
 
 
 async def test_availability_cache_keeps_the_newest_version(api):
@@ -306,6 +363,34 @@ async def test_availability_cache_keeps_the_newest_version(api):
     assert [(z["zone_id"], z["available"], z["version"]) for z in r["zones"]] == [("Z1", 400, 5), ("Z2", 2, 1)]
 
 
+async def test_old_availability_is_stale_and_the_seat_map_shows_taken_seats(api):
+    prices = await api.prices()
+    plan = (await api.http.get(f"/v1/venues/{THEATER}/plan")).json()
+    first, second, third = [s["seat_id"] for s in plan["zones"][0]["rows"][0]["seats"][:3]]
+    event = await api.create(prices=prices, blocked_seats=[third])
+    await api.act(event["id"], "publish")
+    url = f"/v1/events/{event['id']}"
+    before = (await api.http.get(f"{url}/zones/Z1/seatmap")).json()
+    assert before["unavailable"] == [third] and before["stale"] is True and before["as_of"] is None
+
+    async def receive(version, age, **extra):
+        as_of = (datetime.now(UTC) - timedelta(seconds=age)).isoformat().replace("+00:00", "Z")
+        await api.cache.store(event["id"], [{"zone_id": z, "available": 1, "held": 1, "sold": 1, "version": version,
+                                             "as_of": as_of} | (extra if z == "Z1" else {}) for z in ("Z1", "Z2")])
+        availability = (await api.http.get(f"{url}/availability")).json()
+        assert all("unavailable" not in z for z in availability["zones"])
+        return availability, (await api.http.get(f"{url}/zones/Z1/seatmap")).json()
+
+    availability, seats = await receive(1, 5, unavailable=[first, second])
+    assert (availability["stale"], seats["stale"]) == (False, False)
+    assert seats["unavailable"] == sorted([first, second, third])
+    availability, seats = await receive(2, 31, unavailable=[first])
+    assert (availability["stale"], seats["stale"]) == (True, True) and len(availability["zones"]) == 2
+    assert seats["unavailable"] == sorted([first, third])
+    _, seats = await receive(3, 0)  # a producer that only sends counts
+    assert seats["as_of"] is None and seats["unavailable"] == [third]
+
+
 async def test_browsing_survives_without_redis(api):
     event = await api.create(prices=await api.prices())
     await api.act(event["id"], "publish")
@@ -314,3 +399,5 @@ async def test_browsing_survives_without_redis(api):
     r = await api.http.get(f"/v1/events/{event['id']}/availability")
     assert r.status_code == 200 and r.json()["stale"] is True
     assert (await api.http.get(f"/v1/events/{event['id']}")).status_code == 200
+    r = await api.http.get(f"/v1/events/{event['id']}/zones/Z1/seatmap")
+    assert r.status_code == 200 and r.json()["stale"] is True

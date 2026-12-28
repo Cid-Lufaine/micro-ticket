@@ -113,6 +113,17 @@ que reservation ya aceptó sigue su curso y no cuenta para el tope hasta que ter
 | M1: `GET /v1/manager/events/{id}/sales` in reservation (free/held/sold and revenue per zone), routed by `X-Event-ID` | SAD 3.2 |
 | M1: error codes `prices_locked` (replaces `event_published`), `pause_window_closed`, `cancellation_window_closed`, `not_ticket_holder`; `Ticket` gains `cancelled_at`, `cancellation_reason`, `refund` | Additive |
 | M3: `event.published` gains optional `cancellation_window_hours` (default 48) so reservation applies R12 without reading catalog; catalog lets it change only while DRAFT. A cancelled ticket frees its seat and its holder's claim; the reservation stays CONFIRMED and the order PAID (the sale happened); the refund is the seat's price | Additive |
+| M4: the sold tickets of a cancelled event are cancelled by the sweeper (batches, every ≤ 5 s), not in the message handler: a payment confirmed at the same moment is caught by the next pass | Internal to reservation |
+| M5: reservation consumes `event.prices_changed`. `reservation_seats.price_minor` keeps the price each seat was held at: it is what is charged and refunded, whatever the current price. A message ahead of its `event.published` is retried | Broker topology, additive migration 0005 |
+| M5: `GET /v1/events/{id}/plan` is cached 5 s instead of 300 s, because it carries prices | Correction |
+| M6: `GET /v1/events` filters `venue_class`, `from` and `to` (dates on `event_date`, both included) | SAD UC01 |
+| M6: in `/sales`, revenue is what was paid for the tickets still `ISSUED`; 422 `event_mismatch` if `X-Event-ID` differs | SAD 3.2, completed |
+| M13: `event_date` must be the day of `starts_at` at the venue (UTC-6 in the three cities), otherwise 422: R13 is enforced on it | Correction, R13 |
+| M13: `GET /v1/manager/events` is paginated (`limit`, `cursor`, `next_cursor`), 20 per page | Correction to SAD 3.2 |
+| M12: reservation repeats `availability.snapshot` for open events with a zone not announced for 10 s, and catalog answers `stale: true` when `as_of` (of the oldest zone) is over 30 s old. Without the repetition a quiet event would look like a failure | SAD S4, completed; additive migration 0006 |
+| M12: `availability.*` gain optional `unavailable` (seats held or sold); `GET /v1/events/{id}/zones/{z}/seatmap` returns it with `as_of` and `stale`, public and without calling reservation | Additive, SAD UC02 |
+| M12: sent availability messages are deleted from the outbox after 1 h, and their ids from catalog's `processed_messages` after 1 day (the version already discards repeats) | Internal |
+| M14: per-IP limit in the edge Traefik on `/v1`: 100/s, burst 200 (`EDGE_RATE_PER_SEC`, `EDGE_RATE_BURST`; 0 disables it, as the load tests do). On Docker Desktop every client of the host shares one address, so it acts as a total there. The 429 is a `problem+json`, except on `/v1/auth`, where auth-service's own 429 must pass unchanged and the edge's is plain text. Replaces the "no per-IP limit" of IMP-39 | SAD 2.2, 4.4 |
 
 ## Decisiones de implementación
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketguard.example/schemas/events/availability.snapshot.v1.schema.json",
   "title": "availability.snapshot",
-  "description": "Todas las zonas del evento: al arrancar y a petición.",
+  "description": "Every zone of an event: at start-up and, while the event is open, whenever a zone has had no message for 10 s.",
   "allOf": [
     {
       "$ref": "envelope.v1.schema.json"
@@ -68,6 +68,14 @@
                 "type": "string",
                 "format": "date-time",
                 "pattern": "Z$"
+              },
+              "unavailable": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Seats of the zone held or sold, for the public seat map. Optional: a consumer without it only knows the counts."
               }
             }
           }
@@ -92,7 +100,11 @@
             "held": 2,
             "sold": 0,
             "version": 7,
-            "as_of": "2026-12-05T20:00:00Z"
+            "as_of": "2026-12-05T20:00:00Z",
+            "unavailable": [
+              "B1-R01-S01",
+              "B1-R01-S02"
+            ]
           }
         ]
       }

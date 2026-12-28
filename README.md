@@ -259,4 +259,4 @@ docker compose -f services/<service>/compose.test.yaml down -v
 `payment-service`; the shared library, the contracts and the broker topology: `libs/ticketguard-common/compose.test.yaml`.
 
 Milestones (both stacks up): `bash scripts/verify_h0.sh` … `verify_h6.sh` (H6: real browser from sign-up to
-purchase). Load: `bash tests/load/run.sh <scenario>`.
+purchase); `bash scripts/verify_rules.sh` checks cancellations, prices and sales totals in under a minute. Load: `bash tests/load/run.sh <scenario>`.
