@@ -10,8 +10,8 @@ Este repositorio desarrolla la sección de **venta de un ticket y fila virtual d
 - `docs/decisiones-fila-venta.md` — resolución de 6 contradicciones del SAD (outbox en Redis, tope por
   pases activos, coordinación del pase con fechas límite, `hold.created`, reingreso a la fila).
 - `INICIO.md` — guía de arranque para quien recibe el proyecto.
-- `docs/work-plan.md` — current plan: tasks, owners (Mario / mike), folder ownership and order. Tick the box
-  when a task is merged. `docs/plan-venta-y-fila-virtual.md` is the closed plan of phases 0 to 6.
+- `docs/work-plan.md` — current plan: tasks, owners (Mario / mike), folder ownership and order. Its
+  status board (§1) says what is done: update the row when a task is merged. `docs/compliance-review.md` explains the findings. `docs/plan-venta-y-fila-virtual.md` is the closed plan of phases 0 to 6.
 
 ## Alcance de este repositorio
 
