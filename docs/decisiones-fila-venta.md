@@ -118,6 +118,8 @@ que reservation ya aceptó sigue su curso y no cuenta para el tope hasta que ter
 | M5: `GET /v1/events/{id}/plan` is cached 5 s instead of 300 s, because it carries prices | Correction |
 | M6: `GET /v1/events` filters `venue_class`, `from` and `to` (dates on `event_date`, both included) | SAD UC01 |
 | M6: in `/sales`, revenue is what was paid for the tickets still `ISSUED`; 422 `event_mismatch` if `X-Event-ID` differs | SAD 3.2, completed |
+| M13: `event_date` must be the day of `starts_at` at the venue (UTC-6 in the three cities), otherwise 422: R13 is enforced on it | Correction, R13 |
+| M13: `GET /v1/manager/events` is paginated (`limit`, `cursor`, `next_cursor`), 20 per page | Correction to SAD 3.2 |
 
 ## Decisiones de implementación
 

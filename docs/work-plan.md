@@ -26,7 +26,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M10 | E1–E3 on the integrated stack, plus E7 and catalogue load | G9, G10 | Mario | ⬜ | |
 | M11 | Verify the user token signature | N1 | Mario | 💬 | |
 | M12 | `stale` after 30 s; seat states in the public seat map | N3, N6 | Mario | ⬜ | |
-| M13 | `event_date` must match `starts_at`; paginated manager list | N4, N7 | Mario | ⬜ | |
+| M13 | `event_date` must match `starts_at`; paginated manager list | N4, N7 | Mario | ✅ | 2026-12-28 |
 | M14 | Per-IP rate limit at the edge | N5 | Mario | ⬜ | |
 | M15 | Lint in CI; database backup and restore script | N9 | Mario | ⬜ | |
 | M16 | reservation performance (proposals in `resultados-fase-5.md` §5) | G9 | Mario | ⬜ | |
@@ -168,7 +168,8 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
   `referencia-grupo/web-client-p4` to the real routes. *Depends on:* K3.
 - **K5. Web client: manager console** (`manager.html`, `js/manager.js`): create event (city → venue → date,
   prices), publish, pause/resume, change prices, cancel, totals. Use the M1 routes (`/publish`, `/prices`, `/pause`,
-  `/resume`, `/cancel`, reservation's `/sales`), not `PATCH` with a status. *Depends on:* K3; totals need M6, prices in PAUSED
+  `/resume`, `/cancel`, reservation's `/sales`), not `PATCH` with a status. The event list comes in pages
+  (`next_cursor`), and `event_date` is the local day (UTC-6) of `starts_at` (M13). *Depends on:* K3; totals need M6, prices in PAUSED
   need M2 (build the screen first against what exists).
 - **K6. 500-user seed** as `scripts/seed_users.py`, called by the seeder; delete `referencia-grupo/` once K4,
   K5 and K6 are merged. *Depends on:* —.

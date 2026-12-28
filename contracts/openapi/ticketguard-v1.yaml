@@ -856,16 +856,21 @@ paths:
     get:
       tags: [catalog-manager]
       operationId: listMyEvents
-      summary: Events created by the calling manager, drafts included
+      summary: Events created by the calling manager, drafts included, ordered by start time
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
       responses:
         '200':
-          description: Events
+          description: Page of events
           content:
             application/json:
               schema:
-                type: object
-                required: [items]
-                properties: {items: {type: array, items: {$ref: '#/components/schemas/CatalogEvent'}}}
+                allOf:
+                  - $ref: '#/components/schemas/Page'
+                  - type: object
+                    properties: {items: {type: array, items: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '400': {description: invalid_cursor, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: forbidden, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
 
@@ -1366,7 +1371,7 @@ components:
         venue_id: {type: string, format: uuid}
         title: {type: string, minLength: 2, maxLength: 200}
         genre: {$ref: '#/components/schemas/Genre'}
-        event_date: {type: string, format: date}
+        event_date: {type: string, format: date, description: 'Day of starts_at in the venue local time (UTC-6); otherwise 422'}
         starts_at: {type: string, format: date-time}
         sale_opens_at: {type: string, format: date-time, description: 'Before starts_at'}
         queue_opens_at: {type: string, format: date-time, description: 'Optional; not after sale_opens_at'}

@@ -147,7 +147,8 @@ def catalog_event(catalog: httpx.Client, token: str, name: str, city: str, shape
     prices = [{"zone_id": z["zone_id"], "amount_minor": z["default_price_minor"]} for z in layout["zones"]]
     for extra_days in range(366):
         starts = opens + timedelta(days=30 + extra_days)
-        body = {"venue_id": venue["id"], "title": name, "genre": genre, "event_date": starts.date().isoformat(),
+        body = {"venue_id": venue["id"], "title": name, "genre": genre,
+                "event_date": (starts - timedelta(hours=6)).date().isoformat(),  # venue time, UTC-6
                 "starts_at": iso(starts), "sale_opens_at": iso(opens), "prices": prices,
                 "blocked_seats": sorted(blocked)}
         if queue_opens is not None:
