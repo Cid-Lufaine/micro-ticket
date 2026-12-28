@@ -419,6 +419,53 @@ paths:
         '422': {$ref: '#/components/responses/Unprocessable'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /v1/tickets/{ticketId}/cancel:
+    parameters:
+      - {name: ticketId, in: path, required: true, schema: {type: string, format: uuid}}
+      - $ref: '#/components/parameters/EventIdHeader'
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [reservation]
+      operationId: cancelTicket
+      summary: The holder cancels their ticket (UC14, R12)
+      description: |
+        Only the holder, up to the event's cancellation_window_hours (48 h by default) before it starts. The seat
+        goes back on sale and ticket.cancelled (reason HOLDER_CANCELLED) asks payment to refund the ticket's price
+        to the payer. Naturally idempotent: cancelling a cancelled ticket answers 200 with the same ticket, so no
+        Idempotency-Key is needed. The payer who is not the holder gets 403 not_ticket_holder (they can see the
+        ticket); anyone else, 404.
+      responses:
+        '200':
+          description: Cancelled ticket, with its refund amount
+          content: {application/json: {schema: {$ref: '#/components/schemas/Ticket'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: 'not_ticket_holder', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: 'cancellation_window_closed: less than cancellation_window_hours before the event', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v1/manager/events/{eventId}/sales:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+      - $ref: '#/components/parameters/EventIdHeader'
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [reservation]
+      operationId: getEventSales
+      summary: Sales totals per zone for the event's owner (UC20)
+      description: |
+        Served by reservation-service (it owns the seats), routed by X-Event-ID like the other event routes.
+        Owner only: the owner comes from event.published. A user token gets 403 forbidden; another manager, 404.
+      responses:
+        '200':
+          description: Free, held and sold seats and revenue per zone
+          content: {application/json: {schema: {$ref: '#/components/schemas/EventSales'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v1/seat-map/{eventId}:
     parameters:
       - $ref: '#/components/parameters/EventIdPath'
@@ -834,13 +881,10 @@ paths:
     patch:
       tags: [catalog-manager]
       operationId: updateEvent
-      summary: Prices (only in DRAFT), sale date, cancellation window and status
+      summary: Descriptive details (genre, sale and queue opening, cancellation window)
       description: |
-        DRAFT -> ON_SALE requires a price for every zone and publishes event.published and
-        event.status_changed through the outbox, in the same transaction. Later status changes, or a new
-        sale_opens_at, publish event.status_changed. Transitions: DRAFT -> ON_SALE | CANCELLED;
-        ON_SALE -> PAUSED | CANCELLED | CLOSED; PAUSED -> ON_SALE | CANCELLED | CLOSED.
-        Another manager's event answers 404.
+        Not the status nor the prices: those have their own actions below (SAD 3.2). A new sale_opens_at on a
+        published event publishes event.status_changed. Another manager's event answers 404.
       requestBody:
         required: true
         content: {application/json: {schema: {$ref: '#/components/schemas/EventUpdate'}}}
@@ -849,10 +893,111 @@ paths:
           description: Updated
           content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {description: forbidden, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
-        '409': {description: 'invalid_transition or event_published', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
-        '422': {description: 'validation_error, zone_not_found or price_missing', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '409': {description: 'invalid_transition (the event is CANCELLED or CLOSED)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '422': {description: 'validation_error', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  /v1/manager/events/{eventId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+    post:
+      tags: [catalog-manager]
+      operationId: publishEvent
+      summary: Puts a DRAFT event on sale (not in SAD 3.2, which has no publish route)
+      description: |
+        DRAFT -> ON_SALE. Needs a price for every zone. Publishes event.published (with the seat layout) and
+        event.status_changed in the same transaction (outbox).
+      responses:
+        '200':
+          description: Published
+          content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: 'invalid_transition (not DRAFT)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '422': {description: 'price_missing', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  /v1/manager/events/{eventId}/prices:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+    patch:
+      tags: [catalog-manager]
+      operationId: changePrices
+      summary: 'Changes zone prices (UC18, R14: only in DRAFT or PAUSED)'
+      description: |
+        Only the zones listed change. On a PAUSED event it publishes event.prices_changed with every zone's
+        current price, so reservation charges the new prices from the resume on.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PricesUpdate'}}}
+      responses:
+        '200':
+          description: Prices changed
+          content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: 'prices_locked (the event is not DRAFT or PAUSED)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '422': {description: 'zone_not_found or validation_error', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  /v1/manager/events/{eventId}/pause:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+    post:
+      tags: [catalog-manager]
+      operationId: pauseEvent
+      summary: 'Pauses the sale (UC17, R14: not within 48 h of the event)'
+      description: |
+        ON_SALE -> PAUSED; publishes event.status_changed. queue stops admitting; reservation refuses new holds.
+      responses:
+        '200':
+          description: Paused
+          content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: 'invalid_transition (not ON_SALE) or pause_window_closed (less than 48 h to the event)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  /v1/manager/events/{eventId}/resume:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+    post:
+      tags: [catalog-manager]
+      operationId: resumeEvent
+      summary: Resumes a paused sale (UC17)
+      description: |
+        PAUSED -> ON_SALE; publishes event.status_changed.
+      responses:
+        '200':
+          description: On sale again
+          content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: 'invalid_transition (not PAUSED)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  /v1/manager/events/{eventId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/EventIdPath'
+    post:
+      tags: [catalog-manager]
+      operationId: cancelEvent
+      summary: Cancels the event with a 100 % refund (UC19, R15)
+      description: |
+        DRAFT, ON_SALE or PAUSED -> CANCELLED; publishes event.status_changed. Asynchronous (SAD S6): queue closes,
+        reservation releases the holds and cancels every sold ticket (ticket.cancelled, reason EVENT_CANCELLED),
+        payment refunds each one. Cancelling a cancelled event answers 202 again.
+      responses:
+        '202':
+          description: Cancellation accepted; refunds follow
+          content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: 'invalid_transition (CLOSED)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  # CLOSED is never requested: catalog sets it when the event starts (SAD 2.3, "a manager cannot close a sale").
 
   # --- profile-service (personal data and friends, R4-R5) ---
   /v1/profile/me:
@@ -1124,7 +1269,11 @@ components:
         - {const: seat_not_found, description: '422 (*) blocked_seats lists a seat that is not in the venue'}
         - {const: price_missing, description: '422 (*) publishing needs a price for every zone'}
         - {const: venue_date_taken, description: '409 R13: the venue already has an event that day'}
-        - {const: event_published, description: '409 (*) prices are frozen once the event is published'}
+        - {const: event_published, description: '409 (*) deprecated: replaced by prices_locked; removed when catalog implements M2'}
+        - {const: prices_locked, description: '409 R14: prices change only while DRAFT or PAUSED'}
+        - {const: pause_window_closed, description: '409 R14: a sale cannot be paused within 48 h of the event'}
+        - {const: cancellation_window_closed, description: '409 R12: too close to the event to cancel the ticket'}
+        - {const: not_ticket_holder, description: '403 R12: only the holder cancels a ticket (the payer can see it)'}
         - {const: profile_not_found, description: '404 (*) the profile does not exist yet (user.registered pending)'}
         - {const: friend_limit_reached, description: '409 R4: 50 friends'}
     City:
@@ -1224,11 +1373,39 @@ components:
     EventUpdate:
       type: object
       properties:
-        status: {type: string, enum: [ON_SALE, PAUSED, CANCELLED, CLOSED]}
         genre: {$ref: '#/components/schemas/Genre'}
         sale_opens_at: {type: string, format: date-time}
         cancellation_window_hours: {type: integer, minimum: 0}
-        prices: {type: array, items: {$ref: '#/components/schemas/ZonePrice'}, description: 'Only in DRAFT'}
+    PricesUpdate:
+      type: object
+      required: [prices]
+      properties:
+        prices: {type: array, minItems: 1, items: {$ref: '#/components/schemas/ZonePrice'}}
+    EventSales:
+      type: object
+      required: [event_id, zones, totals, as_of]
+      properties:
+        event_id: {type: string, format: uuid}
+        as_of: {type: string, format: date-time}
+        zones:
+          type: array
+          items:
+            type: object
+            required: [zone_id, free, held, sold, revenue]
+            properties:
+              zone_id: {type: string}
+              free: {type: integer, minimum: 0, description: 'On sale and not held or sold'}
+              held: {type: integer, minimum: 0}
+              sold: {type: integer, minimum: 0, description: 'Tickets ISSUED (cancelled ones are free again)'}
+              revenue: {$ref: '#/components/schemas/Money'}
+        totals:
+          type: object
+          required: [free, held, sold, revenue]
+          properties:
+            free: {type: integer, minimum: 0}
+            held: {type: integer, minimum: 0}
+            sold: {type: integer, minimum: 0}
+            revenue: {$ref: '#/components/schemas/Money'}
     LayoutRow:
       type: object
       required: [row_id, seats]
@@ -1465,6 +1642,9 @@ components:
         payer_id: {type: string, format: uuid}
         status: {type: string, enum: [ISSUED, CANCELLED]}
         issued_at: {type: string, format: date-time}
+        cancelled_at: {type: string, format: date-time, description: Only when CANCELLED}
+        cancellation_reason: {type: string, enum: [HOLDER_CANCELLED, EVENT_CANCELLED], description: Only when CANCELLED}
+        refund: {$ref: '#/components/schemas/Money', description: 'Only when CANCELLED: the amount payment refunds to the payer'}
     SeatMap:
       type: object
       required: [event_id, unavailable, as_of]

@@ -77,18 +77,23 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
 
 ### Block 1 — contracts (first week, small, unblock everything else)
 
-- [ ] **M1. Contracts for the missing rules.** Add to the OpenAPI `POST /v1/tickets/{ticketId}:cancel` (UC14) and the
-  manager totals route (UC20); add message `ticket.cancelled` (reservation → payment, refund) and `event.prices_changed`
-  (catalog → reservation, R14); queues and bindings in `definitions.json`. Record them in
-  `docs/decisiones-fila-venta.md`. *Files:* `contracts/`, `definitions.json`, decisions. *Done when:* libs tests pass.
+- [x] **M1. Contracts for the missing rules** (branch `m1-contracts`). OpenAPI: `POST /v1/tickets/{id}/cancel`
+  (UC14), `GET /v1/manager/events/{id}/sales` in reservation (UC20), catalog manager actions as in SAD 3.2
+  (`/publish`, `/prices`, `/pause`, `/resume`, `/cancel`; CLOSED automatic). Messages `ticket.cancelled` and
+  `event.prices_changed`. Recorded in `docs/decisiones-fila-venta.md`. **Queues/bindings are not in M1**: the
+  topology test requires each queue to match its consumer's handlers, so each binding goes in with its consumer
+  (M3 queue, M5 reservation, K2 payment).
 - [ ] **K1. profile fixes.** Keyset cursor on (`since`, id) / (`created_at`, id); invalid cursor → 422
   `invalid_cursor`; lock both users' rows (or a single `SELECT … FOR UPDATE`) when accepting so the 50-friend limit
   holds under concurrency, with a test against PostgreSQL. *Files:* `services/profile-service`. *Depends on:* —.
 
 ### Block 2 — features (in parallel; each person stays in their folders)
 
-- [ ] **M2. R14 in catalog.** Prices editable in DRAFT and PAUSED; pause refused within 48 h of the event
-  (`409`), publish `event.prices_changed`. *Files:* `services/catalog-service`. *Depends on:* M1.
+- [ ] **M2. Catalog manager actions.** The M1 routes: prices in DRAFT and PAUSED (`prices_locked` otherwise,
+  `event.prices_changed` when PAUSED), pause refused within 48 h (`pause_window_closed`), publish, resume, cancel
+  (202); PATCH keeps descriptive fields only; a job closes events when they start; remove `event_published`.
+  Update the seeder (it publishes with PATCH). *Files:* `services/catalog-service`, `scripts/seeder.py`.
+  *Depends on:* M1.
 - [ ] **M3. Ticket cancellation (UC14, R12).** Holder only, up to `cancellation_window_hours` before the event;
   seat back to FREE; `ticket.cancelled` through the outbox; availability updated. *Files:*
   `services/reservation-service`. *Depends on:* M1.
@@ -96,17 +101,21 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
   sold ticket and emits `ticket.cancelled` for each; queue closes (already done). *Files:* reservation. *Depends on:* M3.
 - [ ] **M5. Prices reach reservation.** Consume `event.prices_changed`; new holds use the new price.
   *Files:* reservation. *Depends on:* M1, M2.
-- [ ] **M6. UC20 and UC01.** Manager list with free/held/sold per zone (from catalog's availability cache);
-  catalogue filters `venue_class`, `from`, `to`. *Files:* catalog. *Depends on:* M1.
-- [ ] **K2. Refund consumer (R12, R15).** payment consumes `ticket.cancelled` and refunds idempotently per
-  `ticket_id` (full refund); `payment.refunded` if the contract asks for it. *Files:* `services/payment-service`.
+- [ ] **M6. UC20 and UC01.** `GET /v1/manager/events/{id}/sales` in reservation (owner from event.published;
+  gateway rule by `X-Event-ID`); catalogue filters `venue_class`, `from`, `to`. *Files:* reservation, catalog,
+  `routes.yaml`. *Depends on:* M1.
+- [ ] **K2. Refund consumer (R12, R15).** payment consumes `ticket.cancelled` (schema in
+  `contracts/events/ticket.cancelled.v1.schema.json`) and refunds `refund_amount_minor` of the order's payment
+  (found by `order_id`), idempotently per `ticket_id`: one order can hold several tickets, so refunds are partial.
+  Add the binding `ticket.cancelled` → `payment-service.events` in `definitions.json` with the handler. *Files:* `services/payment-service`.
   *Depends on:* M1 (contract only; can be tested with a hand-made message before M3 is merged).
 - [ ] **K3. Web client: shared header and helpers.** Links to Profile, Friends and Manager (only for `role=manager`)
   in `core.js`. Small, merge early. *Files:* `web-client/public/js/core.js`, `css/app.css`.
 - [ ] **K4. Web client: profile and friends screens** (`profile.html`, `friends.html`, their `js/`), porting
   `referencia-grupo/web-client-p4` to the real routes. *Depends on:* K3.
 - [ ] **K5. Web client: manager console** (`manager.html`, `js/manager.js`): create event (city → venue → date,
-  prices), publish, pause/resume, change prices, cancel, totals. *Depends on:* K3; totals need M6, prices in PAUSED
+  prices), publish, pause/resume, change prices, cancel, totals. Use the M1 routes (`/publish`, `/prices`, `/pause`,
+  `/resume`, `/cancel`, reservation's `/sales`), not `PATCH` with a status. *Depends on:* K3; totals need M6, prices in PAUSED
   need M2 (build the screen first against what exists).
 - [ ] **K6. 500-user seed** as `scripts/seed_users.py`, called by the seeder; delete `referencia-grupo/` once K4,
   K5 and K6 are merged. *Depends on:* —.
