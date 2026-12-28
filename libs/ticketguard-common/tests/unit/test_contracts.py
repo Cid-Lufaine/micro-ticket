@@ -30,7 +30,8 @@ def test_todos_los_mensajes_de_la_seccion():
     assert {n.removesuffix(".v1.schema.json") for n in MESSAGES} == {
         "event.published", "event.status_changed", "friendship.created", "friendship.removed",
         "admission.granted", "admission.ended", "hold.created", "hold.closed", "payment.completed",
-        "availability.changed", "availability.snapshot", "ticket.issued", "user.registered"}
+        "availability.changed", "availability.snapshot", "ticket.issued", "user.registered",
+        "event.prices_changed", "ticket.cancelled"}
 
 
 @pytest.mark.parametrize("name", MESSAGES)

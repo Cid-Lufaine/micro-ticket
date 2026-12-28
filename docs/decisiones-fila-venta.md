@@ -104,6 +104,14 @@ que reservation ya aceptó sigue su curso y no cuenta para el tope hasta que ter
 | Integration: catalog-service is the real producer of `event.published` and `event.status_changed` (the message contracts do not change; the group version sent other fields and was adapted) | Producer change |
 | Integration: profile-service accepts the same email rule as auth-service (it rejected reserved domains such as `.test`) | Validation |
 | `genre` on catalog events (create, update, list filter `?genre=`), for the catalogue page; not added to `event.published` (2026-12-28) | Additive, SAD 3.2 |
+| M1 (2026-12-28): catalog manager API follows SAD 3.2 actions: `PATCH …/prices`, `POST …/pause`, `…/resume`, `…/cancel` (202). The integration's `PATCH /v1/manager/events/{id}` keeps only descriptive fields (genre, sale opening, cancellation window) | Correction to SAD 3.2 |
+| M1: `POST /v1/manager/events/{id}/publish` (DRAFT → ON_SALE). SAD 3.2 has DRAFT but no route to leave it | Additive, SAD gap |
+| M1: CLOSED is set by catalog when the event starts, never requested (SAD 1.x: "a manager cannot close a sale"; the integration allowed it) | Correction |
+| M1: message `event.prices_changed` (catalog → reservation): every zone's price after a change while PAUSED (R14). SAD 3.4 lets prices change but says no message carries them | Additive, SAD gap |
+| M1: `ticket.cancelled` data = SAD 3.4 fields (`ticket_id`, `order_id`, `reason`, `refund_amount_minor`) plus `event_id`, `holder_id`, `payer_id`, `seat_id`, `currency`, `cancelled_at`; reasons `HOLDER_CANCELLED`, `EVENT_CANCELLED` | SAD 3.4, completed |
+| M1: `POST /v1/tickets/{id}/cancel` (holder only; payer → 403 `not_ticket_holder`, anyone else → 404; 409 `cancellation_window_closed`); no Idempotency-Key, repeating it answers the cancelled ticket | SAD 3.2 |
+| M1: `GET /v1/manager/events/{id}/sales` in reservation (free/held/sold and revenue per zone), routed by `X-Event-ID` | SAD 3.2 |
+| M1: error codes `prices_locked` (replaces `event_published`), `pause_window_closed`, `cancellation_window_closed`, `not_ticket_holder`; `Ticket` gains `cancelled_at`, `cancellation_reason`, `refund` | Additive |
 
 ## Decisiones de implementación
 

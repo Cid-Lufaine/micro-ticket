@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/ticket.cancelled.v1.schema.json",
+  "title": "ticket.cancelled",
+  "description": "A ticket was cancelled: by its holder (R12, up to cancellation_window_hours before the event) or because the event was cancelled (R15). Its seat is back on sale. payment refunds refund_amount_minor of the order's payment, idempotently per ticket_id.",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "ticket.cancelled"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "reservation-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "ticket_id",
+        "event_id",
+        "order_id",
+        "holder_id",
+        "payer_id",
+        "seat_id",
+        "reason",
+        "refund_amount_minor",
+        "currency",
+        "cancelled_at"
+      ],
+      "properties": {
+        "ticket_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "order_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "holder_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "payer_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seat_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "enum": [
+            "HOLDER_CANCELLED",
+            "EVENT_CANCELLED"
+          ]
+        },
+        "refund_amount_minor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "currency": {
+          "const": "MXN"
+        },
+        "cancelled_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "4f0c8a52-9d1e-4b7a-8c3f-6e2d1a0b9c87",
+      "type": "ticket.cancelled",
+      "schema_version": 1,
+      "occurred_at": "2026-12-28T20:00:00Z",
+      "producer": "reservation-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "ticket_id": "11111111-2222-4333-8444-555555555555",
+        "event_id": "b3a1f0d2-7c44-4e0a-9a6e-1d2c3b4a5f60",
+        "order_id": "2c9d8e7f-6a5b-4c3d-9e2f-1a0b9c8d7e6f",
+        "holder_id": "7a1c9a50-13a3-4d0e-8c5e-2f6d1b0a9c11",
+        "payer_id": "7a1c9a50-13a3-4d0e-8c5e-2f6d1b0a9c11",
+        "seat_id": "Z1-R05-S12",
+        "reason": "HOLDER_CANCELLED",
+        "refund_amount_minor": 90000,
+        "currency": "MXN",
+        "cancelled_at": "2026-12-28T20:00:00Z"
+      }
+    }
+  ]
+}
