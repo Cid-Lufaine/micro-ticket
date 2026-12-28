@@ -93,6 +93,10 @@ def install_api(app: FastAPI, holds: HoldService, checkout: CheckoutService,
     async def ticket(ticket_id: uuid.UUID, user: CurrentUser, event_id: EventHeader):
         return await tickets.get(user.user_id, ticket_id, str(event_id))
 
+    @app.post("/v1/tickets/{ticket_id}/cancel")
+    async def cancel_ticket(ticket_id: uuid.UUID, user: CurrentUser, event_id: EventHeader):
+        return await tickets.cancel(user.user_id, ticket_id, str(event_id))
+
     @app.get("/v1/seat-map/{event_id}")
     async def seats(event_id: uuid.UUID, user: CurrentUser, header: EventHeader):
         if header != event_id:

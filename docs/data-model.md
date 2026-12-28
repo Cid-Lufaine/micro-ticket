@@ -225,6 +225,7 @@ erDiagram
         timestamptz published_at "nullable"
         timestamptz status_at "nullable"
         timestamptz opens_src
+        integer cancellation_window_hours
     }
     friend_links {
         uuid user_id PK
@@ -292,6 +293,9 @@ erDiagram
         uuid payer_id
         varchar10 status
         timestamptz issued_at
+        timestamptz cancelled_at "nullable"
+        varchar20 cancellation_reason "nullable"
+        bigint refund_minor "nullable"
     }
     zones {
         uuid event_id PK,FK

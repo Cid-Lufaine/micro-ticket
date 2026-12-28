@@ -1,9 +1,13 @@
 -- Invariantes de la venta (SAD 2.3). Cada fila devuelta es una violación.
 -- Margen de M8 para lo vencido: 15 s.
+-- A cancelled ticket (UC14, R12) takes its seat out of the live reservation: the seat is FREE again and the
+-- holder's claim is gone, while the reservation stays CONFIRMED.
 WITH live AS (
     SELECT r.id, r.status, rs.event_id, rs.seat_id, rs.beneficiary_id
     FROM reservations r JOIN reservation_seats rs ON rs.reservation_id = r.id
     WHERE r.status IN ('ACTIVE','PAYING','CONFIRMED')
+      AND NOT EXISTS (SELECT 1 FROM orders o JOIN tickets t ON t.order_id = o.id
+                      WHERE o.reservation_id = r.id AND t.seat_id = rs.seat_id AND t.status = 'CANCELLED')
 )
 SELECT 'I1 asiento en más de una reserva viva' AS violacion, event_id, seat_id AS detalle
     FROM live GROUP BY 2, 3 HAVING count(*) > 1

@@ -55,13 +55,16 @@ def published(envelope, d):
     if not seats:
         raise ValueError("sin asientos")
     return [
-        ("INSERT INTO events (event_id, owner_id, sale_opens_at, starts_at, published_at, opens_src) "
-         "VALUES (:e, :owner, :opens, :starts, :at, :at) ON CONFLICT (event_id) DO UPDATE SET "
+        ("INSERT INTO events (event_id, owner_id, sale_opens_at, starts_at, published_at, opens_src, "
+         "cancellation_window_hours) VALUES (:e, :owner, :opens, :starts, :at, :at, :window) "
+         "ON CONFLICT (event_id) DO UPDATE SET "
          "owner_id = excluded.owner_id, starts_at = excluded.starts_at, "
+         "cancellation_window_hours = excluded.cancellation_window_hours, "
          "published_at = greatest(events.published_at, excluded.published_at), "
          + _OPENS.format(when=""),
          {"e": event, "owner": _id(d["owner_id"]), "opens": _date(d["sale_opens_at"]),
-          "starts": _date(d["starts_at"]), "at": envelope.occurred_at}),
+          "starts": _date(d["starts_at"]), "at": envelope.occurred_at,
+          "window": int(d.get("cancellation_window_hours", 48))}),
         ("INSERT INTO zones (event_id, zone_id) SELECT CAST(:e AS uuid), z "
          "FROM unnest(CAST(:zones AS text[])) z ON CONFLICT DO NOTHING",
          {"e": event, "zones": zones}),

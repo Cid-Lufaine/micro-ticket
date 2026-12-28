@@ -1374,7 +1374,7 @@ components:
       properties:
         genre: {$ref: '#/components/schemas/Genre'}
         sale_opens_at: {type: string, format: date-time}
-        cancellation_window_hours: {type: integer, minimum: 0}
+        cancellation_window_hours: {type: integer, minimum: 0, description: 'Only while DRAFT (409 invalid_transition after publishing)'}
     PricesUpdate:
       type: object
       required: [prices]

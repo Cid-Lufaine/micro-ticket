@@ -112,6 +112,7 @@ que reservation ya aceptó sigue su curso y no cuenta para el tope hasta que ter
 | M1: `POST /v1/tickets/{id}/cancel` (holder only; payer → 403 `not_ticket_holder`, anyone else → 404; 409 `cancellation_window_closed`); no Idempotency-Key, repeating it answers the cancelled ticket | SAD 3.2 |
 | M1: `GET /v1/manager/events/{id}/sales` in reservation (free/held/sold and revenue per zone), routed by `X-Event-ID` | SAD 3.2 |
 | M1: error codes `prices_locked` (replaces `event_published`), `pause_window_closed`, `cancellation_window_closed`, `not_ticket_holder`; `Ticket` gains `cancelled_at`, `cancellation_reason`, `refund` | Additive |
+| M3: `event.published` gains optional `cancellation_window_hours` (default 48) so reservation applies R12 without reading catalog; catalog lets it change only while DRAFT. A cancelled ticket frees its seat and its holder's claim; the reservation stays CONFIRMED and the order PAID (the sale happened); the refund is the seat's price | Additive |
 
 ## Decisiones de implementación
 

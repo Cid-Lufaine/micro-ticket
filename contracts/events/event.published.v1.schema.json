@@ -58,6 +58,12 @@
           "format": "date-time",
           "pattern": "Z$"
         },
+        "cancellation_window_hours": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 48,
+          "description": "Optional (R12). Hours before starts_at until which a holder may cancel a ticket. Fixed once published."
+        },
         "queue_opens_at": {
           "type": "string",
           "format": "date-time",
