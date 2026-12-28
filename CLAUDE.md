@@ -70,7 +70,9 @@ tests/invariants    consulta SQL de invariantes
 - Escribir pruebas junto con el código; las de concurrencia (último asiento, reintentos) se hacen
   contra PostgreSQL real, no con mocks.
 - One branch per task, named after its id in `docs/work-plan.md` (e.g. `m2-catalog-actions`). When the task is
-  done and its tests pass, Claude commits it (short imperative message in English). Claude does not push, publish
-  branches, open PRs or merge: the user does that from GitHub Desktop.
+  done and its tests pass, Claude commits it (short imperative message in English), fetches `origin/main`, merges
+  the branch into `main` with `--no-ff`, reruns the affected tests on `main`, pushes `main` and deletes the branch
+  locally and on GitHub. A merge conflict with someone else's work (mike's) stops the process: Claude reports it
+  and does not resolve it alone. Pull requests from others are reviewed and merged only when the user asks.
 - Setup instructions for a fresh clone live in `README.md` ("Setting up a local test environment"): keep them
   true when adding services, ports or steps.
