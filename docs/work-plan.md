@@ -56,6 +56,9 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 5. **M11 (verify the token signature) waits for your opinion**: it changes SAD 4.5 and K7 depends on it.
 6. **Lint (M15)**: `ruff.toml` skips two unused imports of profile-service (`app/models/profile.py`,
    `tests/test_profile.py`). Remove them with K1, together with their two lines in `ruff.toml`.
+7. **After your delivery (2026-12-29)**: K1–K8 were deployed and checked on Mario's machine; the refunds of note 2 are
+   already sent there. `verify_rules.sh` failed because its K2 check read `id` instead of `order_id` in the checkout
+   answer: fixed. Still open from your tasks: delete `referencia-grupo/` (K6) and the two `ruff.toml` lines of note 6.
 
 ## 2. What already works
 
