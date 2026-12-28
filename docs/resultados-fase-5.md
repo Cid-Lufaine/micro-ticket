@@ -192,6 +192,30 @@ Ninguna se aplicó: las mediciones de este informe son de la configuración defi
    solo `GET /v1/queues/...`): cubre el corte de una réplica de queue-service y los 404 de LIM-7 sin que el cliente lo
    note. No se aplica a POST ni DELETE.
 
+### 5.1 Applied in M16 (2026-12-29)
+
+Points 1 to 4 are applied: `reservation-worker`, no pool ping in the API, one statement for the sale and the seats, one
+for the reservation and its claims, and one for the seats, the availability note and the outbox message; and a retry of
+`GET /v1/queues/...` (it covers a dropped connection, not the 404 of LIM-7). Sections 2 and 3 describe the version before.
+
+E2, class B, 2 instances, window 120–180 s, on the integrated stack (catalog and profile included). **One run per
+level**: enough to see the change, not to declare the targets met. That is M10, with three runs per level.
+
+| | u75 before | u75 after | u150 before | u150 after |
+|---|---|---|---|---|
+| Polls/s | 289 | 289 | 399 | 398 |
+| M2: p95 of `POST /v1/holds` (ms) | 1,588 | **78** | 3,181 | **225** |
+| Holds created/s | 41.6 | 48.5 | 30.2 | 48.3 |
+| M3: p95 of checkout (ms), payments/s | 2,812 at 21.1 | **183** at 24.3 | 4,081 at 16.1 | **740** at 24.2 |
+| M16: 5xx in holds and checkout | 6.6 % | **0 %** | 12.7 % | **0 %** |
+| 403 `admission_not_ready` | 1,602 | 0 | 3,395 | 0 |
+| CPU of each reservation API / worker (% of a core) | 105 / – | 71 / 58 | 103 / – | 79 / 65 |
+
+No invariant was broken. Polling p95 at u150 went from 23 to 64 ms (target: 200).
+
+**Loss of the worker** (`docker kill` for 40 s): the API instances stay healthy; new admissions, expiries and
+messages wait, catalog marks availability as stale after 30 s, and everything catches up when it returns.
+
 ## 6. Conclusión
 
 Las garantías de corrección se cumplen bajo carga y fallos: ninguna sobreventa ni efecto duplicado (M5, M6), admisión

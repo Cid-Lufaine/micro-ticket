@@ -29,7 +29,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M13 | `event_date` must match `starts_at`; paginated manager list | N4, N7 | Mario | ✅ | 2026-12-28 |
 | M14 | Per-IP rate limit at the edge | N5 | Mario | ✅ | 2026-12-29 |
 | M15 | Lint in CI; database backup and restore script | N9 | Mario | ✅ | 2026-12-29 |
-| M16 | reservation performance (proposals in `resultados-fase-5.md` §5) | G9 | Mario | ⬜ | |
+| M16 | reservation performance (proposals in `resultados-fase-5.md` §5) | G9 | Mario | ✅ | 2026-12-29 |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ✅ | 2026-12-28 |
 | K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ✅ | 2026-12-29 |
 | K3 | Web client: shared header and helpers | G6 | mike | ✅ | 2026-12-28 |

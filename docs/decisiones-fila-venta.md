@@ -125,6 +125,7 @@ que reservation ya aceptó sigue su curso y no cuenta para el tope hasta que ter
 | M12: sent availability messages are deleted from the outbox after 1 h, and their ids from catalog's `processed_messages` after 1 day (the version already discards repeats) | Internal |
 | M14: per-IP limit in the edge Traefik on `/v1`: 100/s, burst 200 (`EDGE_RATE_PER_SEC`, `EDGE_RATE_BURST`; 0 disables it, as the load tests do). On Docker Desktop every client of the host shares one address, so it acts as a total there. The 429 is a `problem+json`, except on `/v1/auth`, where auth-service's own 429 must pass unchanged and the edge's is plain text. Replaces the "no per-IP limit" of IMP-39 | SAD 2.2, 4.4 |
 | M15: `deploy/backup.sh` (`pg_dump` of the five databases) and `deploy/restore.sh`. Redis and RabbitMQ are not backed up: on restore the queue is emptied and rebuilt by sending again `event.published`, `event.status_changed`, `friendship.*` and `ticket.issued` from the outboxes, so rows of those types must never be purged. Tested on 2026-12-29 on an empty copy of the platform (72 s, then a purchase) and over a running one (50 s) | SAD 4.3, completed |
+| M16: `reservation-worker`, same image with `ROLE=worker`, runs the consumer, the outbox relay and the background loops; the two `reservation-service` instances (`ROLE=api`) only answer HTTP. One replica: without it nobody new can hold (admissions wait) but the API stays up. The API pool has no previous ping | SAD 2.4, changed; measured in `resultados-fase-5.md` §5.1 |
 
 ## Decisiones de implementación
 
