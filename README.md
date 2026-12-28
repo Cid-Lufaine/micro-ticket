@@ -153,7 +153,24 @@ running databases by `bash scripts/data-model.sh` (run it again after a migratio
 | Start again | `iniciar.cmd` | `bash deploy/up.sh` |
 | **Delete every account, purchase and event** and start from scratch | `reiniciar-datos.cmd` | `bash deploy/reset-data.sh` |
 
-### 8. Troubleshooting
+### 8. Back up and restore
+
+From Git Bash or Linux, with the platform running:
+
+```bash
+bash deploy/backup.sh                        # the five databases, in backups/<UTC date>; keeps the last 7
+bash deploy/restore.sh --check backups/<date>   # tests a backup in a temporary PostgreSQL; changes nothing
+bash deploy/restore.sh backups/<date>        # REPLACES all current data and starts both stacks
+```
+
+- To survive losing the computer, write to another disk: `BACKUP_DIR=/mnt/external bash deploy/backup.sh`. For a daily
+  copy, run that command from cron or the Windows Task Scheduler.
+- On a new machine: clone, create `.env` (step 3) and run `deploy/restore.sh`; it also builds and starts everything.
+- The virtual queue is not in the backup: buyers who were waiting must join again. Events, friendships and tickets
+  sold reach queue-service again on their own.
+- The files hold accounts and the token signing key, unencrypted: keep them private.
+
+### 9. Troubleshooting
 
 - **The seeder stops with "Accounts exist but demo.json is missing"**: data from another run (or from an older copy
   of the project, which uses the same volume names) is still there. Reset the data (step 7).
@@ -164,6 +181,8 @@ running databases by `bash scripts/data-model.sh` (run it again after a migratio
 - **A service is not healthy**: `docker logs ticketguard-platform-<service>-1`; Grafana → Logs shows every service.
 
 ## Tests
+
+CI also runs the linter (`ruff.toml`, and shellcheck for the scripts); the local command is in `ruff.toml`.
 
 Each suite runs against real databases in containers (the same commands run in CI):
 

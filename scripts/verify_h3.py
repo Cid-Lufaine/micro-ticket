@@ -14,7 +14,7 @@ import uuid
 
 import verify_h2
 from stubkit import OUT
-from verify_h1 import check, eventually, ms, p95
+from verify_h1 import check, eventually, p95
 from verify_h2 import Event, Watch, group_of, person, row
 
 verify_h2.KEYS = (*verify_h2.KEYS, "payment.completed", "ticket.issued", "admission.ended")

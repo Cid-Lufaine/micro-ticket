@@ -28,7 +28,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M12 | `stale` after 30 s; seat states in the public seat map | N3, N6 | Mario | ✅ | 2026-12-29 |
 | M13 | `event_date` must match `starts_at`; paginated manager list | N4, N7 | Mario | ✅ | 2026-12-28 |
 | M14 | Per-IP rate limit at the edge | N5 | Mario | ✅ | 2026-12-29 |
-| M15 | Lint in CI; database backup and restore script | N9 | Mario | ⬜ | |
+| M15 | Lint in CI; database backup and restore script | N9 | Mario | ✅ | 2026-12-29 |
 | M16 | reservation performance (proposals in `resultados-fase-5.md` §5) | G9 | Mario | ⬜ | |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ⬜ | |
 | K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ⬜ | |
@@ -54,6 +54,8 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 4. **After pulling**, restart everything once: `detener.cmd`, then `iniciar.cmd` (Linux: `deploy/down.sh`,
    `deploy/up.sh`). Data is kept. RabbitMQ only reads new bindings, and the api-gateway new routes, when they start.
 5. **M11 (verify the token signature) waits for your opinion**: it changes SAD 4.5 and K7 depends on it.
+6. **Lint (M15)**: `ruff.toml` skips two unused imports of profile-service (`app/models/profile.py`,
+   `tests/test_profile.py`). Remove them with K1, together with their two lines in `ruff.toml`.
 
 ## 2. What already works
 

@@ -26,7 +26,7 @@ sql() { compose event exec -T reservation-db sh -c 'psql -X -U "$POSTGRES_USER" 
 # Un Redis aparte: los eventos abiertos de otras pruebas gastan CPU del worker y sus datos llenan la memoria.
 fresh() {
   compose platform up -d --wait --wait-timeout 120 redis-queue
-  docker inspect ticketguard-platform-redis-queue-1 --format '{{json .Mounts}}' | grep -q redis_load || exit 1
+  docker inspect ticketguard-platform-redis-queue-1 --format '{{json .Mounts}}' | grep redis_load >/dev/null || exit 1
   compose platform exec -T redis-queue redis-cli FLUSHALL </dev/null >/dev/null
   compose platform up -d --force-recreate --wait --wait-timeout 120 queue-service
 }
@@ -35,7 +35,7 @@ restore() {
   set +e
   docker rm -f ticketguard-loadgen ticketguard-loadwatch ticketguard-cpu-sampler >/dev/null 2>&1 || true
   unset EDGE_RATE_PER_SEC ADMISSION_RATE_PER_SEC ADMISSION_CAP_ACTIVE_PASSES HOLD_DURATION_SEC
-  VARIANT= ISOLATED=
+  VARIANT='' ISOLATED=''
   compose platform up -d --wait --wait-timeout 120 redis-queue traefik api-gateway queue-service psp-sim
   compose event up -d --wait --wait-timeout 120 --scale reservation-service=2 reservation-service event-gateway
   bash scripts/run.sh psp --reset >/dev/null || true
