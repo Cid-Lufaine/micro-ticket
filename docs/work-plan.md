@@ -27,7 +27,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M11 | Verify the user token signature | N1 | Mario | 💬 | |
 | M12 | `stale` after 30 s; seat states in the public seat map | N3, N6 | Mario | ✅ | 2026-12-29 |
 | M13 | `event_date` must match `starts_at`; paginated manager list | N4, N7 | Mario | ✅ | 2026-12-28 |
-| M14 | Per-IP rate limit at the edge | N5 | Mario | ⬜ | |
+| M14 | Per-IP rate limit at the edge | N5 | Mario | ✅ | 2026-12-29 |
 | M15 | Lint in CI; database backup and restore script | N9 | Mario | ⬜ | |
 | M16 | reservation performance (proposals in `resultados-fase-5.md` §5) | G9 | Mario | ⬜ | |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ⬜ | |
