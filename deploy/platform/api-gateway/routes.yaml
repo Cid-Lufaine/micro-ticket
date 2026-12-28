@@ -59,6 +59,8 @@ http:
       service: event-or-problem
       middlewares: [bad-gateway, limited, account]
   middlewares:
+    retry-read:
+      retry: {attempts: 2, initialInterval: 50ms}
     account:
       rateLimit:
         average: 5
