@@ -101,7 +101,7 @@ try {
   else {
     $('list').replaceChildren(...hold.seats.map((s) => el('tr', {},
       el('td', { textContent: seatLabel(seats, s.seat_id) }),
-      el('td', { textContent: personName(ctx.demo, ctx.user, s.beneficiary_id) }),
+      el('td', { textContent: personName(ctx.user, s.beneficiary_id) }),
       el('td', { className: 'num', textContent: money(seats.get(s.seat_id).zone.price) }))));
     $('total').textContent = money(hold.total);
     $('attempts').textContent = hold.attempts_left;

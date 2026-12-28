@@ -2,7 +2,7 @@ import { $, authRequest, go, notice, renderHeader, resetSession } from './core.j
 import { onSubmit, samePasswords } from './forms.js';
 
 const token = new URLSearchParams(location.search).get('token');
-renderHeader(null);
+renderHeader();
 if (!token) notice('El enlace está incompleto. Pide uno nuevo.', 'error');
 onSubmit(async () => {
   if (!samePasswords()) return;

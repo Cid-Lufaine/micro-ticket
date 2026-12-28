@@ -218,3 +218,27 @@ async def test_user_registered_consumer_is_idempotent_and_links_invitations(clie
     # ...reaches the new account.
     requests = (await client.get("/v1/friends/requests", headers=bearer(carol))).json()["items"]
     assert [r["sender_email"] for r in requests] == ["alice@example.com"]
+
+
+@pytest.mark.asyncio
+async def test_demo_seed_backdates_friendships_once(seeded_profile):
+    from datetime import datetime, timedelta, timezone
+
+    from app.demo_seed import pairs_from_demo, seed_friendships
+
+    demo = {"profiles": [{"user_id": str(OTHER_ID), "friends": [str(USER_ID)]},
+                         {"user_id": str(USER_ID), "friends": [str(OTHER_ID)]}]}
+    pairs = pairs_from_demo(demo)
+    assert pairs == {(USER_ID, OTHER_ID)}  # one ordered pair for both directions
+    since = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(days=30)
+    async with TestSession() as db:
+        assert await seed_friendships(db, pairs, since) == 1
+    async with TestSession() as db:
+        assert await seed_friendships(db, pairs, since) == 0  # idempotent
+        stored = (await db.execute(text("SELECT since FROM friendships"))).scalars().all()
+    assert stored == [since]
+    (message,) = await outbox()
+    assert message["type"] == "friendship.created"
+    assert message["data"]["since"] == since.isoformat().replace("+00:00", "Z")
+    VALIDATORS["friendship.created"].validate(message)
+

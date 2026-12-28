@@ -36,11 +36,43 @@ export function showFlash() {
   }
 }
 
-// demo.json simula catalog (eventos y planos) y profile (nombres y amigos). Lo escribe el seeder.
-export async function loadDemo() {
-  const r = await fetch('/demo/demo.json', { cache: 'no-store' });
-  if (!r.ok) throw new Error('Faltan los datos de la demo: el seeder no ha terminado (o reinicia los datos).');
-  return r.json();
+// --- Catalog (public: events, plans, availability) -----------------------------
+
+const QUEUE_OPENS_BEFORE_MS = 15 * 60_000; // queue-service default (QUEUE_OPENS_BEFORE_SALE_MIN)
+
+/** GET on a public catalog route: no token, no event header. */
+export async function publicGet(path) {
+  let r;
+  let data = null;
+  try {
+    r = await fetch(path, { signal: AbortSignal.timeout(CLIENT_TIMEOUT_MS) });
+    data = /json/.test(r.headers.get('content-type') || '') ? await r.json() : null;
+  } catch {
+    throw new ApiError(0, { code: 'network', detail: 'No response from the server.' }, 5);
+  }
+  if (!r.ok) throw new ApiError(r.status, data || {}, Number(r.headers.get('retry-after')) || null);
+  return data;
+}
+
+/** When the queue opens: the event's own time, or the queue-service default before the sale. */
+export function queueOpensAt(event) {
+  return event.queue_opens_at ? Date.parse(event.queue_opens_at)
+    : Date.parse(event.sale_opens_at) - QUEUE_OPENS_BEFORE_MS;
+}
+
+/**
+ * The event as the purchase screens use it: catalog's event plus its plan (zones with rows, seat coordinates
+ * and prices; seats kept off sale). Throws ApiError 404 if it does not exist or is not published.
+ */
+export async function loadEvent(id) {
+  const [e, plan] = await Promise.all([publicGet(`/v1/events/${id}`), publicGet(`/v1/events/${id}/plan`)]);
+  const offSale = plan.blocked_seats || [];
+  return {
+    event_id: e.id, name: e.title, genre: e.genre, status: e.status, city: e.venue.city,
+    venue_name: e.venue.name, venue_class: e.venue.venue_class, capacity: e.venue.capacity - offSale.length,
+    starts_at: e.starts_at, sale_opens_at: e.sale_opens_at, queue_opens_at: e.queue_opens_at,
+    zones: plan.zones, plan: plan.plan, off_sale: offSale,
+  };
 }
 
 // --- Sesión de auth-service (SAD 4.5): access token de 15 min, refresh token de 7 días ---
@@ -120,14 +152,30 @@ export async function logout() {
   go('/login.html', { text: 'Cerraste sesión.', kind: 'info' });
 }
 
-/** Nombre del perfil simulado; si la cuenta es nueva, la parte local del correo. */
-export function profileOf(demo, user) {
-  const p = demo?.profiles?.find((x) => x.user_id === user.user_id);
-  return { ...user, name: p?.name || user.email.split('@')[0], friends: p?.friends || [] };
+// --- Profile: name and friends of the signed-in user ----------------------------
+
+/**
+ * The signed-in user with their profile name, friend ids and a map id → name.
+ * A new account's profile is created asynchronously (user.registered): until it exists, or if profile-service
+ * is down, the name is the local part of the email and there are no friends.
+ */
+export async function loadProfile(user = currentUser()) {
+  const people = { ...user, name: user.email.split('@')[0], friends: [], names: new Map() };
+  try {
+    const { data: me } = await call(null, 'GET', '/v1/profile/me');
+    if (me.name) people.name = me.name;
+    const { data } = await call(null, 'GET', '/v1/friends?limit=100'); // R4: at most 50 friends
+    for (const f of data.items) people.names.set(f.friend_id, f.friend_name || f.friend_email.split('@')[0]);
+    // By name: a stable order for the seat lists (the first free friend is suggested for each extra seat).
+    people.friends = [...people.names.keys()].sort((a, b) => people.names.get(a).localeCompare(people.names.get(b)));
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+  }
+  return people;
 }
 
 /** Cabecera: nombre, "Mi cuenta" y "Cerrar sesión"; sin sesión, enlaces para entrar. */
-export function renderHeader(demo) {
+export async function renderHeader(name) {
   const box = document.getElementById('who');
   if (!box) return;
   const user = currentUser();
@@ -138,31 +186,38 @@ export function renderHeader(demo) {
   }
   const out = el('button', { type: 'button', className: 'small', id: 'logout', textContent: 'Cerrar sesión' });
   out.onclick = logout;
-  box.replaceChildren(el('span', { id: 'username', textContent: profileOf(demo, user).name }), ' ',
+  if (!name) name = (await loadProfile(user)).name;
+  box.replaceChildren(el('span', { id: 'username', textContent: name }), ' ',
     el('a', { href: '/account.html', textContent: 'Mi cuenta' }), ' ', out);
 }
 
 /**
- * Exige sesión y (salvo needEvent: false) el evento elegido en el inicio.
- * Devuelve { demo, user, event, api }.
+ * Exige sesión y (salvo needEvent: false) el evento elegido en el catálogo.
+ * Devuelve { user, event, api }; user lleva name, friends y names (de profile-service).
  */
 export async function start({ needEvent = true } = {}) {
-  let demo;
-  try {
-    demo = await loadDemo();
-  } catch (e) {
-    notice(e.message, 'error');
-    return never();
-  }
   if (!loggedIn()) return sessionEnded('Inicia sesión para continuar.');
-  renderHeader(demo);
-  const event = demo.events.find((e) => e.event_id === session.eventId) || null;
-  if (needEvent && !event) {
-    location.replace('/');
-    return never();
+  let event = null;
+  if (needEvent) {
+    if (!session.eventId) {
+      location.replace('/');
+      return never();
+    }
+    try {
+      event = await loadEvent(session.eventId);
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      if (e.status === 404) {
+        go('/', { text: 'That event is no longer available.', kind: 'error' });
+        return never();
+      }
+      notice(`${explain(e)} The catalogue could not be read; reload the page to try again.`, 'error');
+      return never();
+    }
   }
-  const user = profileOf(demo, session.auth.user);
-  const ctx = { demo, user, event, api: (m, p, o) => call(event, m, p, o) };
+  const user = await loadProfile(session.auth.user);
+  renderHeader(user.name);
+  const ctx = { user, event, api: (m, p, o) => call(event, m, p, o) };
   showFlash();
   return ctx;
 }
@@ -335,9 +390,10 @@ export function seatLabel(index, id) {
   const s = index.get(id);
   return s ? `${s.zone.name}, fila ${s.row.row_id.split('-R')[1] ?? s.row.row_id}, asiento ${s.number}` : id;
 }
-export function personName(demo, user, id) {
+/** Name of the user or one of their friends (profile-service); anyone else shows a short id. */
+export function personName(user, id) {
   if (id === user.user_id) return `${user.name} (tú)`;
-  return demo.profiles.find((u) => u.user_id === id)?.name || id;
+  return user.names.get(id) || `#${id.slice(0, 8)}`;
 }
 
 /** Clave de idempotencia de una operación: la misma mientras no haya respuesta definitiva. */

@@ -88,13 +88,6 @@ def test_seed_estable_y_amistades_validas():
     assert len({t[1] for t in tokens}) == 13 + 2
 
 
-def test_evento_con_apertura_de_fila_propia_cumple_el_contrato():
-    messages, shown = seeder.event("x", "Puebla", "Auditorio", "teatro", NOW + timedelta(hours=1), catalog.OWNER_ID,
-                                   NOW)
-    assert messages[0].data["queue_opens_at"] == shown["queue_opens_at"] == "2026-12-05T20:00:00Z"
-    assert "queue_opens_at" not in seeder.event("x", "P", "A", "teatro", NOW, catalog.OWNER_ID)[0][0].data
-
-
 def test_un_mensaje_fuera_de_contrato_no_se_construye():
     with pytest.raises(jsonschema.ValidationError):
         stubkit.message("event.status_changed", "catalog-service", {"event_id": "x"})
@@ -110,27 +103,21 @@ def test_tokens_los_acepta_la_libreria():
         current_user(f"Bearer {token_stub.make_token(uid, ttl_sec=-60)}")
 
 
-def test_seeder_eventos_validos_y_correos_legibles():
-    owner = stubkit.stable_id("gerente")
-    envelopes, shown = seeder.event("Noche de Rock", "Monterrey", "Arena", "teatro", NOW, owner)
-    assert [e.type for e in envelopes] == ["event.published", "event.status_changed"]
-    assert envelopes[0].data["owner_id"] == owner and envelopes[1].data["status"] == "ON_SALE"
-    assert shown["city"] == "Monterrey" and shown["capacity"] == 900
-    assert shown["event_id"] == envelopes[0].data["event_id"]
+def test_seeder_demo_events_and_readable_emails():
+    # The events themselves are created through catalog-service (its tests check event.published).
+    assert [opens for *_, opens in seeder.CATALOG_EVENTS] == [-60, 180, 7200]
+    assert {shape for _, _, _, shape, _ in seeder.CATALOG_EVENTS} == {"theater", "auditorium", "stadium"}
+    assert {genre for _, genre, *_ in seeder.CATALOG_EVENTS} <= {"rock", "pop", "electronic", "indie", "jazz",
+                                                                 "acoustic", "classical", "latin", "other"}
+    assert seeder.TEST_SHAPE == "theater"  # the e2e tests pick fixed theater seats
     assert seeder.email("Fabián") == "fabian@ticketguard.test"
     assert len({seeder.email(n) for g in seeder.GROUPS for n in g}) == 12
-    assert [opens for *_, opens in seeder.EVENTS] == [-60, 180, 7200]
 
 
-def test_demo_con_una_parte_de_la_sala_ocupada_fuera_de_venta():
-    messages, shown = seeder.event("x", "P", "A", "estadio", NOW, catalog.OWNER_ID, occupied_share=0.2)
-    every = {s["seat_id"] for z in shown["zones"] for r in z["rows"] for s in r["seats"]}
-    on_sale = {s["seat_id"] for z in messages[0].data["zones"] for r in z["rows"] for s in r["seats"]}
-    off = set(shown["off_sale"])
-    assert 0.17 < len(off) / len(every) < 0.23
-    assert not off & on_sale and off | on_sale == every
-    assert shown["capacity"] == len(on_sale)
-    again = seeder.event("x", "P", "A", "estadio", NOW, catalog.OWNER_ID, occupied_share=0.2)[1]
-    assert again["off_sale"] == shown["off_sale"]  # reproducible
-    assert seeder.event("x", "P", "A", "teatro", NOW, catalog.OWNER_ID)[1]["off_sale"] == []
+def test_part_of_the_demo_venue_starts_occupied():
+    zones, _ = catalog.venue("estadio")
+    every = {s["seat_id"] for z in zones for r in z["rows"] for s in r["seats"]}
+    off = catalog.occupied(zones, seeder.OCCUPIED_SHARE, "x")
+    assert off <= every and 0.17 < len(off) / len(every) < 0.23
+    assert catalog.occupied(zones, seeder.OCCUPIED_SHARE, "x") == off  # reproducible
     assert seeder.OCCUPIED_SHARE == 0.2

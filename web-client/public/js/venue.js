@@ -1,5 +1,5 @@
 // Plano de la sala. Las coordenadas de cada asiento (x, y; unidad = separación entre asientos, eje y hacia
-// abajo) y el plano (escenario, campo, punto al que miran los asientos) vienen del catálogo (demo.json).
+// abajo) y el plano (escenario, campo, punto al que miran los asientos) vienen del catálogo (/v1/events/{id}/plan).
 // Si un evento no las trae, se dibuja una rejilla: una zona detrás de otra frente al escenario.
 
 const SVG = 'http://www.w3.org/2000/svg';

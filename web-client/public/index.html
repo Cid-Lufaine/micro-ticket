@@ -1,23 +1,37 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Eventos — TicketGuard</title>
+<title>Concerts — TicketGuard</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/catalog.css">
 <script type="module" src="/js/home.js"></script>
 </head>
 <body>
 <header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">Mis tickets</a><span id="who" class="soft"></span></header>
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-<div class="narrow">
-  <h1>Eventos</h1>
-  <p class="soft">Un ticket por persona y evento. La fila abre 15 minutos antes de la venta.</p>
-  <ul id="events" class="plain events"></ul>
-</div>
+
+<section id="catalog">
+  <h1>Concerts</h1>
+  <p class="soft">One ticket per person per event, in the holder's name. The virtual queue opens before the sale.</p>
+  <form class="filters" id="filters">
+    <label>City <select id="city"><option value="">All cities</option></select></label>
+    <label>Genre <select id="genre"><option value="">All genres</option></select></label>
+    <span id="counter" class="soft counter" aria-live="polite"></span>
+  </form>
+  <ul id="events" class="plain show-grid"></ul>
+  <p id="empty" class="soft center" hidden>No events match these filters.</p>
+  <div class="center"><button type="button" id="more" hidden>Load more</button></div>
+</section>
+
+<section id="detail" hidden>
+  <a class="back" href="#">← Back to the catalogue</a>
+  <article id="detail-card" class="show-detail"></article>
+</section>
 </main>
 </body>
 </html>

@@ -103,6 +103,7 @@ que reservation ya aceptó sigue su curso y no cuenta para el tope hasta que ter
 | Integration: queues `catalog-service.events` (`availability.*`) and `profile-service.events` (`user.registered`), with retries and DLQ | Broker topology |
 | Integration: catalog-service is the real producer of `event.published` and `event.status_changed` (the message contracts do not change; the group version sent other fields and was adapted) | Producer change |
 | Integration: profile-service accepts the same email rule as auth-service (it rejected reserved domains such as `.test`) | Validation |
+| `genre` on catalog events (create, update, list filter `?genre=`), for the catalogue page; not added to `event.published` (2026-12-28) | Additive, SAD 3.2 |
 
 ## Decisiones de implementación
 

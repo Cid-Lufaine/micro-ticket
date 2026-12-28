@@ -11,7 +11,7 @@ from ticketguard_common.auth import CurrentUser, User
 from ticketguard_common.errors import ProblemError, not_found
 
 from .availability import AvailabilityCache
-from .events import EventCreate, EventService, EventUpdate, event_view
+from .events import EventCreate, EventService, EventUpdate, Genre, event_view
 from .models import City
 
 BROWSE_CACHE = "public, max-age=5"  # listings: availability may be up to 5 s old (SAD 2.2)
@@ -72,10 +72,11 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
 
     @public.get("/events")
     async def list_events(response: Response, city: str | None = Query(default=None, max_length=32),
+                          genre: Genre | None = None,
                           limit: int = Query(default=20, ge=1, le=100),
                           cursor: str | None = Query(default=None, max_length=100)):
         response.headers["Cache-Control"] = BROWSE_CACHE
-        return await events.listing(city, limit, _cursor(cursor))
+        return await events.listing(city, limit, _cursor(cursor), genre)
 
     @public.get("/events/{event_id}")
     async def get_event(event_id: uuid.UUID, response: Response):

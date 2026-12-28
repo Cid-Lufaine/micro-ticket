@@ -11,7 +11,7 @@ const PASS_ENDED = new Set(['invalid_admission_pass', 'admission_expired', 'atte
 const PEOPLE_CHANGED = new Set(['beneficiary_already_has_ticket', 'invalid_beneficiary', 'already_has_ticket']);
 
 const ctx = await start();
-const { event, user, demo } = ctx;
+const { event, user } = ctx;
 const seats = seatIndex(event);
 const base = `/v1/queues/${event.event_id}/entries`;
 // Ocupados: los que el catálogo no puso a la venta (IMP-47) y los retenidos o vendidos según el mapa de
@@ -208,7 +208,7 @@ function render() {
         const why = blocked(p);
         const note = why === 'has_seat' && p === user.user_id ? 'ya tienes boleto' : REASON[why];
         return el('option', {
-          value: p, textContent: personName(demo, user, p) + (why ? ` — ${note}` : ''),
+          value: p, textContent: personName(user, p) + (why ? ` — ${note}` : ''),
           disabled: Boolean(why) || [...people].some(([s, q]) => s !== id && q === p),
         });
       }));

@@ -6,6 +6,7 @@ are frozen once published: reservation keeps the seats and prices it received.
 """
 import uuid
 from datetime import UTC, date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
@@ -19,6 +20,9 @@ from ticketguard_common.messaging.sql import add_to_outbox
 from .models import Event, EventZonePrice, Venue
 
 PRODUCER = "catalog-service"
+# Descriptive only (catalogue cards and filter): not part of event.published.
+GENRES = ("rock", "pop", "electronic", "indie", "jazz", "acoustic", "classical", "latin", "other")
+Genre = Literal["rock", "pop", "electronic", "indie", "jazz", "acoustic", "classical", "latin", "other"]
 TRANSITIONS = {
     "DRAFT": {"ON_SALE", "CANCELLED"},
     "ON_SALE": {"PAUSED", "CANCELLED", "CLOSED"},
@@ -37,6 +41,7 @@ class ZonePrice(BaseModel):
 class EventCreate(BaseModel):
     venue_id: uuid.UUID
     title: str = Field(min_length=2, max_length=200)
+    genre: Genre = "other"
     event_date: date
     starts_at: datetime
     sale_opens_at: datetime
@@ -59,6 +64,7 @@ class EventCreate(BaseModel):
 
 class EventUpdate(BaseModel):
     status: str | None = None
+    genre: Genre | None = None  # any time: it does not change what is sold
     sale_opens_at: datetime | None = None
     cancellation_window_hours: int | None = Field(default=None, ge=0, le=24 * 365)
     prices: list[ZonePrice] | None = Field(default=None, max_length=200)
@@ -77,7 +83,7 @@ def iso(value: datetime) -> str:
 def event_view(event: Event) -> dict:
     prices = {p.zone_id: p for p in event.prices}
     return {
-        "id": str(event.id), "title": event.title, "status": event.status,
+        "id": str(event.id), "title": event.title, "status": event.status, "genre": event.genre,
         "venue": {"id": str(event.venue.id), "name": event.venue.name, "city_id": event.venue.city_id,
                   "city": event.venue.city.name, "venue_class": event.venue.venue_class,
                   "shape": event.venue.shape, "capacity": event.venue.capacity},
@@ -141,7 +147,7 @@ class EventService:
             if set(body.blocked_seats) - seats:
                 raise ProblemError(422, "seat_not_found", "Seat not found",
                                    "blocked_seats lists seats that are not in this venue.")
-            event = Event(owner_id=uuid.UUID(owner_id), venue_id=venue.id, title=body.title,
+            event = Event(owner_id=uuid.UUID(owner_id), venue_id=venue.id, title=body.title, genre=body.genre,
                           event_date=body.event_date, starts_at=body.starts_at,
                           sale_opens_at=body.sale_opens_at, queue_opens_at=body.queue_opens_at,
                           cancellation_window_hours=body.cancellation_window_hours,
@@ -188,6 +194,8 @@ class EventService:
                     else:
                         event.prices.append(EventZonePrice(zone_id=p.zone_id, venue_id=event.venue_id,
                                                            amount_minor=p.amount_minor, currency=p.currency))
+            if body.genre is not None:
+                event.genre = body.genre
             if body.cancellation_window_hours is not None:
                 event.cancellation_window_hours = body.cancellation_window_hours
             opens_changed = body.sale_opens_at is not None and body.sale_opens_at != event.sale_opens_at
@@ -217,11 +225,14 @@ class EventService:
             return event_view(event)
 
     # --- public reads -------------------------------------------------------------------
-    async def listing(self, city: str | None, limit: int, cursor: tuple[datetime, uuid.UUID] | None) -> dict:
+    async def listing(self, city: str | None, limit: int, cursor: tuple[datetime, uuid.UUID] | None,
+                      genre: str | None = None) -> dict:
         async with self.sessions() as session:
             query = select(Event).join(Event.venue).where(Event.status != "DRAFT")
             if city:
                 query = query.where(Venue.city_id == city)
+            if genre:
+                query = query.where(Event.genre == genre)
             if cursor:
                 query = query.where((Event.starts_at, Event.id) > cursor)
             events = (await session.scalars(

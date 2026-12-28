@@ -680,6 +680,7 @@ paths:
       security: []
       parameters:
         - {name: city, in: query, schema: {type: string, maxLength: 32}}
+        - {name: genre, in: query, schema: {$ref: '#/components/schemas/Genre'}}
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -1161,12 +1162,13 @@ components:
         currency: {type: string, const: MXN}
     CatalogEvent:
       type: object
-      required: [id, title, status, venue, event_date, starts_at, sale_opens_at, queue_opens_at,
+      required: [id, title, status, genre, venue, event_date, starts_at, sale_opens_at, queue_opens_at,
                  cancellation_window_hours, zones]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
         status: {type: string, enum: [DRAFT, ON_SALE, PAUSED, CANCELLED, CLOSED]}
+        genre: {$ref: '#/components/schemas/Genre'}
         venue:
           type: object
           required: [id, name, city_id, city, venue_class, shape, capacity]
@@ -1200,12 +1202,18 @@ components:
         zone_id: {type: string, maxLength: 64}
         amount_minor: {type: integer, minimum: 0}
         currency: {type: string, const: MXN}
+    Genre:
+      type: string
+      description: Music genre shown and filtered in the catalogue; descriptive only (not in event.published)
+      enum: [rock, pop, electronic, indie, jazz, acoustic, classical, latin, other]
+      default: other
     EventCreate:
       type: object
       required: [venue_id, title, event_date, starts_at, sale_opens_at]
       properties:
         venue_id: {type: string, format: uuid}
         title: {type: string, minLength: 2, maxLength: 200}
+        genre: {$ref: '#/components/schemas/Genre'}
         event_date: {type: string, format: date}
         starts_at: {type: string, format: date-time}
         sale_opens_at: {type: string, format: date-time, description: 'Before starts_at'}
@@ -1217,6 +1225,7 @@ components:
       type: object
       properties:
         status: {type: string, enum: [ON_SALE, PAUSED, CANCELLED, CLOSED]}
+        genre: {$ref: '#/components/schemas/Genre'}
         sale_opens_at: {type: string, format: date-time}
         cancellation_window_hours: {type: integer, minimum: 0}
         prices: {type: array, items: {$ref: '#/components/schemas/ZonePrice'}, description: 'Only in DRAFT'}

@@ -15,4 +15,4 @@ if [ "$1" -gt "$2" ]; then
   exit 2
 fi
 
-exec bash scripts/run.sh seeder event --queue-in "$1" --opens-in "$2" --city "${3:-Puebla}"
+exec bash scripts/run.sh seeder event --queue-in "$1" --opens-in "$2" --city "${3:-GDL}"

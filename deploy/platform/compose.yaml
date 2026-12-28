@@ -377,7 +377,7 @@ services:
       AUTH_URL: http://auth-service:8000
       CATALOG_URL: http://catalog-service:8000
       PROFILE_URL: http://profile-service:8000
-    volumes: ["../../scripts:/scripts:ro", "../../contracts:/contracts:ro", "../../web-client/public/demo:/demo"]
+    volumes: ["../../scripts:/scripts:ro", "../../contracts:/contracts:ro", "../../scripts/out/demo:/demo"]
     networks: [app]
     logging: *logging
     depends_on:
@@ -385,6 +385,23 @@ services:
       catalog-service: {condition: service_healthy}
       profile-service: {condition: service_healthy}
       rabbitmq: {condition: service_healthy}
+
+  # Demo only: the friendships listed by the seeder in demo.json, dated 30 days ago so R4 (24 h before the sale)
+  # lets the demo's friends be chosen at once. profile-service writes its own database and publishes
+  # friendship.created through its outbox. Idempotent; runs after the seeder on every start.
+  profile-demo-seed:
+    image: ticketguard/profile-service:0.1.0
+    build: *profile-build
+    command: [python, -m, app.demo_seed, /demo/demo.json, --since-days, "30"]
+    restart: "no"
+    healthcheck: {disable: true}
+    environment: *profile-env
+    volumes: ["../../scripts/out/demo:/demo:ro"]
+    networks: [profile_data]
+    logging: *logging
+    depends_on:
+      seeder: {condition: service_completed_successfully}
+      profile-service: {condition: service_healthy}
 
   # Stubs, tokens y seed (scripts/run.sh). No arranca con el stack.
   tools:
@@ -399,7 +416,7 @@ services:
       AUTH_URL: http://auth-service:8000
       CATALOG_URL: http://catalog-service:8000
       PROFILE_URL: http://profile-service:8000
-    volumes: ["../../scripts:/scripts","../../contracts:/contracts:ro","../../web-client/public/demo:/demo"]
+    volumes: ["../../scripts:/scripts","../../contracts:/contracts:ro","../../scripts/out/demo:/demo"]
     networks: [app]
 
   # Generador de carga (tests/load/run.sh), con cuota de CPU para no quitársela al sistema medido.
@@ -423,7 +440,7 @@ services:
     volumes:
       - ../../tests/e2e:/e2e:ro
       - ../../scripts/out/${E2E_OUT:-h4/manual}:/out
-      - ../../web-client/public/demo:/demo:ro
+      - ../../scripts/out/demo:/demo:ro
     networks: [edge, app, metrics]
     shm_size: 512m
 

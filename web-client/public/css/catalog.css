@@ -1,0 +1,50 @@
+/* Catalogue (home page): cards and detail view, from the catalog page of the group's catalog-service branch,
+   on the colours of app.css so dark mode keeps working. Each card sets --genre. */
+.catalog-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem }
+.filters { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; margin: 1rem 0 1.5rem;
+  padding: .75rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: .75rem }
+.filters label { display: flex; align-items: center; gap: .5rem; font-weight: 600; margin: 0 }
+.filters select { width: auto }
+.counter { margin-left: auto; font-weight: 600 }
+
+.show-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 1.25rem }
+.show-card { display: flex; flex-direction: column; justify-content: space-between; gap: .75rem;
+  background: var(--card); border: 1px solid var(--line); border-top: .35rem solid var(--genre, var(--accent));
+  border-radius: 1rem; padding: 1.25rem; box-shadow: 0 4px 14px rgb(0 0 0 / .05);
+  transition: transform .18s ease, box-shadow .18s ease }
+.show-card:hover { transform: translateY(-3px); box-shadow: 0 12px 24px rgb(0 0 0 / .09) }
+.show-card h2 { margin: .25rem 0; font-size: 1.25rem }
+.show-card p { margin: .2rem 0 }
+.pills { display: flex; justify-content: space-between; align-items: center; gap: .5rem }
+.pill { font-size: .78rem; font-weight: 700; padding: .2rem .65rem; border-radius: 999px; white-space: nowrap }
+.pill.genre { color: var(--genre); background: color-mix(in srgb, var(--genre) 14%, var(--card)) }
+.pill.state { color: var(--soft); background: color-mix(in srgb, var(--soft) 12%, var(--card)) }
+.pill.state.open { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--card)) }
+.pill.state.ended { color: var(--bad); background: var(--bad-bg) }
+.price-from { display: flex; justify-content: space-between; align-items: baseline; padding: .6rem .85rem;
+  border-radius: .6rem; background: color-mix(in srgb, var(--line) 35%, var(--card)) }
+.price-from strong { font-size: 1.1rem; color: var(--genre, var(--accent)) }
+.show-card .actions { margin-top: .25rem; align-items: center }
+.show-card .actions a { color: var(--genre, var(--accent)); font-weight: 700; text-decoration: none; margin-left: auto }
+.note { font-size: .85rem }
+
+.back { display: inline-block; margin-bottom: 1rem; color: var(--accent); text-decoration: none; font-weight: 600 }
+.show-detail { background: var(--card); border: 1px solid var(--line); border-top: .4rem solid var(--genre, var(--accent));
+  border-radius: 1.25rem; padding: 1.75rem }
+.show-detail h1 { font-size: 1.8rem; margin: .5rem 0 .25rem }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin: 1.5rem 0 }
+.tile { border: 1px solid var(--line); border-radius: .85rem; padding: .9rem 1rem;
+  background: color-mix(in srgb, var(--line) 20%, var(--card)) }
+.tile span { display: block; font-size: .8rem; color: var(--soft); font-weight: 600 }
+.tile strong { font-size: 1.02rem }
+.detail-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: 1.5rem; align-items: start }
+@media (max-width: 56rem) { .detail-body { grid-template-columns: minmax(0, 1fr) } }
+.prices th { color: var(--soft); font-weight: 700 }
+.prices tr.on td { background: color-mix(in srgb, var(--genre, var(--accent)) 12%, var(--card)) }
+.preview .zone { opacity: .8 }
+.preview .zone.on { opacity: 1 }
+.policy { margin-top: 1.5rem; padding: .9rem 1rem; border-radius: .85rem;
+  background: color-mix(in srgb, var(--genre, var(--accent)) 10%, var(--card)) }
+.policy strong { color: var(--genre, var(--accent)) }
+.policy p { margin: .3rem 0 0 }
+.show-detail > .actions { margin: 0 0 1.75rem }

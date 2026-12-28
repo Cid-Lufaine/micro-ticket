@@ -69,6 +69,7 @@ class Event(Base):
     queue_opens_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # DRAFT -> ON_SALE <-> PAUSED; DRAFT/ON_SALE/PAUSED -> CANCELLED; ON_SALE/PAUSED -> CLOSED
     status: Mapped[str] = mapped_column(String(20), default="DRAFT")
+    genre: Mapped[str] = mapped_column(String(20), default="other")  # see events.GENRES
     cancellation_window_hours: Mapped[int] = mapped_column(Integer, default=48)  # R12
     # Seats kept off sale (production, cameras, sold elsewhere): never published to reservation.
     blocked_seats: Mapped[list] = mapped_column(JSONB, default=list)

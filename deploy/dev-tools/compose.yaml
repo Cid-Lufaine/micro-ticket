@@ -1,0 +1,24 @@
+# Development-only database viewer (Adminer). NOT part of the delivered architecture: it joins the private data
+# network of every service database, which no other component does (ADR-05). Listens on 127.0.0.1 only and is
+# started on demand, never by deploy/up.sh. Needs both stacks running (their networks must exist).
+# Start: bash deploy/dev-tools/up.sh   Stop: bash deploy/dev-tools/down.sh
+name: ticketguard-devtools
+
+services:
+  db-viewer:
+    image: adminer:4.8.1@sha256:34d37131366c5aa84e1693dbed48593ed6f95fb450b576c1a7a59d3a9c9e8802
+    restart: "no"
+    environment:
+      ADMINER_DESIGN: pepa-linha
+    ports:
+      - "127.0.0.1:${DB_VIEWER_PORT:-8081}:8080"
+    # The data networks are internal (no published ports), so the page is published through "web".
+    networks: [web, auth_data, catalog_data, profile_data, payment_data, reservation_data]
+
+networks:
+  web: {}
+  auth_data: {external: true, name: ticketguard-platform_auth_data}
+  catalog_data: {external: true, name: ticketguard-platform_catalog_data}
+  profile_data: {external: true, name: ticketguard-platform_profile_data}
+  payment_data: {external: true, name: ticketguard-platform_payment_data}
+  reservation_data: {external: true, name: ticketguard-event_reservation_data}

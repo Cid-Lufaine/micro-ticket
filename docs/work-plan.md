@@ -23,7 +23,7 @@ Verified on 2026-12-28 with both stacks running (H0, H6, a purchase on a catalog
 | Contracts | OpenAPI for every public and internal route; JSON Schema for every message; contract tests | contracts, libs |
 | Operations | Two Compose stacks, a database per service, gateways, health checks, metrics, logs, Grafana, CI (`.github/workflows/ci.yml`), one-click start on Windows, setup guide in `README.md` | deploy |
 | Experiments | E1 last seat, E2 peak (1 vs 2 instances), E3 failure during payment: results in `docs/resultados-fase-5.md` (measured **before** catalog/profile joined) | tests/load |
-| Web client | Events, queue, seat map, checkout, order, my tickets, account screens | web-client |
+| Web client | Catalogue home (catalog + profile, no demo file), queue, seat map, checkout, order, my tickets, account screens | web-client |
 
 ## 2. What is missing
 
@@ -34,7 +34,7 @@ Verified on 2026-12-28 with both stacks running (H0, H6, a purchase on a catalog
 | Prices editable while **PAUSED** (catalog only allows DRAFT today), pausing only until 48 h before the event, new prices reaching reservation | UC18, R14 |
 | Manager sees own events with free/held/sold per zone | UC20 |
 | Catalogue filters by venue class and date | UC01 |
-| Manager console, profile and friends screens in the web client; client reads catalog instead of `demo.json` | brief §1 (demonstration client) |
+| Manager console, profile and friends screens in the web client | brief §1 (demonstration client) |
 | profile fixes: cursor pagination, invalid cursor → 500, race on the 50-friend limit | R4, contract quality |
 | Update and rollback experiment between two tagged versions | brief §3, experiment 5 |
 | Unauthorised-access experiment written up (other user's ticket/hold, manager routes with a user token) | experiment 4 |
@@ -110,9 +110,12 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
   need M2 (build the screen first against what exists).
 - [ ] **K6. 500-user seed** as `scripts/seed_users.py`, called by the seeder; delete `referencia-grupo/` once K4,
   K5 and K6 are merged. *Depends on:* —.
-- [ ] **M7. Web client reads catalog.** `index.html` lists `/v1/events` (with the M6 filters), `seats.html` takes the
-  plan from `/v1/events/{id}/plan`; `demo.json` keeps only what tests need. *Files:* `index.js`, `seats.js`
-  (not touched by K4/K5). *Depends on:* K3 merged.
+- [x] **M7. Web client reads catalog and profile** (done 2026-12-28, before the first commit). The home page is
+  the catalogue (design of the group's catalog page, TicketGuard brand): list with city and genre filters, detail
+  with prices, live availability and the venue plan, "Join the queue" into the purchase flow. Every purchase
+  screen reads the event and plan from catalog and the user's name and friends from profile (`core.js`).
+  `genre` added to catalog events. `demo.json` moved to `scripts/out/demo/` (tests only; it was public before).
+  Demo friendships dated 30 days ago by `profile-demo-seed`. Left for **M6**: venue class and date filters.
 - [ ] **M8. Ticket cancel button** in `tickets.html` / `tickets.js`. *Depends on:* M3.
 
 ### Block 3 — evidence (after block 2 is merged)
@@ -143,7 +146,7 @@ Block 1   M1 contracts ──────────────┐            
 Block 2   M2 R14 ─ M5 prices         │            K2 refunds (needs M1)
           M3 ticket cancel ─ M4 ─ M8 │            K3 header ─ K4 profile/friends
           M6 totals/filters          │                     └─ K5 manager console (uses M2, M6)
-          M7 client reads catalog (after K3)      K6 500-user seed
+          M7 client reads catalog (done)          K6 500-user seed
 Block 3   M9 upgrade/rollback · M10 E1–E3         K7 access experiment · K8 operations guide
 Block 4   D1 SAD · D2 translation · D3 presentation (both)
 ```

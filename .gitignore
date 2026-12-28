@@ -30,6 +30,3 @@ tests/load/results/
 # Datos de prueba generados (tokens)
 scripts/out/
 
-# Demo del cliente web (contiene tokens de prueba)
-web-client/public/demo/*
-!web-client/public/demo/.gitkeep

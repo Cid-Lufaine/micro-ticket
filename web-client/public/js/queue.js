@@ -18,7 +18,7 @@ $('event').textContent = ctx.event.name;
 let left = false;
 
 function names(ids) {
-  const list = ids.map((id) => personName(ctx.demo, ctx.user, id));
+  const list = ids.map((id) => personName(ctx.user, id));
   return list.length > 1 ? `${list.slice(0, -1).join(', ')} y ${list.at(-1)}` : list[0];
 }
 
@@ -33,7 +33,7 @@ function social(entry) {
       + 'turno no podrás comprar otra vez. Puedes salir de la fila.';
   } else if (gift) {
     const seat = seatLabel(seatIndex(ctx.event), gift.seat_id);
-    const who = personName(ctx.demo, ctx.user, gift.payer_id);
+    const who = personName(ctx.user, gift.payer_id);
     if (session.keepAfterTicket === gift.ticket_id) {
       text = `Ya tienes boleto (${seat}, de ${who}). Sigues en la fila para comprar a tus otros amigos.`;
     } else {

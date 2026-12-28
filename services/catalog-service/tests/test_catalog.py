@@ -199,6 +199,17 @@ async def test_public_catalogue(api):
             break
     assert {e["id"] for e in events} <= set(seen) and len(seen) == len(set(seen))
 
+    # Genre: "other" by default, set on creation or later, and filterable.
+    assert events[0]["genre"] == "other"
+    jazz = await api.create(prices=await api.prices(), genre="jazz")
+    await api.patch(jazz["id"], {"status": "ON_SALE"})
+    assert (await api.patch(events[0]["id"], {"genre": "rock"})).json()["genre"] == "rock"
+    listed = (await api.http.get("/v1/events", params={"genre": "jazz", "limit": 100})).json()["items"]
+    assert jazz["id"] in {e["id"] for e in listed} and {e["genre"] for e in listed} == {"jazz"}
+    assert (await api.http.get("/v1/events", params={"genre": "polka"})).status_code == 422
+    assert (await api.http.post("/v1/manager/events", json=api.body(genre="polka"),
+                                headers=api.manager)).status_code == 422
+
     plan = (await api.http.get(f"/v1/events/{events[0]['id']}/plan")).json()
     assert plan["plan"]["shape"] == "theater"
     assert {"seat_id", "number", "x", "y"} <= set(plan["zones"][0]["rows"][0]["seats"][0])

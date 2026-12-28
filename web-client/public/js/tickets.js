@@ -1,20 +1,36 @@
-import { $, ApiError, el, explain, notice, persist, personName, seatIndex, seatLabel, show, start } from './core.js';
+import {
+  $, ApiError, el, explain, loadEvent, notice, persist, personName, seatIndex, seatLabel, show, start,
+} from './core.js';
 
 const STATUS = { ISSUED: 'Emitido', CANCELLED: 'Cancelado' };
 const ctx = await start({ needEvent: false });
-const indexes = new Map(); // event_id → índice del plano
+const events = new Map(); // event_id → { event, index } from catalog, or null if it cannot be read
 let role = 'holder';
 let cursor = null;
 let turn = 0; // descarta la respuesta de una pestaña que ya no está activa
 
+/** Reads from catalog, once per event, the events of a page of tickets (name, city and seat labels). */
+async function fetchEvents(tickets) {
+  const missing = [...new Set(tickets.map((t) => t.event_id))].filter((id) => !events.has(id));
+  await Promise.all(missing.map(async (id) => {
+    try {
+      const event = await loadEvent(id);
+      events.set(id, { event, index: seatIndex(event) });
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      events.set(id, null); // the ticket is still shown, with ids instead of names
+    }
+  }));
+}
+
 function card(t) {
-  const event = ctx.demo.events.find((e) => e.event_id === t.event_id);
-  if (event && !indexes.has(event.event_id)) indexes.set(event.event_id, seatIndex(event));
+  const known = events.get(t.event_id);
+  const event = known?.event;
   return el('li', { className: 'ticket' },
     el('strong', { textContent: event ? `${event.name} · ${event.city}` : `Evento ${t.event_id.slice(0, 8)}` }),
-    el('span', { textContent: event ? seatLabel(indexes.get(event.event_id), t.seat_id) : t.seat_id }),
-    el('span', { textContent: `Titular: ${personName(ctx.demo, ctx.user, t.holder_id)}` }),
-    el('span', { textContent: `Pagado por: ${personName(ctx.demo, ctx.user, t.payer_id)}` }),
+    el('span', { textContent: known ? seatLabel(known.index, t.seat_id) : t.seat_id }),
+    el('span', { textContent: `Titular: ${personName(ctx.user, t.holder_id)}` }),
+    el('span', { textContent: `Pagado por: ${personName(ctx.user, t.payer_id)}` }),
     el('span', { className: 'tag', textContent: STATUS[t.status] || t.status }));
 }
 
@@ -29,6 +45,7 @@ async function load(reset) {
   const query = `/v1/tickets?role=${role}&limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
   try {
     const { data } = await persist(() => ctx.api('GET', query));
+    await fetchEvents(data.items);
     if (mine !== turn) return;
     $('list').append(...data.items.map(card));
     cursor = data.next_cursor;

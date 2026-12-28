@@ -82,7 +82,7 @@ It creates:
 
 | Stack | Containers |
 |---|---|
-| platform | traefik, api-gateway ×2, web-client, problem, socket-proxy · catalog-service ×2, catalog-db, redis-cache · profile-service, profile-db · auth-service, auth-db · queue-service ×2, redis-queue · payment-service, payment-db, psp-sim · rabbitmq · prometheus, grafana, loki, promtail, logs-socket-proxy · one-shot: `*-migrate`, seeder |
+| platform | traefik, api-gateway ×2, web-client, problem, socket-proxy · catalog-service ×2, catalog-db, redis-cache · profile-service, profile-db · auth-service, auth-db · queue-service ×2, redis-queue · payment-service, payment-db, psp-sim · rabbitmq · prometheus, grafana, loki, promtail, logs-socket-proxy · one-shot: `*-migrate`, seeder, profile-demo-seed |
 | event | event-gateway, reservation-service ×2, reservation-db, problem, socket-proxy · one-shot: reservation-migrate |
 
 Each database runs its migrations in its own `*-migrate` container before its service starts; catalog's also loads
@@ -105,9 +105,10 @@ bash scripts/verify_h0.sh                                              # both st
 
 ### 6. Test data
 
-The seeder goes through the real services: accounts in auth-service, names and friendships in profile-service
-(requests sent and accepted), and events created and published by the manager in catalog-service, which sends
-`event.published` to queue and reservation. **Every account uses the password `TicketGuard2026`.**
+The seeder goes through the real services: accounts in auth-service, names in profile-service, and events created
+and published by the manager in catalog-service, which sends `event.published` to queue and reservation. The
+friendships are written by profile-service itself (`profile-demo-seed`, demo only) dated 30 days ago, because R4
+only lets friends of at least 24 h before the sale be chosen. **Every account uses the password `TicketGuard2026`.**
 
 | Account | Notes |
 |---|---|
@@ -116,16 +117,33 @@ The seeder goes through the real services: accounts in auth-service, names and f
 | `gerente@ticketguard.test` | `manager` role: owns the events and can administer them (`/v1/manager/events`) |
 | `sinverificar@ticketguard.test` | Unverified: cannot join a queue (R2) |
 
-| Event | City | Venue | Sale |
-|---|---|---|---|
-| Rock Night | Monterrey | Citibanamex Auditorium (fan, ~1,900 seats) | already open |
-| Indie Festival | Mexico City | Mexico City Arena (stadium, ~5,400 seats) | opens 3 min after start-up |
-| Symphony Orchestra | Guadalajara | Diana Theater (900 seats) | opens 2 h after start-up |
+| Event | Genre | City | Venue | Sale |
+|---|---|---|---|---|
+| Rock Night | rock | Monterrey | Citibanamex Auditorium (fan, ~1,900 seats) | already open |
+| Indie Festival | indie | Mexico City | Mexico City Arena (stadium, ~5,400 seats) | opens 3 min after start-up |
+| Symphony Orchestra | classical | Guadalajara | Diana Theater (900 seats) | opens 2 h after start-up |
 
 About 20 % of each venue starts as taken (`blocked_seats`). The queue opens 15 min before the sale. Quick test
-events (catalog stub): `bash scripts/nuevo-evento.sh <queue_in_sec> <sale_in_sec>`.
+event, created in catalog in the city's theater: `bash scripts/nuevo-evento.sh <queue_in_sec> <sale_in_sec> [CDMX|MTY|GDL]`.
+The seeder also writes `scripts/out/demo/demo.json` (accounts, friends, events) for the verifiers and e2e tests;
+the web client does not use it.
 No emails are sent: the password-reset link is written to the auth-service log. The PSP approves 70 % of charges;
 `bash scripts/run.sh psp --approval-rate 1` approves everything, `--reset` restores it.
+
+### Inspecting the data (development only)
+
+Each service owns a PostgreSQL database on a private network with no published port. To browse them:
+
+- **Windows:** double-click `db-viewer.cmd`. **Git Bash / Linux:** `bash deploy/dev-tools/up.sh`.
+- It starts Adminer on <http://127.0.0.1:8081> (`DB_VIEWER_PORT` in `.env`) and prints one login link per database
+  with its password (from `.env`). Stop it with `bash deploy/dev-tools/down.sh`.
+- It is a test tool, not part of the architecture: it is the only container joined to every data network, so never
+  start it outside a local machine.
+- From a terminal instead: `docker exec -it ticketguard-platform-catalog-db-1 psql -U catalog -d catalog`
+  (same pattern for `auth`, `profile`, `payment`; reservation is `ticketguard-event-reservation-db-1`).
+
+Tables, columns and relations of every database: [`docs/data-model.md`](docs/data-model.md), generated from the
+running databases by `bash scripts/data-model.sh` (run it again after a migration).
 
 ### 7. Stop, restart, reset
 
