@@ -71,6 +71,7 @@ export async function loadEvent(id) {
     event_id: e.id, name: e.title, genre: e.genre, status: e.status, city: e.venue.city,
     venue_name: e.venue.name, venue_class: e.venue.venue_class, capacity: e.venue.capacity - offSale.length,
     starts_at: e.starts_at, sale_opens_at: e.sale_opens_at, queue_opens_at: e.queue_opens_at,
+    cancellation_window_hours: e.cancellation_window_hours,
     zones: plan.zones, plan: plan.plan, off_sale: offSale,
   };
 }
@@ -240,9 +241,9 @@ let skew = 0; // reloj del servidor − reloj del navegador
 export const serverNow = () => Date.now() + skew;
 
 async function call(event, method, path, options = {}, retried = false) {
-  const { body, key, pass } = options;
+  const { body, key, pass, eventId = event?.event_id } = options; // eventId: screens without a chosen event
   const headers = { Authorization: `Bearer ${await accessToken()}`, 'X-Request-ID': crypto.randomUUID() };
-  if (event) headers['X-Event-ID'] = event.event_id;
+  if (eventId) headers['X-Event-ID'] = eventId;
   if (body) headers['Content-Type'] = 'application/json';
   if (key) headers['Idempotency-Key'] = key;
   if (pass) headers['X-Admission-Pass'] = pass;
@@ -289,6 +290,8 @@ const TEXT = {
   attempts_exhausted: 'Agotaste los 3 intentos de este turno. Puedes volver a la fila.',
   admission_not_ready: 'Tu turno aún se está registrando.',
   hold_expired: 'La retención venció y los asientos se liberaron.',
+  cancellation_window_closed: 'It is too late to cancel this ticket.',
+  not_ticket_holder: 'Only the holder can cancel a ticket.',
   not_friend: 'Solo puedes asignar asientos a tus amigos.',
   friendship_too_recent: 'La amistad es demasiado reciente para esta venta.',
   duplicate_beneficiary: 'Cada asiento necesita una persona distinta.',

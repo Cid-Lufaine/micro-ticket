@@ -1,5 +1,5 @@
 import {
-  $, ApiError, el, explain, loadEvent, notice, persist, personName, seatIndex, seatLabel, show, start,
+  $, ApiError, el, explain, loadEvent, notice, persist, personName, seatIndex, seatLabel, serverNow, show, start,
 } from './core.js';
 
 const STATUS = { ISSUED: 'Emitido', CANCELLED: 'Cancelado' };
@@ -23,6 +23,31 @@ async function fetchEvents(tickets) {
   }));
 }
 
+/** R12: only the holder, up to the event's cancellation window. The server decides; this only hides the button. */
+function cancellable(t, event) {
+  return t.status === 'ISSUED' && t.holder_id === ctx.user.user_id && event
+    && serverNow() < Date.parse(event.starts_at) - event.cancellation_window_hours * 3_600_000;
+}
+
+function cancelButton(t, event) {
+  const button = el('button', { type: 'button', className: 'small', textContent: 'Cancel ticket' });
+  button.onclick = async () => {
+    if (!confirm(`Cancel your ticket for ${event.name}? The seat goes back on sale and the refund goes to `
+      + 'whoever paid for it. This cannot be undone.')) return;
+    button.disabled = true;
+    try {
+      const { data } = await ctx.api('POST', `/v1/tickets/${t.id}/cancel`, { eventId: t.event_id });
+      button.closest('.ticket').replaceWith(card(data));
+      notice('Ticket cancelled.', 'info');
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      button.disabled = false; // repeating it is safe: a cancelled ticket answers the same
+      notice(explain(e), 'error');
+    }
+  };
+  return el('div', { className: 'actions' }, button);
+}
+
 function card(t) {
   const known = events.get(t.event_id);
   const event = known?.event;
@@ -31,7 +56,8 @@ function card(t) {
     el('span', { textContent: known ? seatLabel(known.index, t.seat_id) : t.seat_id }),
     el('span', { textContent: `Titular: ${personName(ctx.user, t.holder_id)}` }),
     el('span', { textContent: `Pagado por: ${personName(ctx.user, t.payer_id)}` }),
-    el('span', { className: 'tag', textContent: STATUS[t.status] || t.status }));
+    el('span', { className: 'tag', textContent: STATUS[t.status] || t.status }),
+    cancellable(t, event) ? cancelButton(t, event) : '');
 }
 
 async function load(reset) {
