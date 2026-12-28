@@ -5,12 +5,14 @@ from ticketguard_common.app import create_app
 from ticketguard_common.db import (install_db_error_handlers, make_engine, make_sessions,
                                    migration_check)
 from ticketguard_common.messaging.broker import Publisher
-from ticketguard_common.messaging.sql import SqlOutboxRelay
+from ticketguard_common.messaging.consumer import Consumer
+from ticketguard_common.messaging.sql import SqlOutboxRelay, SqlProcessor
 
 from .api import install_api
 from .payments import PaymentService
 from .psp import Psp
 from .settings import Settings
+from .topology import QUEUE
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 
@@ -21,13 +23,17 @@ background = make_engine(settings.database_url, pool_size=settings.db_pool_backg
 background_sessions = make_sessions(background)
 publisher = Publisher(settings.rabbitmq_url)
 psp = Psp(settings.psp_url, settings.psp_timeout_sec)
+background_payments = PaymentService(background_sessions, psp, settings)
 
 app = create_app(
     settings.service_name, log_level=settings.log_level,
     checks=[migration_check(engine, MIGRATIONS)],
-    tasks=[PaymentService(background_sessions, psp, settings).run_resolver,
+    tasks=[background_payments.run_resolver,
            SqlOutboxRelay(settings.service_name, background_sessions, publisher,
-                          interval_sec=settings.outbox_interval_sec).run],
+                          interval_sec=settings.outbox_interval_sec).run,
+           Consumer(settings.rabbitmq_url, QUEUE,
+                    SqlProcessor(QUEUE, background_sessions),
+                    {"ticket.cancelled": background_payments.on_ticket_cancelled}).run],
     on_shutdown=[publisher.close, psp.close, engine.dispose, background.dispose])
 install_db_error_handlers(app)
 install_api(app, PaymentService(make_sessions(engine), psp, settings),

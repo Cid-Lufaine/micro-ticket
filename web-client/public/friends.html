@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>My Friends — TicketGuard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/friends.js"></script>
+</head>
+<body>
+<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">Mis tickets</a><span id="who" class="soft"></span></header>
+<main>
+<div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+<div class="page-head">
+  <div>
+    <h1>My Friends</h1>
+    <p class="soft">Friends authorized to receive named tickets during checkout (UC06, R4, R5).</p>
+  </div>
+  <button type="button" id="refresh" class="small">Refresh</button>
+</div>
+
+<section class="kpi-row">
+  <div class="card">
+    <div class="kpi-label">Friend capacity (R4)</div>
+    <div class="kpi-head">
+      <span id="r4-count" class="kpi-val">0 / 50</span>
+      <span id="r4-badge" class="badge badge-accent">Available</span>
+    </div>
+    <div class="progress-track"><div id="r4-bar" class="progress-fill"></div></div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Eligible for checkout (≥ 24 h)</div>
+    <div id="eligible-count" class="kpi-val ok">0</div>
+    <p class="field-hint">Friendships active for at least 24 hours before sale opening.</p>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Incoming pending requests</div>
+    <div id="pending-count" class="kpi-val">0</div>
+    <p class="field-hint">Mutual acceptance required; requests expire after 7 days.</p>
+  </div>
+</section>
+
+<div class="grid-2">
+  <div class="stack-gap">
+    <section class="card">
+      <div class="card-head">
+        <h2>Add friend by email</h2>
+        <span class="badge badge-accent">Rule R5</span>
+      </div>
+      <form id="invite-form" class="stack">
+        <div>
+          <label for="invite-email">Email address</label>
+          <input id="invite-email" type="email" required maxlength="254" placeholder="friend@ticketguard.test">
+          <p class="field-hint">If the person does not have an account yet, an invitation is stored and linked automatically when they register (7-day expiry).</p>
+        </div>
+        <div class="actions">
+          <button class="primary" id="invite-submit" type="submit">Send request</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Received requests</h2>
+        <span id="pending-pill" class="badge badge-warn">0 pending</span>
+      </div>
+      <div id="pending-list" class="item-list"></div>
+      <p id="pending-empty" class="soft" hidden>No pending friend requests.</p>
+      <div class="actions">
+        <button type="button" id="pending-more" class="small" hidden>Load more requests</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Friends list</h2>
+      <input id="friends-search" class="search-input" type="search" placeholder="Filter by name or email...">
+    </div>
+    <div id="friends-list" class="item-list"></div>
+    <p id="friends-empty" class="soft" hidden>You have not added any friends yet.</p>
+    <div class="actions">
+      <button type="button" id="friends-more" class="small" hidden>Load more friends</button>
+    </div>
+  </section>
+</div>
+</main>
+</body>
+</html>

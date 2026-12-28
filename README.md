@@ -180,6 +180,89 @@ bash deploy/restore.sh backups/<date>        # REPLACES all current data and sta
 - **Ports 80/443 busy**: set `EDGE_HTTP_PORT` and `EDGE_HTTPS_PORT` in `.env` and start again.
 - **A service is not healthy**: `docker logs ticketguard-platform-<service>-1`; Grafana → Logs shows every service.
 
+## Operations guide
+
+### 1. Scaling service instances
+
+Stateless services sit behind Traefik (`api-gateway` or `event-gateway`), which discovers new replicas automatically
+through `socket-proxy` and load-balances across them with no configuration change:
+
+```bash
+# Scale reservation-service in the event stack (default: 2)
+docker compose --env-file .env -f deploy/event/compose.yaml up -d --scale reservation-service=3 --no-recreate
+
+# Scale platform services (e.g. catalog-service or queue-service; default: 2)
+docker compose --env-file .env -f deploy/platform/compose.yaml up -d --scale catalog-service=3 --no-recreate
+
+# Verify active replicas and health
+docker compose --env-file .env -f deploy/event/compose.yaml ps
+```
+
+- All database-backed workers (`SqlOutboxRelay`, `payment-service` resolver, `reservation-service` expiry/reconcile)
+  use `FOR UPDATE SKIP LOCKED`, so extra replicas do not duplicate work.
+- Leave `auth-service` at 1 replica (its sliding-window login rate limits are in memory, SAD 2.4).
+- Running `bash deploy/up.sh` restores the default replica counts defined in `compose.yaml`.
+
+### 2. Diagnosing a down or degraded service
+
+Follow this sequence when a route returns `503 service_unavailable`, latency spikes, or events stop flowing:
+
+1. **Check container state and health checks (`/health/live` vs `/health/ready`):**
+   ```bash
+   docker compose --env-file .env -f deploy/platform/compose.yaml ps
+   docker compose --env-file .env -f deploy/event/compose.yaml ps
+   # Last health-check output of an unhealthy container
+   docker inspect --format '{{json .State.Health}}' ticketguard-event-reservation-service-1
+   ```
+   `/health/live` reports process liveness; `/health/ready` verifies database connectivity and that Alembic migrations
+   are at head (brokers are deliberately excluded from readiness per SAD 4.3 so an unavailable RabbitMQ does not kill
+   synchronous reads).
+
+2. **Inspect centralized logs and metrics in Grafana (<http://127.0.0.1:3000>):**
+   - **Logs (Loki / Promtail):** open the **Logs** dashboard (`deploy/platform/grafana/dashboards/logs.json`) and
+     filter by container/service or search by the `request_id` returned in every RFC 9457 error response (which
+     propagates across services and RabbitMQ envelopes as `correlation_id`).
+   - **Metrics (Prometheus):** open **Apertura de venta** (`apertura.json`) to inspect p95 latency per route, 4xx/5xx
+     rates, admission rate, outbox lag, and DLQ depth.
+   - Quick CLI tail for a single container:
+     ```bash
+     docker logs --tail 100 -f ticketguard-platform-payment-service-1
+     ```
+
+3. **Check RabbitMQ queues, active consumers, and Dead-Letter Queues (DLQ):**
+   ```bash
+   docker compose --env-file .env -f deploy/platform/compose.yaml exec rabbitmq \
+     rabbitmqctl list_queues name messages consumers
+   ```
+   - Every main queue (`<service>.events`) should show `consumers >= 1`. If `consumers` is `0`, restart the affected
+     service.
+   - Messages that fail transient processing retry automatically through `.retry.1s` → `.retry.5s` → `.retry.30s`;
+     permanent or exhausted failures land in `<service>.events.dlq` (e.g. `reservation-service.events.dlq`,
+     `profile-service.events.dlq`, `payment-service.events.dlq`).
+   - Inspect a dead-lettered message without removing it:
+     ```bash
+     docker compose --env-file .env -f deploy/platform/compose.yaml exec rabbitmq \
+       rabbitmqadmin get queue=reservation-service.events.dlq ackmode=ack_requeue_true count=5
+     ```
+
+4. **Recover a stopped or crashed service:**
+   ```bash
+   docker compose --env-file .env -f deploy/event/compose.yaml up -d --wait reservation-service
+   # or restart a platform service:
+   docker compose --env-file .env -f deploy/platform/compose.yaml restart profile-service
+   ```
+   Traefik stops routing to unhealthy replicas within a few seconds and resumes traffic once `/health/ready` passes.
+
+### 3. Normal stop (`down`) vs. destructive reset (`down -v`)
+
+| Operation | Command | Effect on data (volumes) | When to use |
+|---|---|---|---|
+| **Normal stop** | `bash deploy/down.sh` (runs `docker compose ... down` on `event` then `platform`) | **Preserves all named volumes** (`auth_db`, `profile_db`, `catalog_db`, `payment_db`, `reservation_db`, `redis_queue` AOF, `rabbitmq_data`). | Stopping your machine or pausing work; `bash deploy/up.sh` resumes with all existing accounts, events, and tickets intact. |
+| **Destructive reset** | `bash deploy/reset-data.sh` (runs `docker compose ... down -v` on both stacks, then `up.sh`) | **Permanently deletes all volumes** and re-runs migrations + `seeder` + `profile-demo-seed` from scratch. | Starting a clean demo, resetting expired demo dates, or after changing database passwords in `.env` (PostgreSQL only applies `POSTGRES_PASSWORD` on initial volume creation). |
+
+> **Warning:** Never run `docker compose ... down -v` if you want to keep existing accounts, events, holds, or
+> orders — the `-v` flag immediately removes every database volume in that stack.
+
 ## Tests
 
 CI also runs the linter (`ruff.toml`, and shellcheck for the scripts); the local command is in `ruff.toml`.

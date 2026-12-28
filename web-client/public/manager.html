@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Manager Console — TicketGuard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/manager.js"></script>
+</head>
+<body>
+<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">Mis tickets</a><span id="who" class="soft"></span></header>
+<main>
+<div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+<div id="console" hidden>
+  <div class="page-head">
+    <div>
+      <h1>Manager Console</h1>
+      <p class="soft">Create and administer your own events, zone prices, sale states and sales totals (UC16–UC20, R13–R15).</p>
+    </div>
+    <button type="button" id="refresh" class="small">Refresh events</button>
+  </div>
+
+  <div class="stack-gap">
+    <section class="card">
+      <div class="card-head">
+        <h2>Create event (DRAFT)</h2>
+        <span class="badge badge-accent">Rule R13 · 1 show / venue / day</span>
+      </div>
+      <form id="create-form" class="stack">
+        <div class="form-grid">
+          <div>
+            <label for="city">City</label>
+            <select id="city" required><option value="">Select city...</option></select>
+          </div>
+          <div>
+            <label for="venue">Venue</label>
+            <select id="venue" required disabled><option value="">Select a city first</option></select>
+          </div>
+          <div>
+            <label for="genre">Genre</label>
+            <select id="genre" required>
+              <option value="rock">Rock</option>
+              <option value="pop">Pop</option>
+              <option value="electronic">Electronic</option>
+              <option value="indie">Indie</option>
+              <option value="jazz">Jazz</option>
+              <option value="acoustic">Acoustic</option>
+              <option value="classical">Classical</option>
+              <option value="latin">Latin</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div>
+            <label for="title">Event title</label>
+            <input id="title" type="text" required minlength="2" maxlength="200" placeholder="Summer Rock Night">
+          </div>
+          <div>
+            <label for="starts-at">Event starts at</label>
+            <input id="starts-at" type="datetime-local" required>
+          </div>
+          <div>
+            <label for="sale-opens-at">Sale opens at</label>
+            <input id="sale-opens-at" type="datetime-local" required>
+          </div>
+          <div>
+            <label for="queue-opens-at">Queue opens at (optional)</label>
+            <input id="queue-opens-at" type="datetime-local">
+          </div>
+          <div>
+            <label for="cancel-hours">Cancellation window (hours, R12)</label>
+            <input id="cancel-hours" type="number" min="0" max="720" value="48" required>
+          </div>
+        </div>
+
+        <div>
+          <label>Zone prices (MXN)</label>
+          <p id="venue-summary" class="field-hint">Select a venue to configure prices per zone.</p>
+          <div id="create-prices" class="price-grid"></div>
+        </div>
+
+        <div class="actions">
+          <button type="submit" id="create-submit" class="primary">Create DRAFT event</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>My events</h2>
+        <span id="events-count" class="badge badge-soft">0 events</span>
+      </div>
+      <div id="events-list" class="stack-gap"></div>
+      <div class="actions" id="events-more-wrap" hidden>
+        <button type="button" id="events-more" class="small">Load more events</button>
+      </div>
+      <p id="events-empty" class="soft" hidden>You have not created any events yet.</p>
+    </section>
+  </div>
+</div>
+</main>
+</body>
+</html>

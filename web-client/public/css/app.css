@@ -98,3 +98,43 @@ form.stack input { width: 100%; font: inherit; padding: .6rem .75rem; border-rad
 .friends-box .actions { margin-top: .75rem }
 .people-info { font-size: .9rem; padding: .5rem .75rem; border-radius: .5rem; background: color-mix(in srgb, var(--seat-chosen) 10%, var(--card)); border: 1px solid var(--seat-chosen) }
 .people-info.error { color: var(--bad); background: var(--bad-bg); border-color: currentColor }
+/* Shared layout and components for Profile, Friends and Manager screens (K3-K5) */
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .75rem 1rem; margin-bottom: 1.25rem }
+.page-head p { margin: .25rem 0 0 }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: start }
+@media (max-width: 56rem) { .grid-2 { grid-template-columns: minmax(0, 1fr) } }
+.stack-gap { display: grid; gap: 1.25rem }
+.kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-bottom: 1.25rem }
+.kpi-label { font-size: .85rem; color: var(--soft); margin-bottom: .35rem }
+.kpi-val { font-size: 1.65rem; font-weight: 700; font-variant-numeric: tabular-nums }
+.kpi-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem }
+.progress-track { height: .5rem; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: .6rem }
+.progress-fill { height: 100%; background: var(--accent); transition: width .2s ease }
+.progress-fill.warn { background: #c27803 }
+.progress-fill.full { background: var(--bad) }
+.badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink) }
+.badge-ok { color: var(--ok); border-color: currentColor; background: color-mix(in srgb, var(--ok) 12%, var(--card)) }
+.badge-warn { color: #9a5b00; border-color: currentColor; background: color-mix(in srgb, #e09100 14%, var(--card)) }
+.badge-bad { color: var(--bad); border-color: currentColor; background: var(--bad-bg) }
+.badge-accent { color: var(--accent); border-color: currentColor; background: color-mix(in srgb, var(--accent) 12%, var(--card)) }
+.badge-soft { color: var(--soft) }
+@media (prefers-color-scheme: dark) { .badge-warn { color: #f5b951 } }
+.card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; margin-bottom: .9rem }
+.card-head h2 { margin: 0 }
+.item-list { display: grid; gap: .65rem }
+.item-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg) }
+.item-meta { display: grid; gap: .15rem; min-width: 0 }
+.item-title { font-weight: 600; overflow-wrap: anywhere }
+.item-sub { font-size: .85rem; color: var(--soft); overflow-wrap: anywhere }
+.row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem }
+.btn-danger { color: var(--bad); border-color: currentColor }
+.search-input { font: inherit; padding: .4rem .65rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--card); color: var(--ink); min-width: 12rem }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .85rem }
+.price-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem; margin-top: .5rem }
+.event-card { display: grid; gap: .75rem }
+.event-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem }
+.event-head h3 { margin: 0; font-size: 1.1rem }
+.meta-line { display: flex; flex-wrap: wrap; gap: .35rem 1rem; font-size: .9rem; color: var(--soft) }
+.subbox { padding: .85rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--bg) }
+.subbox h4 { margin: 0 0 .5rem; font-size: .95rem }
+.field-hint { font-size: .82rem; color: var(--soft); margin: .2rem 0 0 }

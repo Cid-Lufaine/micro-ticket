@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ticketguard_common.context import correlation_id, current_correlation_id
 from ticketguard_common.errors import ProblemError, not_found
+from ticketguard_common.messaging.consumer import PermanentError
 from ticketguard_common.messaging.envelope import Envelope
 from ticketguard_common.messaging.sql import add_to_outbox
 
@@ -106,6 +107,72 @@ class PaymentService:
             raise ProblemError(409, "invalid_transition", "Invalid transition",
                                "The payment is not SUCCEEDED.")
         return found
+
+    async def on_ticket_cancelled(self, session: AsyncSession, envelope: Envelope) -> None:
+        """Consumes ticket.cancelled (R12, R15) and records an idempotent refund per ticket_id."""
+        data = envelope.data
+        try:
+            ticket_id = uuid.UUID(str(data["ticket_id"]))
+            order_id = uuid.UUID(str(data["order_id"]))
+            amount_minor = data["refund_amount_minor"]
+            reason = data["reason"]
+            currency = data["currency"]
+        except (KeyError, ValueError, TypeError) as exc:
+            raise PermanentError("invalid ticket.cancelled payload") from exc
+
+        if (
+            isinstance(amount_minor, bool)
+            or not isinstance(amount_minor, int)
+            or amount_minor < 0
+            or reason not in ("HOLDER_CANCELLED", "EVENT_CANCELLED")
+            or currency != "MXN"
+        ):
+            raise PermanentError("invalid ticket.cancelled fields")
+
+        payment = (await session.execute(text(
+            "SELECT id, order_id, status, amount_minor FROM payments "
+            "WHERE order_id = :o FOR UPDATE"), {"o": order_id})).first()
+        if payment is None or payment.status == "FAILED":
+            raise PermanentError(f"payment not refundable for order {order_id}")
+        if payment.status == "PENDING":
+            raise RuntimeError(f"payment still pending for order {order_id}")
+
+        existing = (await session.execute(text(
+            "SELECT id FROM refunds WHERE ticket_id = :t"), {"t": ticket_id})).first()
+        if existing is not None:
+            return
+
+        already_refunded = int((await session.execute(text(
+            "SELECT COALESCE(SUM(amount_minor), 0) FROM refunds WHERE payment_id = :p"),
+            {"p": payment.id})).scalar_one())
+
+        # If the whole payment was already refunded via the HTTP full-refund endpoint (S2),
+        # there are no per-ticket refund rows and no further refund should be applied.
+        if payment.status == "REFUNDED" and already_refunded == 0:
+            log.info("Payment already fully refunded",
+                     extra={"order_id": str(order_id), "ticket_id": str(ticket_id)})
+            return
+
+        if already_refunded + amount_minor > payment.amount_minor:
+            raise PermanentError("refund amount exceeds payment total")
+
+        inserted = (await session.execute(text(
+            "INSERT INTO refunds (id, payment_id, ticket_id, amount_minor, reason) "
+            "VALUES (:id, :p, :t, :a, :r) ON CONFLICT (ticket_id) DO NOTHING RETURNING id"),
+            {"id": uuid.uuid4(), "p": payment.id, "t": ticket_id,
+             "a": amount_minor, "r": reason})).first()
+        if inserted is None:
+            return
+
+        if already_refunded + amount_minor == payment.amount_minor and payment.status == "SUCCEEDED":
+            await session.execute(text(
+                "UPDATE payments SET status = 'REFUNDED', refunded_at = clock_timestamp() "
+                "WHERE id = :p AND status = 'SUCCEEDED'"), {"p": payment.id})
+
+        metrics.REFUNDS.inc()
+        log.info("Ticket refunded", extra={
+            "order_id": str(order_id), "ticket_id": str(ticket_id),
+            "amount_minor": amount_minor, "reason": reason})
 
     # --- Cobros PENDING (tarea de fondo) ---------------------------------------
 
