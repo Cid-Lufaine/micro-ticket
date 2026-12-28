@@ -1269,7 +1269,6 @@ components:
         - {const: seat_not_found, description: '422 (*) blocked_seats lists a seat that is not in the venue'}
         - {const: price_missing, description: '422 (*) publishing needs a price for every zone'}
         - {const: venue_date_taken, description: '409 R13: the venue already has an event that day'}
-        - {const: event_published, description: '409 (*) deprecated: replaced by prices_locked; removed when catalog implements M2'}
         - {const: prices_locked, description: '409 R14: prices change only while DRAFT or PAUSED'}
         - {const: pause_window_closed, description: '409 R14: a sale cannot be paused within 48 h of the event'}
         - {const: cancellation_window_closed, description: '409 R12: too close to the event to cancel the ticket'}

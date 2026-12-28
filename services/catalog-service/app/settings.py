@@ -10,3 +10,4 @@ class Settings(CommonSettings, BrokerSettings):
     db_pool_api: int = Field(default=10, ge=1)
     db_pool_background: int = Field(default=3, ge=1)
     redis_timeout_sec: float = Field(default=0.2, gt=0)
+    close_interval_sec: float = Field(default=30, gt=0)  # how often started events are set CLOSED

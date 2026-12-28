@@ -1,14 +1,15 @@
-"""Event administration (UC17, UC18) and the messages it publishes through the outbox (SAD 3.4).
+"""Event administration (UC16-UC19, SAD 3.2) and the messages it publishes through the outbox (SAD 3.4).
 
-DRAFT -> ON_SALE publishes event.published (with the seat layout) and event.status_changed in the same
-transaction as the change. Later status changes publish event.status_changed only. Layout and prices
-are frozen once published: reservation keeps the seats and prices it received.
+publish: DRAFT -> ON_SALE, publishes event.published (with the seat layout) and event.status_changed in the same
+transaction. pause / resume / cancel publish event.status_changed. Prices change only in DRAFT or PAUSED (R14); on
+a PAUSED event the change publishes event.prices_changed so reservation charges them from the resume on. CLOSED is
+never requested: close_started() sets it when the event starts. The layout is frozen once published.
 """
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -23,13 +24,7 @@ PRODUCER = "catalog-service"
 # Descriptive only (catalogue cards and filter): not part of event.published.
 GENRES = ("rock", "pop", "electronic", "indie", "jazz", "acoustic", "classical", "latin", "other")
 Genre = Literal["rock", "pop", "electronic", "indie", "jazz", "acoustic", "classical", "latin", "other"]
-TRANSITIONS = {
-    "DRAFT": {"ON_SALE", "CANCELLED"},
-    "ON_SALE": {"PAUSED", "CANCELLED", "CLOSED"},
-    "PAUSED": {"ON_SALE", "CANCELLED", "CLOSED"},
-    "CANCELLED": set(),
-    "CLOSED": set(),
-}
+PAUSE_WINDOW = timedelta(hours=48)  # R14: no pausing within 48 h of the event
 
 
 class ZonePrice(BaseModel):
@@ -63,17 +58,22 @@ class EventCreate(BaseModel):
 
 
 class EventUpdate(BaseModel):
-    status: str | None = None
+    """Descriptive details only: status and prices have their own actions (SAD 3.2)."""
+    model_config = ConfigDict(extra="forbid")  # an old client sending status or prices gets 422, not silence
+
     genre: Genre | None = None  # any time: it does not change what is sold
     sale_opens_at: datetime | None = None
     cancellation_window_hours: int | None = Field(default=None, ge=0, le=24 * 365)
-    prices: list[ZonePrice] | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def _dates(self):
         if self.sale_opens_at is not None and self.sale_opens_at.tzinfo is None:
             raise ValueError("dates need a time zone")
         return self
+
+
+class PricesUpdate(BaseModel):
+    prices: list[ZonePrice] = Field(min_length=1, max_length=200)
 
 
 def iso(value: datetime) -> str:
@@ -128,6 +128,17 @@ def _conflict(code: str, title: str, detail: str) -> ProblemError:
     return ProblemError(409, code, title, detail)
 
 
+def _require(event: Event, *statuses: str) -> None:
+    if event.status not in statuses:
+        raise _conflict("invalid_transition", "Invalid status change",
+                        f"Not possible while the event is {event.status}.")
+
+
+def _status_message(event: Event) -> Envelope:
+    return _message("event.status_changed", {"event_id": str(event.id), "status": event.status,
+                                             "sale_opens_at": iso(event.sale_opens_at)})
+
+
 class EventService:
     def __init__(self, sessions: async_sessionmaker[AsyncSession]):
         self.sessions = sessions
@@ -178,51 +189,110 @@ class EventService:
     async def update(self, owner_id: str, event_id: uuid.UUID, body: EventUpdate) -> dict:
         async with self.sessions() as session, session.begin():
             event = await self._owned(session, owner_id, event_id, lock=True)
-            previous = event.status
-            if body.prices is not None:
-                if previous != "DRAFT":
-                    raise _conflict("event_published", "Event already published",
-                                    "Prices cannot change once the event is published.")
-                zones = {z.zone_id for z in event.venue.zones}
-                if {p.zone_id for p in body.prices} - zones:
-                    raise ProblemError(422, "zone_not_found", "Zone not found",
-                                       "A price refers to a zone that is not in this venue.")
-                current = {p.zone_id: p for p in event.prices}
-                for p in body.prices:
-                    if p.zone_id in current:
-                        current[p.zone_id].amount_minor = p.amount_minor
-                    else:
-                        event.prices.append(EventZonePrice(zone_id=p.zone_id, venue_id=event.venue_id,
-                                                           amount_minor=p.amount_minor, currency=p.currency))
+            if event.status in ("CANCELLED", "CLOSED"):
+                raise _conflict("invalid_transition", "Event ended", f"The event is {event.status}.")
             if body.genre is not None:
                 event.genre = body.genre
             if body.cancellation_window_hours is not None:
                 event.cancellation_window_hours = body.cancellation_window_hours
-            opens_changed = body.sale_opens_at is not None and body.sale_opens_at != event.sale_opens_at
-            if body.sale_opens_at is not None:
+            if body.sale_opens_at is not None and body.sale_opens_at != event.sale_opens_at:
                 if body.sale_opens_at >= event.starts_at or (
                         event.queue_opens_at is not None and event.queue_opens_at > body.sale_opens_at):
                     raise ProblemError(422, "validation_error", "Invalid request",
                                        "sale_opens_at must be after queue_opens_at and before starts_at.")
                 event.sale_opens_at = body.sale_opens_at
-            status = body.status or previous
-            if status != previous:
-                if status not in TRANSITIONS.get(previous, set()):
-                    raise _conflict("invalid_transition", "Invalid status change",
-                                    f"An event cannot go from {previous} to {status}.")
-                if previous == "DRAFT" and status == "ON_SALE":
-                    missing = {z.zone_id for z in event.venue.zones} - {p.zone_id for p in event.prices}
-                    if missing:
-                        raise ProblemError(422, "price_missing", "Price missing",
-                                           f"Set a price for every zone first: {', '.join(sorted(missing))}.")
-                    await session.flush()
-                    await add_to_outbox(session, _message("event.published", published_data(event)))
-                event.status = status
-            if status != "DRAFT" and (status != previous or opens_changed):
-                await add_to_outbox(session, _message("event.status_changed", {
-                    "event_id": str(event.id), "status": status, "sale_opens_at": iso(event.sale_opens_at)}))
+                if event.status != "DRAFT":
+                    await add_to_outbox(session, _status_message(event))
             await session.flush()
             return event_view(event)
+
+    async def publish(self, owner_id: str, event_id: uuid.UUID) -> dict:
+        async with self.sessions() as session, session.begin():
+            event = await self._owned(session, owner_id, event_id, lock=True)
+            _require(event, "DRAFT")
+            missing = {z.zone_id for z in event.venue.zones} - {p.zone_id for p in event.prices}
+            if missing:
+                raise ProblemError(422, "price_missing", "Price missing",
+                                   f"Set a price for every zone first: {', '.join(sorted(missing))}.")
+            event.status = "ON_SALE"
+            await session.flush()
+            await add_to_outbox(session, _message("event.published", published_data(event)))
+            await add_to_outbox(session, _status_message(event))
+            return event_view(event)
+
+    async def change_prices(self, owner_id: str, event_id: uuid.UUID, body: PricesUpdate) -> dict:
+        async with self.sessions() as session, session.begin():
+            event = await self._owned(session, owner_id, event_id, lock=True)
+            if event.status not in ("DRAFT", "PAUSED"):
+                raise _conflict("prices_locked", "Prices locked",
+                                "Prices change only while the event is DRAFT or PAUSED (R14).")
+            zones = {z.zone_id for z in event.venue.zones}
+            if {p.zone_id for p in body.prices} - zones:
+                raise ProblemError(422, "zone_not_found", "Zone not found",
+                                   "A price refers to a zone that is not in this venue.")
+            current = {p.zone_id: p for p in event.prices}
+            for p in body.prices:
+                if p.zone_id in current:
+                    current[p.zone_id].amount_minor = p.amount_minor
+                else:
+                    event.prices.append(EventZonePrice(zone_id=p.zone_id, venue_id=event.venue_id,
+                                                       amount_minor=p.amount_minor, currency=p.currency))
+            await session.flush()
+            if event.status == "PAUSED":  # published: reservation must charge the new prices
+                await add_to_outbox(session, _message("event.prices_changed", {
+                    "event_id": str(event.id), "changed_at": iso(datetime.now(UTC)),
+                    "zones": [{"zone_id": p.zone_id, "price": {"amount_minor": p.amount_minor,
+                                                               "currency": p.currency}}
+                              for p in sorted(event.prices, key=lambda p: p.zone_id)]}))
+            return event_view(event)
+
+    async def pause(self, owner_id: str, event_id: uuid.UUID) -> dict:
+        async with self.sessions() as session, session.begin():
+            event = await self._owned(session, owner_id, event_id, lock=True)
+            _require(event, "ON_SALE")
+            if event.starts_at - datetime.now(UTC) < PAUSE_WINDOW:
+                raise _conflict("pause_window_closed", "Too late to pause",
+                                "A sale cannot be paused within 48 hours of the event (R14).")
+            return await self._move(session, event, "PAUSED")
+
+    async def resume(self, owner_id: str, event_id: uuid.UUID) -> dict:
+        async with self.sessions() as session, session.begin():
+            event = await self._owned(session, owner_id, event_id, lock=True)
+            _require(event, "PAUSED")
+            return await self._move(session, event, "ON_SALE")
+
+    async def cancel(self, owner_id: str, event_id: uuid.UUID) -> dict:
+        """R15. Repeating it answers the cancelled event again. A DRAFT was never published: no message."""
+        async with self.sessions() as session, session.begin():
+            event = await self._owned(session, owner_id, event_id, lock=True)
+            if event.status == "CANCELLED":
+                return event_view(event)
+            _require(event, "DRAFT", "ON_SALE", "PAUSED")
+            if event.status == "DRAFT":
+                event.status = "CANCELLED"
+                await session.flush()
+                return event_view(event)
+            return await self._move(session, event, "CANCELLED")
+
+    async def close_started(self, now: datetime | None = None, batch: int = 100) -> int:
+        """ON_SALE or PAUSED events that have started become CLOSED (SAD 2.3: automatic). SKIP LOCKED lets
+        both replicas run it; an event being changed by its manager is closed on the next pass."""
+        async with self.sessions() as session, session.begin():
+            due = (await session.scalars(
+                select(Event).where(Event.status.in_(("ON_SALE", "PAUSED")),
+                                    Event.starts_at <= (now or datetime.now(UTC)))
+                .order_by(Event.starts_at).limit(batch)
+                .with_for_update(skip_locked=True, of=Event))).unique().all()
+            for event in due:
+                await self._move(session, event, "CLOSED")
+            return len(due)
+
+    @staticmethod
+    async def _move(session: AsyncSession, event: Event, status: str) -> dict:
+        event.status = status
+        await session.flush()
+        await add_to_outbox(session, _status_message(event))
+        return event_view(event)
 
     # --- public reads -------------------------------------------------------------------
     async def listing(self, city: str | None, limit: int, cursor: tuple[datetime, uuid.UUID] | None,

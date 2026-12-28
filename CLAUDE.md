@@ -69,7 +69,8 @@ tests/invariants    consulta SQL de invariantes
 - Cada servicio debe arrancar con `docker compose up` y exponer `/health/live` y `/health/ready`.
 - Escribir pruebas junto con el código; las de concurrencia (último asiento, reintentos) se hacen
   contra PostgreSQL real, no con mocks.
-- Commits are made by the user from GitHub Desktop: Claude does not commit, push, open PRs or merge; it says
-  when the work is ready and suggests a short imperative message.
+- One branch per task, named after its id in `docs/work-plan.md` (e.g. `m2-catalog-actions`). When the task is
+  done and its tests pass, Claude commits it (short imperative message in English). Claude does not push, publish
+  branches, open PRs or merge: the user does that from GitHub Desktop.
 - Setup instructions for a fresh clone live in `README.md` ("Setting up a local test environment"): keep them
   true when adding services, ports or steps.
