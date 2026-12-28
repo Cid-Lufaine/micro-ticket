@@ -227,7 +227,7 @@ async def test_pause_change_prices_resume_close_and_cancel(api):
 
 async def test_r14_no_pause_within_48_hours(api):
     soon = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=30)
-    event = await api.create(AUDITORIUM, prices=await api.prices(AUDITORIUM), event_date=soon.date().isoformat(),
+    event = await api.create(AUDITORIUM, prices=await api.prices(AUDITORIUM), event_date=(soon - timedelta(hours=6)).date().isoformat(),
                              starts_at=soon.isoformat(), sale_opens_at=(soon - timedelta(days=2)).isoformat())
     assert (await api.act(event["id"], "publish")).status_code == 200
     r = await api.act(event["id"], "pause")
@@ -284,6 +284,38 @@ async def test_public_catalogue(api):
     zone = (await api.http.get(f"/v1/events/{events[0]['id']}/zones/Z1/seatmap")).json()
     assert zone["seat_count"] == sum(len(r["seats"]) for r in zone["rows"])
     assert (await api.http.get(f"/v1/events/{events[0]['id']}/zones/NOPE/seatmap")).status_code == 404
+
+
+async def test_event_date_is_the_day_of_the_show_at_the_venue(api):
+    """R13 is enforced on event_date, so it cannot be a different day from starts_at (UTC-6)."""
+    async def create(day, starts):
+        body = api.body(event_date=day, starts_at=starts, sale_opens_at="2031-01-01T00:00:00Z")
+        return await api.http.post("/v1/manager/events", json=body, headers=api.manager)
+
+    day = datetime(2100, 1, 1) + timedelta(days=uuid.uuid4().int % 50_000)
+    date, after = day.date().isoformat(), (day + timedelta(days=1)).date().isoformat()
+    assert (await create(after, f"{date}T20:00:00-06:00")).status_code == 422
+    assert (await create(after, f"{after}T02:00:00Z")).status_code == 422  # 20:00 of the day before
+    assert (await create(date, f"{after}T02:00:00Z")).status_code == 201
+    r = await create(date, f"{date}T18:00:00-06:00")
+    assert r.status_code == 409 and r.json()["code"] == "venue_date_taken"
+
+
+async def test_a_manager_lists_their_events_in_pages(api):
+    starts = [(datetime(2200, 1, 1, 20, tzinfo=UTC) + timedelta(days=uuid.uuid4().int % 50_000, microseconds=500_000))
+              for _ in range(3)]
+    mine = [(await api.create(starts_at=s.isoformat(), event_date=s.date().isoformat()))["id"] for s in starts]
+    await api.create(headers=token())  # another manager's
+    seen, cursor = [], None
+    for _ in range(3):
+        params = {"limit": 1} | ({"cursor": cursor} if cursor else {})
+        page = (await api.http.get("/v1/manager/events", params=params, headers=api.manager)).json()
+        seen += [e["id"] for e in page["items"]]
+        cursor = page["next_cursor"]
+    assert cursor is None and sorted(seen) == sorted(mine)
+    for bad in ("x", f"2030-01-01T00:00:00_{uuid.uuid4()}"):
+        r = await api.http.get("/v1/manager/events", params={"cursor": bad}, headers=api.manager)
+        assert r.status_code == 400 and r.json()["code"] == "invalid_cursor"
 
 
 async def test_filters_by_venue_class_and_date(api):

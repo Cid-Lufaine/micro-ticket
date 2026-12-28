@@ -80,7 +80,7 @@ def main():
             zone = plan["zones"][0]
             seats = [s["seat_id"] for s in zone["rows"][0]["seats"][:3]]
             now = datetime.now(UTC)
-            starts = (now + timedelta(days=400 + uuid.uuid4().int % 3000)).replace(hour=20)
+            starts = (now + timedelta(days=400 + uuid.uuid4().int % 3000)).replace(hour=20)  # 14:00 at the venue: the same date in UTC
             price = 10_000
             r = manager("POST", "/v1/manager/events", {
                 "venue_id": venue["id"], "title": f"Rules check {now:%H:%M:%S}",

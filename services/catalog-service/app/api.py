@@ -33,7 +33,10 @@ def _cursor(value: str | None) -> tuple[datetime, uuid.UUID] | None:
         return None
     try:
         starts, _, event_id = value.partition("_")
-        return datetime.fromisoformat(starts), uuid.UUID(event_id)
+        at = datetime.fromisoformat(starts)
+        if at.tzinfo is None:
+            raise ValueError("no time zone")
+        return at, uuid.UUID(event_id)
     except ValueError as exc:
         raise ProblemError(400, "invalid_cursor", "Invalid cursor") from exc
 
@@ -124,8 +127,9 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
         return await events.create(user.user_id, body)
 
     @admin.get("")
-    async def mine(user: Manager):
-        return {"items": await events.mine(user.user_id)}
+    async def mine(user: Manager, limit: int = Query(default=20, ge=1, le=100),
+                   cursor: str | None = Query(default=None, max_length=100)):
+        return await events.mine(user.user_id, limit, _cursor(cursor))
 
     @admin.get("/{event_id}")
     async def read(event_id: uuid.UUID, user: Manager):
