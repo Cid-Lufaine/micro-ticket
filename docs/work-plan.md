@@ -30,14 +30,14 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M14 | Per-IP rate limit at the edge | N5 | Mario | ✅ | 2026-12-29 |
 | M15 | Lint in CI; database backup and restore script | N9 | Mario | ✅ | 2026-12-29 |
 | M16 | reservation performance (proposals in `resultados-fase-5.md` §5) | G9 | Mario | ⬜ | |
-| K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ⬜ | |
-| K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ⬜ | |
-| K3 | Web client: shared header and helpers | G6 | mike | ⬜ | |
-| K4 | Web client: profile and friends screens | G6 | mike | ⬜ | |
-| K5 | Web client: manager console | G6 | mike | ⬜ | |
-| K6 | 500-user seed; remove `referencia-grupo/` | — | mike | ⬜ | |
-| K7 | Unauthorised-access experiment (E4) | G8 | mike | ⬜ | |
-| K8 | Operations guide | G11 | mike | ⬜ | |
+| K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ✅ | 2026-12-28 |
+| K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ✅ | 2026-12-29 |
+| K3 | Web client: shared header and helpers | G6 | mike | ✅ | 2026-12-28 |
+| K4 | Web client: profile and friends screens | G6 | mike | ✅ | 2026-12-28 |
+| K5 | Web client: manager console | G6 | mike | ✅ | 2026-12-29 |
+| K6 | 500-user seed; remove `referencia-grupo/` | — | mike | ✅ | 2026-12-28 |
+| K7 | Unauthorised-access experiment (E4) | G8 | mike | ✅ | 2026-12-28 |
+| K8 | Operations guide | G11 | mike | ✅ | 2026-12-28 |
 | D1 | SAD update, including deviations | G11, N10 | both | ⬜ | |
 | D2 | Translation to English | — | both | ⬜ | |
 | D3 | Presentation and demo script | — | both | ⬜ | |
@@ -56,6 +56,9 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 5. **M11 (verify the token signature) waits for your opinion**: it changes SAD 4.5 and K7 depends on it.
 6. **Lint (M15)**: `ruff.toml` skips two unused imports of profile-service (`app/models/profile.py`,
    `tests/test_profile.py`). Remove them with K1, together with their two lines in `ruff.toml`.
+7. **After your delivery (2026-12-29)**: K1–K8 were deployed and checked on Mario's machine; the refunds of note 2 are
+   already sent there. `verify_rules.sh` failed because its K2 check read `id` instead of `order_id` in the checkout
+   answer: fixed. Still open from your tasks: delete `referencia-grupo/` (K6) and the two `ruff.toml` lines of note 6.
 
 ## 2. What already works
 

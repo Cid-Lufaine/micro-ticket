@@ -1,8 +1,11 @@
 """Integration tests for profile-service endpoints."""
+import asyncio
 import json
 import os
 import time
 import uuid
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,6 +22,7 @@ from sqlalchemy.pool import NullPool
 import app as package
 from app.db import get_db
 from app.main import app
+from app.models.profile import FriendRequest, Friendship, Profile
 from app.services.profile_service import create_profile_from_event, on_user_registered
 from ticketguard_common.db import upgrade
 from ticketguard_common.messaging.envelope import Envelope
@@ -242,3 +246,229 @@ async def test_demo_seed_backdates_friendships_once(seeded_profile):
     assert message["data"]["since"] == since.isoformat().replace("+00:00", "Z")
     VALIDATORS["friendship.created"].validate(message)
 
+
+@pytest.mark.asyncio
+async def test_friends_keyset_pagination(client, seeded_profile):
+    # Deliberately assign UUIDs out of timestamp order + include a timestamp tie.
+    base = datetime(2026, 6, 1, 12, 0, 0, 123456, tzinfo=timezone.utc)
+    fids = [
+        uuid.UUID("00000000-0000-0000-0000-000000000050"),
+        uuid.UUID("00000000-0000-0000-0000-000000000040"),
+        uuid.UUID("00000000-0000-0000-0000-000000000020"),
+        uuid.UUID("00000000-0000-0000-0000-000000000030"),
+        uuid.UUID("00000000-0000-0000-0000-000000000010"),
+    ]
+    timestamps = [
+        base + timedelta(seconds=1),
+        base + timedelta(seconds=2),
+        base + timedelta(seconds=2),  # tie with previous; smaller UUID comes first
+        base + timedelta(seconds=3),
+        base + timedelta(seconds=4),
+    ]
+    async with TestSession() as db:
+        friend_ids = [uuid.uuid4() for _ in fids]
+        for idx, uid in enumerate(friend_ids):
+            db.add(Profile(user_id=uid, email=f"f{idx}@example.com", name=f"Friend {idx}"))
+        await db.flush()
+        for uid, fid, ts in zip(friend_ids, fids, timestamps, strict=True):
+            a, b = (USER_ID, uid) if str(USER_ID) < str(uid) else (uid, USER_ID)
+            db.add(Friendship(friendship_id=fid, user_a_id=a, user_b_id=b, since=ts))
+        await db.commit()
+
+    seen = []
+    cursor = None
+    while True:
+        params = {"limit": 2} | ({"cursor": cursor} if cursor else {})
+        r = await client.get("/v1/friends", params=params, headers=bearer(USER_ID))
+        assert r.status_code == 200
+        body = r.json()
+        seen.extend(item["friendship_id"] for item in body["items"])
+        cursor = body["next_cursor"]
+        if cursor is None:
+            break
+
+    expected = [
+        str(fid)
+        for fid, _ in sorted(
+            zip(fids, timestamps, strict=True), key=lambda pair: (pair[1], pair[0])
+        )
+    ]
+    assert seen == expected
+
+
+@pytest.mark.asyncio
+async def test_friend_requests_keyset_pagination(client, seeded_profile):
+    base = datetime(2026, 6, 1, 12, 0, 0, 654321, tzinfo=timezone.utc)
+    expires = datetime.now(timezone.utc) + timedelta(days=7)
+    rids = [
+        uuid.UUID("00000000-0000-0000-0000-000000000090"),
+        uuid.UUID("00000000-0000-0000-0000-000000000070"),
+        uuid.UUID("00000000-0000-0000-0000-000000000080"),
+        uuid.UUID("00000000-0000-0000-0000-000000000060"),
+        uuid.UUID("00000000-0000-0000-0000-000000000050"),
+    ]
+    timestamps = [
+        base + timedelta(seconds=1),
+        base + timedelta(seconds=2),
+        base + timedelta(seconds=2),  # tie
+        base + timedelta(seconds=3),
+        base + timedelta(seconds=4),
+    ]
+    async with TestSession() as db:
+        senders = [uuid.uuid4() for _ in rids]
+        for idx, sender in enumerate(senders):
+            db.add(Profile(user_id=sender, email=f"s{idx}@example.com", name=f"Sender {idx}"))
+        await db.flush()
+        for sender, rid, ts in zip(senders, rids, timestamps, strict=True):
+            db.add(FriendRequest(
+                request_id=rid,
+                sender_id=sender,
+                recipient_email="alice@example.com",
+                recipient_id=USER_ID,
+                status="pending",
+                expires_at=expires,
+                created_at=ts,
+            ))
+        await db.commit()
+
+    seen = []
+    cursor = None
+    while True:
+        params = {"limit": 2} | ({"cursor": cursor} if cursor else {})
+        r = await client.get("/v1/friends/requests", params=params, headers=bearer(USER_ID))
+        assert r.status_code == 200
+        body = r.json()
+        seen.extend(item["request_id"] for item in body["items"])
+        cursor = body["next_cursor"]
+        if cursor is None:
+            break
+
+    expected = [
+        str(rid)
+        for rid, _ in sorted(
+            zip(rids, timestamps, strict=True), key=lambda pair: (pair[1], pair[0])
+        )
+    ]
+    assert seen == expected
+
+
+@pytest.mark.asyncio
+async def test_invalid_cursor_returns_422(client, seeded_profile):
+    bad_cursors = [
+        "",
+        "not-a-cursor",
+        str(uuid.uuid4()),
+        f"not-a-timestamp_{uuid.uuid4()}",
+        f"2026-06-01T12:00:00_{uuid.uuid4()}",  # naive timestamp without timezone
+        "2026-06-01T12:00:00Z_not-a-uuid",
+        "x" * 120,
+    ]
+    for path in ("/v1/friends", "/v1/friends/requests"):
+        for bad in bad_cursors:
+            r = await client.get(path, params={"cursor": bad}, headers=bearer(USER_ID))
+            assert r.status_code == 422, (path, bad, r.status_code, r.text)
+            assert r.headers["content-type"] == "application/problem+json"
+            assert r.json()["code"] == "invalid_cursor"
+
+
+@pytest.mark.asyncio
+async def test_accept_concurrent_respects_50_friend_limit_for_recipient(client, seeded_profile):
+    # Give USER_ID 49 existing friends and 10 pending incoming requests, then accept all 10 concurrently.
+    expires = datetime.now(timezone.utc) + timedelta(days=7)
+    pending_ids = []
+    async with TestSession() as db:
+        existing_ids = [uuid.uuid4() for _ in range(49)]
+        race_senders = [uuid.uuid4() for _ in range(10)]
+        for i, uid in enumerate(existing_ids):
+            db.add(Profile(user_id=uid, email=f"existing{i}@example.com"))
+        for i, sender in enumerate(race_senders):
+            db.add(Profile(user_id=sender, email=f"race{i}@example.com"))
+        await db.flush()
+        for uid in existing_ids:
+            a, b = (USER_ID, uid) if str(USER_ID) < str(uid) else (uid, USER_ID)
+            db.add(Friendship(user_a_id=a, user_b_id=b))
+        for sender in race_senders:
+            rid = uuid.uuid4()
+            db.add(FriendRequest(
+                request_id=rid,
+                sender_id=sender,
+                recipient_email="alice@example.com",
+                recipient_id=USER_ID,
+                status="pending",
+                expires_at=expires,
+            ))
+            pending_ids.append(rid)
+        await db.commit()
+
+    responses = await asyncio.gather(*(
+        client.post(f"/v1/friends/requests/{rid}:accept", headers=bearer(USER_ID))
+        for rid in pending_ids
+    ))
+    assert Counter(r.status_code for r in responses) == {200: 1, 409: 9}
+    assert all(r.json()["code"] == "friend_limit_reached" for r in responses if r.status_code == 409)
+
+    async with TestSession() as db:
+        total = await db.scalar(text(
+            "SELECT count(*) FROM friendships WHERE user_a_id = :u OR user_b_id = :u"),
+            {"u": USER_ID})
+    assert total == 50
+    assert len(await outbox()) == 1
+
+
+@pytest.mark.asyncio
+async def test_accept_concurrent_respects_50_friend_limit_for_sender(client, seeded_profile):
+    # USER_ID (sender) has 49 friends and sent pending requests to 6 recipients who accept simultaneously.
+    expires = datetime.now(timezone.utc) + timedelta(days=7)
+    pairs = []
+    async with TestSession() as db:
+        existing_ids = [uuid.uuid4() for _ in range(49)]
+        recips = [uuid.uuid4() for _ in range(6)]
+        for i, uid in enumerate(existing_ids):
+            db.add(Profile(user_id=uid, email=f"sexisting{i}@example.com"))
+        for i, recip in enumerate(recips):
+            db.add(Profile(user_id=recip, email=f"srecip{i}@example.com"))
+        await db.flush()
+        for uid in existing_ids:
+            a, b = (USER_ID, uid) if str(USER_ID) < str(uid) else (uid, USER_ID)
+            db.add(Friendship(user_a_id=a, user_b_id=b))
+        for i, recip in enumerate(recips):
+            rid = uuid.uuid4()
+            db.add(FriendRequest(
+                request_id=rid,
+                sender_id=USER_ID,
+                recipient_email=f"srecip{i}@example.com",
+                recipient_id=recip,
+                status="pending",
+                expires_at=expires,
+            ))
+            pairs.append((rid, recip))
+        await db.commit()
+
+    responses = await asyncio.gather(*(
+        client.post(f"/v1/friends/requests/{rid}:accept", headers=bearer(recip))
+        for rid, recip in pairs
+    ))
+    assert Counter(r.status_code for r in responses) == {200: 1, 409: 5}
+    assert all(r.json()["code"] == "friend_limit_reached" for r in responses if r.status_code == 409)
+
+    async with TestSession() as db:
+        total = await db.scalar(text(
+            "SELECT count(*) FROM friendships WHERE user_a_id = :u OR user_b_id = :u"),
+            {"u": USER_ID})
+    assert total == 50
+    assert len(await outbox()) == 1
+
+
+@pytest.mark.asyncio
+async def test_accept_same_request_concurrently_only_succeeds_once(client, seeded_profile):
+    assert (await client.post(
+        "/v1/friends/requests", json={"email": "bob@example.com"}, headers=bearer(USER_ID)
+    )).status_code == 202
+    req_id = (await client.get("/v1/friends/requests", headers=bearer(OTHER_ID))).json()["items"][0]["request_id"]
+
+    responses = await asyncio.gather(*(
+        client.post(f"/v1/friends/requests/{req_id}:accept", headers=bearer(OTHER_ID))
+        for _ in range(5)
+    ))
+    assert Counter(r.status_code for r in responses) == {200: 1, 404: 4}
+    assert len(await outbox()) == 1

@@ -13,6 +13,7 @@ import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -125,6 +126,7 @@ def main():
                     {"payment_method": {"type": "simulated_card", "token": "tok_ok"}}, event,
                     Idempotency_Key=str(uuid.uuid4()), Content_Type="application/json")
             need(r.status == 200, "a purchase of two seats is paid")
+            Path("/out/order_id").write_text(r.json()["order_id"] + "\n", encoding="utf-8")
             t = sales().json()["totals"]
             need((t["sold"], t["revenue"]["amount_minor"]) == (2, 2 * price), "UC20: the owner sees 2 sold and what was paid")
             need(sales(ana).status == 403, "UC20: a user token gets 403")

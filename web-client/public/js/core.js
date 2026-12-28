@@ -175,7 +175,7 @@ export async function loadProfile(user = currentUser()) {
   return people;
 }
 
-/** Cabecera: nombre, "Mi cuenta" y "Cerrar sesión"; sin sesión, enlaces para entrar. */
+/** Header: name, links to Profile, Friends, Manager (managers only), Account and Log out. */
 export async function renderHeader(name) {
   const box = document.getElementById('who');
   if (!box) return;
@@ -188,8 +188,16 @@ export async function renderHeader(name) {
   const out = el('button', { type: 'button', className: 'small', id: 'logout', textContent: 'Cerrar sesión' });
   out.onclick = logout;
   if (!name) name = (await loadProfile(user)).name;
-  box.replaceChildren(el('span', { id: 'username', textContent: name }), ' ',
-    el('a', { href: '/account.html', textContent: 'Mi cuenta' }), ' ', out);
+  const links = [
+    el('span', { id: 'username', textContent: name }),
+    el('a', { href: '/profile.html', textContent: 'Profile' }),
+    el('a', { href: '/friends.html', textContent: 'Friends' }),
+  ];
+  if (user.role === 'manager') {
+    links.push(el('a', { href: '/manager.html', textContent: 'Manager' }));
+  }
+  links.push(el('a', { href: '/account.html', textContent: 'Mi cuenta' }), out);
+  box.replaceChildren(...links);
 }
 
 /**
@@ -299,6 +307,19 @@ const TEXT = {
   email_taken: 'Ese correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña.',
   token_expired: 'El enlace venció o ya se usó. Pide uno nuevo.',
   validation_error: 'Revisa los datos: la contraseña debe tener de 8 a 128 caracteres.',
+  forbidden: 'You do not have permission to perform this action.',
+  profile_not_found: 'Your profile is still being created; try again in a moment.',
+  friend_limit_reached: 'Friend limit reached (maximum 50 friends per user, R4).',
+  invalid_cursor: 'Invalid pagination cursor.',
+  venue_date_taken: 'That venue already has an event scheduled on that date (R13).',
+  prices_locked: 'Prices can only be edited while the event is in DRAFT or PAUSED status (R14).',
+  pause_window_closed: 'A sale cannot be paused within 48 hours of the event start (R14).',
+  price_missing: 'Every zone must have a price before publishing the event.',
+  invalid_transition: 'This action is not allowed in the event current status.',
+  venue_not_found: 'The selected venue does not exist.',
+  zone_not_found: 'One of the selected zones does not belong to this venue.',
+  cancellation_window_closed: 'Too close to the event to cancel this ticket (R12).',
+  not_ticket_holder: 'Only the ticket holder can cancel a ticket (R12).',
 };
 export function explain(e) {
   return TEXT[e.problem?.reason] || TEXT[e.code] || `${e.message} (${e.code})`;
@@ -429,4 +450,40 @@ export function openHold(hold, replace = false) {
   const page = hold.status === 'PAYING' && hold.order_id
     ? `/order.html?id=${hold.order_id}` : `/checkout.html?hold=${hold.id}`;
   if (replace) location.replace(page); else location.assign(page);
+}
+
+// --- Shared helpers added for Profile, Friends and Manager screens (K3) --------
+
+/** Authenticated call with an explicit X-Event-ID header (e.g., manager sales totals). */
+export function callWithEvent(eventId, method, path, options = {}) {
+  return call(eventId ? { event_id: eventId } : null, method, path, options);
+}
+
+/** Human-readable date/time formatting for profile, friends and manager views. */
+export function formatDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat('en-US', {
+    year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).format(d);
+}
+
+const BADGE_CLASS = {
+  ON_SALE: 'badge-ok',
+  ACTIVE: 'badge-ok',
+  PAID: 'badge-ok',
+  DRAFT: 'badge-soft',
+  PAUSED: 'badge-warn',
+  PENDING: 'badge-warn',
+  CANCELLED: 'badge-bad',
+  CLOSED: 'badge-soft',
+};
+
+/** Renders a status badge pill element. */
+export function statusBadge(status) {
+  return el('span', {
+    className: `badge ${BADGE_CLASS[status] || 'badge-soft'}`,
+    textContent: status,
+  });
 }
