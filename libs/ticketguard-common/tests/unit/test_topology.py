@@ -22,7 +22,8 @@ def test_exchange_y_sin_credenciales():
     assert "users" not in DEFS
 
 
-@pytest.mark.parametrize("service", ["queue-service", "reservation-service", "catalog-service", "profile-service"])
+@pytest.mark.parametrize("service", ["queue-service", "reservation-service", "catalog-service",
+                                     "profile-service", "payment-service"])
 def test_definitions_coincide_con_el_servicio(service):
     topology = load(service)
     bound = [b["routing_key"] for b in DEFS["bindings"] if b["destination"] == topology.QUEUE]

@@ -198,6 +198,53 @@
       "durable": true,
       "auto_delete": false,
       "arguments": {}
+    },
+    {
+      "name": "payment-service.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "payment-service.events.retry.1s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 1000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "payment-service.events"
+      }
+    },
+    {
+      "name": "payment-service.events.retry.5s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "payment-service.events"
+      }
+    },
+    {
+      "name": "payment-service.events.retry.30s",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 30000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "payment-service.events"
+      }
+    },
+    {
+      "name": "payment-service.events.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
     }
   ],
   "bindings": [
@@ -335,6 +382,14 @@
       "destination": "profile-service.events",
       "destination_type": "queue",
       "routing_key": "user.registered",
+      "arguments": {}
+    },
+    {
+      "source": "ticketguard.events",
+      "vhost": "/",
+      "destination": "payment-service.events",
+      "destination_type": "queue",
+      "routing_key": "ticket.cancelled",
       "arguments": {}
     }
   ]
