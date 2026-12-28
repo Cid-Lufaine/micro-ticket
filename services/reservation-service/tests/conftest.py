@@ -289,7 +289,7 @@ async def make():
                             **overrides)
         instances = []
         for _ in range(2):
-            engine = make_engine(URL, pool_size=settings.db_pool_api)
+            engine = make_engine(URL, pool_size=settings.db_pool_api, pre_ping=False)  # as main.py
             app = create_app("reservation-service", log_level="WARNING")
             install_db_error_handlers(app)
             payments, s = PaymentClient(settings), make_sessions(engine)

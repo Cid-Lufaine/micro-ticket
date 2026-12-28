@@ -1,5 +1,6 @@
 """Retención de asientos (UC09, UC10, UC15): transacción de creación, consulta y cancelación."""
 import base64
+import json
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -9,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ticketguard_common.errors import ProblemError, not_found, service_unavailable
 from ticketguard_common.messaging.envelope import Envelope
-from ticketguard_common.messaging.sql import add_to_outbox
 
 from . import closing, idempotency, metrics
 from .rules import Seat, check_beneficiaries, check_seats
@@ -58,15 +58,17 @@ class HoldService:
             # 3. Pase
             attempts = await self._check_pass(session, buyer, event, pass_id)
             # 4. Venta
-            sale = (await session.execute(text(
-                "SELECT sale_status, sale_opens_at, published_at FROM events WHERE event_id = :e"),
-                {"e": event})).first()
+            # The sale and its seats in one round trip; without a matching seat the row brings seat_id NULL.
+            rows = (await session.execute(text(
+                "SELECT e.sale_status, e.sale_opens_at, e.published_at, "
+                "s.seat_id, s.zone_id, s.row_id, s.number, s.price_minor FROM events e "
+                "LEFT JOIN seats s ON s.event_id = e.event_id AND s.seat_id = ANY(:ids) "
+                "WHERE e.event_id = :e"), {"e": event, "ids": seat_ids})).all()
+            sale = rows[0] if rows else None
             if sale is None or sale.published_at is None or sale.sale_status != "ON_SALE":
                 raise ProblemError(409, "sale_not_open", "Sale not open")
             # 5. Contigüidad
-            found = [Seat(*r) for r in (await session.execute(text(
-                "SELECT seat_id, zone_id, row_id, number, price_minor FROM seats "
-                "WHERE event_id = :e AND seat_id = ANY(:ids)"), {"e": event, "ids": seat_ids})).all()]
+            found = [Seat(*r[3:]) for r in rows if r.seat_id is not None]
             check_seats(seat_ids, found, self.s.max_seats_per_hold)
             # 6. Beneficiarios
             friends = await self._friends(session, buyer, beneficiaries)
@@ -133,25 +135,24 @@ class HoldService:
         hold_id = uuid.uuid4()
         prices = {s.seat_id: s.price_minor for s in found}  # kept with the hold: what is charged and refunded
         total = sum(prices.values())
-        # I3
+        # I3 and I2 in one statement. The claims go in a fixed order, so that two holds with beneficiaries in
+        # common do not deadlock; without a reservation (I3) there is nothing to claim.
         row = (await session.execute(text(
-            "INSERT INTO reservations (id, event_id, buyer_id, pass_id, status, total_minor, "
+            "WITH r AS (INSERT INTO reservations (id, event_id, buyer_id, pass_id, status, total_minor, "
             "created_at, expires_at) VALUES (:id, :e, :u, :p, 'ACTIVE', :total, "
             "clock_timestamp(), clock_timestamp() + :duration) "
             "ON CONFLICT (event_id, buyer_id) WHERE status IN ('ACTIVE','PAYING','CONFIRMED') "
-            "DO NOTHING RETURNING created_at, expires_at"),
+            "DO NOTHING RETURNING id, event_id, created_at, expires_at), "
+            "c AS (INSERT INTO claims (event_id, user_id, reservation_id) "
+            "SELECT r.event_id, u, r.id FROM r, unnest(CAST(:users AS uuid[])) AS u ORDER BY u "
+            "ON CONFLICT DO NOTHING RETURNING 1) "
+            "SELECT created_at, expires_at, (SELECT count(*) FROM c) AS claimed FROM r"),
             {"id": hold_id, "e": event, "u": buyer, "p": pass_id, "total": total,
-             "duration": timedelta(seconds=self.s.hold_duration_sec)})).first()
+             "duration": timedelta(seconds=self.s.hold_duration_sec),
+             "users": [s["beneficiary_id"] for s in seats]})).first()
         if row is None:
             return await self._existing(session, buyer, event)
-        # I2: en orden fijo, para que dos retenciones con beneficiarios comunes no se interbloqueen.
-        claimed = (await session.execute(text(
-            "INSERT INTO claims (event_id, user_id, reservation_id) "
-            "SELECT CAST(:e AS uuid), u, CAST(:id AS uuid) "
-            "FROM unnest(CAST(:users AS uuid[])) AS u ORDER BY u "
-            "ON CONFLICT DO NOTHING RETURNING user_id"),
-            {"e": event, "id": hold_id, "users": [s["beneficiary_id"] for s in seats]})).all()
-        if len(claimed) != len(seats):
+        if row.claimed != len(seats):
             raise ProblemError(409, "beneficiary_already_has_ticket",
                                "Beneficiary already has a seat",
                                "A beneficiary already has a seat in this event.")
@@ -167,17 +168,21 @@ class HoldService:
             lost = next(s for s in wanted if s not in held)
             raise ProblemError(409, "seats_unavailable", "Seats not available",
                                f"Seat {lost} is no longer free.")
+        message = Envelope(type="hold.created", producer=closing.PRODUCER, data={
+            "hold_id": str(hold_id), "event_id": event, "user_id": buyer, "pass_id": pass_id,
+            "created_at": iso(row.created_at), "expires_at": iso(row.expires_at)})
+        # The seats, the availability note and the outbox message (as add_to_outbox does) in one round trip.
         await session.execute(text(
-            "INSERT INTO reservation_seats (reservation_id, event_id, seat_id, beneficiary_id, price_minor) "
-            "VALUES (:id, :e, :seat_id, :beneficiary_id, :price)"),
-            [{"id": hold_id, "e": event, "price": prices[s["seat_id"]], **s} for s in seats])
-        await session.execute(text(
-            "INSERT INTO availability_changes (event_id, zone_id) VALUES (:e, :z)"),
-            {"e": event, "z": found[0].zone_id})
-        await add_to_outbox(session, Envelope(
-            type="hold.created", producer=closing.PRODUCER, data={
-                "hold_id": str(hold_id), "event_id": event, "user_id": buyer, "pass_id": pass_id,
-                "created_at": iso(row.created_at), "expires_at": iso(row.expires_at)}))
+            "WITH rs AS (INSERT INTO reservation_seats "
+            "(reservation_id, event_id, seat_id, beneficiary_id, price_minor) "
+            "SELECT CAST(:id AS uuid), CAST(:e AS uuid), x.* FROM unnest(CAST(:seats AS text[]), "
+            "CAST(:users AS uuid[]), CAST(:prices AS bigint[])) AS x), "
+            "a AS (INSERT INTO availability_changes (event_id, zone_id) VALUES (:e, :z)) "
+            "INSERT INTO outbox (event_id, type, envelope) VALUES (:mid, :type, CAST(:envelope AS jsonb))"),
+            {"id": hold_id, "e": event, "z": found[0].zone_id, "seats": wanted,
+             "users": [s["beneficiary_id"] for s in seats], "prices": [prices[s] for s in wanted],
+             "mid": message.event_id, "type": message.type,
+             "envelope": json.dumps(message.model_dump(mode="json"))})
         order = {s.seat_id: s.number for s in found}
         seats = sorted(seats, key=lambda s: order[s["seat_id"]])
         return 201, self._present(hold_id, "ACTIVE", event, row.expires_at, attempts, seats, total)

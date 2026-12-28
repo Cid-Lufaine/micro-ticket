@@ -3,7 +3,7 @@ global: {scrape_interval: 5s, scrape_timeout: 3s}
 scrape_configs:
   - job_name: ticketguard
     dns_sd_configs:
-      - names: [auth-service, catalog-service, profile-service, queue-service, reservation-service, payment-service, psp-sim]
+      - names: [auth-service, catalog-service, profile-service, queue-service, reservation-service, reservation-worker, payment-service, psp-sim]
         type: A
         port: 8000
         refresh_interval: 10s

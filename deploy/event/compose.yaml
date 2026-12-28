@@ -95,7 +95,7 @@ services:
     <<: *service
     image: ticketguard/reservation-service:0.1.0
     build: *build
-    environment: *env
+    environment: {<<: *env, ROLE: api}
     networks: [event, link, reservation_data]
     mem_limit: 384m
     deploy: {replicas: 2}
@@ -112,6 +112,18 @@ services:
       - traefik.http.services.reservation.loadBalancer.healthCheck.path=/health/ready
       - traefik.http.services.reservation.loadBalancer.healthCheck.interval=5s
       - traefik.http.services.reservation.loadBalancer.healthCheck.timeout=2s
+
+  # Consumer, outbox relay, expiry, availability and reconciliation, off the API's core (M16). One is enough: if it
+  # stops, sales go on and its work waits; the loops take locks, so more than one is also safe.
+  reservation-worker:
+    <<: *service
+    image: ticketguard/reservation-service:0.1.0
+    build: *build
+    environment: {<<: *env, ROLE: worker, DB_POOL_BACKGROUND: 15}
+    networks: [link, reservation_data]
+    mem_limit: 256m
+    depends_on:
+      reservation-migrate: {condition: service_completed_successfully}
 
   reservation-db:
     <<: *service

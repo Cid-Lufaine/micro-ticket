@@ -55,7 +55,7 @@ if [ "$yes" != yes ]; then
 fi
 docker network inspect ticketguard-link >/dev/null 2>&1 || docker network create ticketguard-link >/dev/null
 compose platform stop auth-service catalog-service profile-service payment-service queue-service
-compose event stop reservation-service
+compose event stop reservation-service reservation-worker
 compose platform up -d --wait --wait-timeout 120 auth-db catalog-db profile-db payment-db redis-queue
 compose event up -d --wait --wait-timeout 120 reservation-db
 

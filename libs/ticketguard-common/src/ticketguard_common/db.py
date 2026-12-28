@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from .errors import problem_response, service_unavailable
 
 
-def make_engine(url: str, *, pool_size: int = 20) -> AsyncEngine:
+def make_engine(url: str, *, pool_size: int = 20, pre_ping: bool = True) -> AsyncEngine:
+    """pre_ping=False saves a round trip per transaction. After a database restart, the first request that finds a
+    dead connection answers 503 and SQLAlchemy discards the whole pool."""
     return create_async_engine(
-        url, pool_size=pool_size, max_overflow=0, pool_timeout=2, pool_pre_ping=True,
+        url, pool_size=pool_size, max_overflow=0, pool_timeout=2, pool_pre_ping=pre_ping, pool_recycle=1800,
         connect_args={"options": "-c statement_timeout=2000 -c lock_timeout=500",
                       "connect_timeout": 2})
 
