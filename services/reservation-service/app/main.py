@@ -15,6 +15,7 @@ from .checkout import CheckoutService
 from .handlers import make_handlers
 from .beneficiaries import BeneficiaryService
 from .holds import HoldService
+from .sales import SalesService
 from .seatmap import SeatMapService
 from .payments import PaymentClient
 from .reconciler import Reconciler
@@ -51,4 +52,5 @@ app = create_app(
 install_db_error_handlers(app)
 install_api(app, HoldService(sessions, settings),
             CheckoutService(sessions, payments, breaker, settings), TicketService(sessions),
-            SeatMapService(sessions, settings.seat_map_cache_sec), BeneficiaryService(sessions))
+            SeatMapService(sessions, settings.seat_map_cache_sec), BeneficiaryService(sessions),
+            SalesService(sessions))

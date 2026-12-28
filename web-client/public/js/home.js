@@ -1,5 +1,5 @@
 // Home page: the public catalogue (catalog-service) and the entry to the purchase flow.
-// List: GET /v1/events (filters city and genre, keyset pages). Detail (#/event/<id>): the event, its plan and
+// List: GET /v1/events (FILTERS, keyset pages). Detail (#/event/<id>): the event, its plan and
 // availability per zone. "Join the queue" keeps the event in the session and goes to queue.html (or to log in).
 import {
   $, ApiError, countdown, currentUser, el, go, loadEvent, money, notice, publicGet, queueOpensAt, renderHeader,
@@ -8,6 +8,7 @@ import {
 import { geometry, overview } from './venue.js';
 
 const PAGE = 24;
+const FILTERS = ['city', 'genre', 'venue_class', 'from', 'to']; // element ids = query parameters
 const GENRES = {
   rock: ['Rock', '#dc2626'], pop: ['Pop', '#db2777'], electronic: ['Electronic', '#7c3aed'],
   indie: ['Indie', '#0d9488'], jazz: ['Jazz & Soul', '#d97706'], acoustic: ['Acoustic', '#ea580c'],
@@ -96,8 +97,7 @@ function card(e) {
 
 function query() {
   const q = new URLSearchParams({ limit: PAGE });
-  if ($('city').value) q.set('city', $('city').value);
-  if ($('genre').value) q.set('genre', $('genre').value);
+  for (const id of FILTERS) if ($(id).value) q.set(id, $(id).value);
   if (cursor) q.set('cursor', cursor);
   return q;
 }
@@ -134,8 +134,7 @@ function unavailable(e) {
 
 function keepFilters() {
   const q = new URLSearchParams();
-  if ($('city').value) q.set('city', $('city').value);
-  if ($('genre').value) q.set('genre', $('genre').value);
+  for (const id of FILTERS) if ($(id).value) q.set(id, $(id).value);
   history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`);
 }
 
@@ -150,9 +149,8 @@ async function filters() {
   } catch (e) {
     if (!(e instanceof ApiError)) throw e; // the list still works without the city names
   }
-  $('city').value = wanted.get('city') || '';
-  $('genre').value = wanted.get('genre') || '';
-  for (const id of ['city', 'genre']) {
+  for (const id of FILTERS) {
+    $(id).value = wanted.get(id) || '';
     $(id).onchange = () => {
       keepFilters();
       load(true);

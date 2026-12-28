@@ -104,7 +104,7 @@ services:
     labels:
       - traefik.enable=true
       - ticketguard.gateway=event
-      - traefik.http.routers.reservation.rule=PathPrefix(`/v1/holds`) || PathPrefix(`/v1/orders`) || PathPrefix(`/v1/tickets`) || PathPrefix(`/v1/seat-map`) || PathPrefix(`/v1/beneficiaries`)
+      - traefik.http.routers.reservation.rule=PathPrefix(`/v1/holds`) || PathPrefix(`/v1/orders`) || PathPrefix(`/v1/tickets`) || PathPrefix(`/v1/seat-map`) || PathPrefix(`/v1/beneficiaries`) || PathPrefix(`/v1/manager/events`)
       - traefik.http.routers.reservation.entryPoints=web
       - traefik.http.routers.reservation.service=reservation-or-problem@file
       - traefik.http.routers.reservation.middlewares=bad-gateway@file

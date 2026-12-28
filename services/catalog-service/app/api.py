@@ -1,7 +1,7 @@
 """Public catalogue (UC01, UC02) and manager administration (UC17, UC18)."""
 import uuid
-from datetime import datetime
-from typing import Annotated
+from datetime import date, datetime
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Response
 from sqlalchemy import select
@@ -73,10 +73,13 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
     @public.get("/events")
     async def list_events(response: Response, city: str | None = Query(default=None, max_length=32),
                           genre: Genre | None = None,
+                          venue_class: Literal["A", "B", "C"] | None = None,
+                          first: Annotated[date | None, Query(alias="from")] = None,
+                          last: Annotated[date | None, Query(alias="to")] = None,
                           limit: int = Query(default=20, ge=1, le=100),
                           cursor: str | None = Query(default=None, max_length=100)):
         response.headers["Cache-Control"] = BROWSE_CACHE
-        return await events.listing(city, limit, _cursor(cursor), genre)
+        return await events.listing(city, limit, _cursor(cursor), genre, venue_class, first, last)
 
     @public.get("/events/{event_id}")
     async def get_event(event_id: uuid.UUID, response: Response):
