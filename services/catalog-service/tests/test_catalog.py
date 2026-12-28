@@ -276,7 +276,9 @@ async def test_public_catalogue(api):
     assert (await api.http.post("/v1/manager/events", json=api.body(genre="polka"),
                                 headers=api.manager)).status_code == 422
 
-    plan = (await api.http.get(f"/v1/events/{events[0]['id']}/plan")).json()
+    r = await api.http.get(f"/v1/events/{events[0]['id']}/plan")
+    assert r.headers["cache-control"] == "public, max-age=5"  # it carries prices, which can change (R14)
+    plan = r.json()
     assert plan["plan"]["shape"] == "theater"
     assert {"seat_id", "number", "x", "y"} <= set(plan["zones"][0]["rows"][0]["seats"][0])
     zone = (await api.http.get(f"/v1/events/{events[0]['id']}/zones/Z1/seatmap")).json()

@@ -85,9 +85,10 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
 
     @public.get("/events/{event_id}/plan")
     async def plan(event_id: uuid.UUID, response: Response):
-        """The whole seat layout with coordinates, to draw the map. Seat states come from reservation."""
+        """The whole seat layout with coordinates, to draw the map. Seat states come from reservation.
+        It carries prices, which change while PAUSED (R14): cached no longer than the event itself."""
         event = await events.public(event_id)
-        response.headers["Cache-Control"] = PLAN_CACHE
+        response.headers["Cache-Control"] = BROWSE_CACHE
         prices = {p.zone_id: p.amount_minor for p in event.prices}
         return {"event_id": str(event.id), "plan": event.venue.plan, "blocked_seats": event.blocked_seats,
                 "zones": [{"zone_id": z.zone_id, "name": z.name,

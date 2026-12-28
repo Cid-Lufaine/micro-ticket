@@ -19,7 +19,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M3 | Holder cancels a ticket (refund still depends on K2) | — | Mario | ✅ | 2026-12-28 |
 | M7 | Web client reads catalog and profile | — | Mario | ✅ | 2026-12-28 |
 | M4 | Cancelling an event cancels its sold tickets | G2 | Mario | ✅ | 2026-12-28 |
-| M5 | New prices reach reservation; refunds use the price paid | G3, N11 | Mario | ⬜ | |
+| M5 | New prices reach reservation; refunds use the price paid | G3, N11 | Mario | ✅ | 2026-12-28 |
 | M6 | Sales totals per zone; catalogue filters by class and date | G4, G5 | Mario | ⬜ | |
 | M8 | Ticket cancel button | G6 | Mario | ⬜ | |
 | M9 | Update and rollback experiment (E5) | G7 | Mario | ⬜ | |
