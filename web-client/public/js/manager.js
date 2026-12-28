@@ -13,6 +13,13 @@ if (ctx.user.role !== 'manager') {
 show('console', true);
 
 let venuesById = new Map();
+let eventsCursor = null;
+let loadedEventsCount = 0;
+
+function venueDateUtcMinus6(isoString) {
+  // Catalog enforces event_date == starts_at in venue local time (UTC-6, no DST; M13).
+  return new Date(Date.parse(isoString) - 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
 
 function toLocalInputValue(date) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -270,20 +277,35 @@ function renderEventCard(ev) {
   return card;
 }
 
-async function loadEvents() {
+async function loadEvents({ append = false } = {}) {
+  const moreBtn = $('events-more');
+  if (append) moreBtn.disabled = true;
   try {
-    const { data } = await ctx.api('GET', '/v1/manager/events');
+    const qs = new URLSearchParams({ limit: '20' });
+    if (append && eventsCursor) qs.set('cursor', eventsCursor);
+    const { data } = await ctx.api('GET', `/v1/manager/events?${qs.toString()}`);
     const items = data.items || [];
-    $('events-count').textContent = `${items.length} event${items.length === 1 ? '' : 's'}`;
+    eventsCursor = data.next_cursor || null;
     const box = $('events-list');
-    box.replaceChildren(...items.map(renderEventCard));
-    show('events-empty', items.length === 0);
+    if (append) {
+      box.append(...items.map(renderEventCard));
+      loadedEventsCount += items.length;
+    } else {
+      box.replaceChildren(...items.map(renderEventCard));
+      loadedEventsCount = items.length;
+    }
+    const suffix = eventsCursor ? '+' : '';
+    $('events-count').textContent = `${loadedEventsCount}${suffix} event${loadedEventsCount === 1 && !suffix ? '' : 's'}`;
+    show('events-empty', loadedEventsCount === 0);
+    show('events-more-wrap', Boolean(eventsCursor));
   } catch (e) {
     if (e instanceof ApiError && e.retryable) {
-      retryNotice(e, loadEvents);
+      retryNotice(e, () => loadEvents({ append }));
       return;
     }
     notice(explain(e), 'error');
+  } finally {
+    moreBtn.disabled = false;
   }
 }
 
@@ -294,6 +316,7 @@ $('venue').addEventListener('change', (ev) => {
   renderCreateZonePrices(venuesById.get(ev.target.value) || null);
 });
 $('refresh').addEventListener('click', () => { notice(''); loadEvents(); });
+$('events-more').addEventListener('click', () => { notice(''); loadEvents({ append: true }); });
 
 $('create-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
@@ -310,12 +333,13 @@ $('create-form').addEventListener('submit', async (ev) => {
     amount_minor: Math.round(Number(inp.value) * 100),
     currency: 'MXN',
   }));
+  const startsIso = toIso(startsRaw);
   const body = {
     venue_id: venueId,
     title: $('title').value.trim(),
     genre: $('genre').value,
-    event_date: startsRaw.slice(0, 10),
-    starts_at: toIso(startsRaw),
+    event_date: venueDateUtcMinus6(startsIso),
+    starts_at: startsIso,
     sale_opens_at: toIso(saleRaw),
     cancellation_window_hours: Number($('cancel-hours').value),
     prices,
