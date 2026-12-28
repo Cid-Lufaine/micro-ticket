@@ -42,6 +42,19 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | D2 | Translation to English | — | both | ⬜ | |
 | D3 | Presentation and demo script | — | both | ⬜ | |
 
+### Notes for mike (2026-12-28) — read before starting
+
+1. **K2 comes first: refunds are announced but nobody pays them.** Since M3, M4 and M8, tickets are cancelled (by
+   their holder or with the event), `ticket.cancelled` carries the amount and the web client tells the user about the
+   refund. payment-service does not consume that message yet, so the payment stays `SUCCEEDED`.
+2. **Tickets cancelled before K2 need one extra step**: their messages were already dropped by the broker. The command
+   to publish them again is in the K2 task (§5).
+3. **`scripts/verify_rules.sh` does not prove that refunds are paid**, only that they are announced with the right
+   amount. K2 should add that check (payment refunded in payment-service).
+4. **After pulling**, restart everything once: `detener.cmd`, then `iniciar.cmd` (Linux: `deploy/down.sh`,
+   `deploy/up.sh`). Data is kept. RabbitMQ only reads new bindings, and the api-gateway new routes, when they start.
+5. **M11 (verify the token signature) waits for your opinion**: it changes SAD 4.5 and K7 depends on it.
+
 ## 2. What already works
 
 Verified on 2026-12-28 with both stacks running (H0, H6, a purchase on a catalog event, every test suite green).
@@ -141,7 +154,7 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
 - **M6. UC20 and UC01.** `GET /v1/manager/events/{id}/sales` in reservation (owner from event.published;
   gateway rule by `X-Event-ID`); catalogue filters `venue_class`, `from`, `to`. *Files:* reservation, catalog,
   `routes.yaml`. *Depends on:* M1.
-- **K2. Refund consumer (R12, R15).** payment consumes `ticket.cancelled` (schema in
+- **K2. Refund consumer (R12, R15).** **Urgent, see the notes in §1.** payment consumes `ticket.cancelled` (schema in
   `contracts/events/ticket.cancelled.v1.schema.json`) and refunds `refund_amount_minor` of the order's payment
   (found by `order_id`), idempotently per `ticket_id`: one order can hold several tickets, so refunds are partial.
   Add the binding `ticket.cancelled` → `payment-service.events` in `definitions.json` with the handler. **Already cancelled tickets** (N2): their messages
