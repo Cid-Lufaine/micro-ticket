@@ -2,11 +2,12 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.profile import FriendRequest, Friendship, Profile
 from app.settings import settings
+from ticketguard_common.errors import ProblemError
 from ticketguard_common.messaging.envelope import Envelope
 from ticketguard_common.messaging.sql import add_to_outbox
 
@@ -43,6 +44,32 @@ def _iso(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def encode_cursor(ts: datetime, item_id: uuid.UUID) -> str:
+    """Encodes a composite keyset cursor (timestamp with microseconds + UUID)."""
+    return f"{ts.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z')}_{item_id}"
+
+
+def decode_cursor(value: str) -> tuple[datetime, uuid.UUID]:
+    """Decodes a composite keyset cursor or raises 422 invalid_cursor."""
+    if len(value) > 100:
+        raise ProblemError(422, "invalid_cursor", "Invalid cursor",
+                           "The pagination cursor is malformed.")
+    ts_raw, sep, id_raw = value.partition("_")
+    if not sep:
+        raise ProblemError(422, "invalid_cursor", "Invalid cursor",
+                           "The pagination cursor is malformed.")
+    try:
+        ts = datetime.fromisoformat(ts_raw)
+        item_id = uuid.UUID(id_raw)
+    except ValueError as exc:
+        raise ProblemError(422, "invalid_cursor", "Invalid cursor",
+                           "The pagination cursor is malformed.") from exc
+    if ts.tzinfo is None:
+        raise ProblemError(422, "invalid_cursor", "Invalid cursor",
+                           "The pagination cursor is malformed.")
+    return ts, item_id
+
+
 async def _publish(db: AsyncSession, type_: str, data: dict) -> None:
     """Outbox row in the same transaction as the change (contracts/events, envelope v1)."""
     await add_to_outbox(db, Envelope(type=type_, producer="profile-service", data=data))
@@ -63,7 +90,9 @@ async def request_friendship(
     )
     recipient_id = recipient.user_id if recipient else None
 
-    # Avoid duplicate pending requests
+    # Avoid self-requests and duplicate pending requests
+    if recipient_id == sender_id:
+        return
     if recipient_id:
         existing = await db.scalar(
             select(FriendRequest).where(
@@ -110,17 +139,25 @@ async def list_received_requests(
             FriendRequest.status == "pending",
             FriendRequest.expires_at > now,
         )
-        .order_by(FriendRequest.created_at.asc())
+        .order_by(FriendRequest.created_at.asc(), FriendRequest.request_id.asc())
         .limit(limit + 1)
     )
-    if cursor:
-        query = query.where(FriendRequest.request_id > uuid.UUID(cursor))
+    if cursor is not None:
+        cursor_ts, cursor_id = decode_cursor(cursor)
+        query = query.where(
+            tuple_(FriendRequest.created_at, FriendRequest.request_id)
+            > (cursor_ts, cursor_id)
+        )
 
     rows = (await db.scalars(query)).all()
-    next_cursor = str(rows[-1].request_id) if len(rows) > limit else None
+    has_more = len(rows) > limit
+    page = rows[:limit]
+    next_cursor = (
+        encode_cursor(page[-1].created_at, page[-1].request_id) if has_more else None
+    )
 
     result = []
-    for r in rows[:limit]:
+    for r in page:
         sender_profile = await db.get(Profile, r.sender_id)
         result.append({
             "request_id": r.request_id,
@@ -140,7 +177,41 @@ async def list_received_requests(
 async def accept_request(
     db: AsyncSession, request_id: uuid.UUID, accepting_user_id: uuid.UUID
 ) -> Friendship:
-    req = await db.get(FriendRequest, request_id)
+    initial = (
+        await db.execute(
+            select(
+                FriendRequest.sender_id,
+                FriendRequest.recipient_id,
+                FriendRequest.status,
+            ).where(FriendRequest.request_id == request_id)
+        )
+    ).first()
+    if (
+        not initial
+        or initial.recipient_id != accepting_user_id
+        or initial.status != "pending"
+        or initial.sender_id == accepting_user_id
+    ):
+        raise ValueError("not_found")
+
+    # Lock both users' profile rows in deterministic UUID order (a < b) to serialize
+    # concurrent accepts and prevent deadlocks while enforcing the R4 50-friend limit.
+    a, b = _ordered(initial.sender_id, accepting_user_id)
+    (
+        await db.scalars(
+            select(Profile)
+            .where(Profile.user_id.in_([a, b]))
+            .order_by(Profile.user_id.asc())
+            .with_for_update()
+        )
+    ).all()
+
+    req = await db.scalar(
+        select(FriendRequest)
+        .where(FriendRequest.request_id == request_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if not req or req.recipient_id != accepting_user_id or req.status != "pending":
         raise ValueError("not_found")
 
@@ -150,7 +221,12 @@ async def accept_request(
         await db.commit()
         raise ValueError("not_found")
 
-    # R4: both sides must be below the limit
+    if await _friendship_exists(db, req.sender_id, accepting_user_id):
+        req.status = "accepted"
+        await db.commit()
+        raise ValueError("not_found")
+
+    # R4: both sides must be below the limit (serialized by profile row locks).
     if await _friend_count(db, accepting_user_id) >= settings.friend_limit:
         raise ValueError("friend_limit_reached")
     if await _friend_count(db, req.sender_id) >= settings.friend_limit:
@@ -158,7 +234,6 @@ async def accept_request(
 
     req.status = "accepted"
 
-    a, b = _ordered(req.sender_id, accepting_user_id)
     friendship = Friendship(user_a_id=a, user_b_id=b, since=now)
     db.add(friendship)
 
@@ -183,17 +258,25 @@ async def list_friends(
         .where(
             or_(Friendship.user_a_id == user_id, Friendship.user_b_id == user_id)
         )
-        .order_by(Friendship.since.asc())
+        .order_by(Friendship.since.asc(), Friendship.friendship_id.asc())
         .limit(limit + 1)
     )
-    if cursor:
-        query = query.where(Friendship.friendship_id > uuid.UUID(cursor))
+    if cursor is not None:
+        cursor_ts, cursor_id = decode_cursor(cursor)
+        query = query.where(
+            tuple_(Friendship.since, Friendship.friendship_id)
+            > (cursor_ts, cursor_id)
+        )
 
     rows = (await db.scalars(query)).all()
-    next_cursor = str(rows[-1].friendship_id) if len(rows) > limit else None
+    has_more = len(rows) > limit
+    page = rows[:limit]
+    next_cursor = (
+        encode_cursor(page[-1].since, page[-1].friendship_id) if has_more else None
+    )
 
     result = []
-    for f in rows[:limit]:
+    for f in page:
         friend_id = f.user_b_id if f.user_a_id == user_id else f.user_a_id
         friend_profile = await db.get(Profile, friend_id)
         result.append({
