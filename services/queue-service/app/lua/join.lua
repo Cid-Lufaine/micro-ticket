@@ -11,6 +11,7 @@ if redis.call('SISMEMBER', P .. 'buyers', user) == 1 then return {'ALREADY_PURCH
 local st = state(m)
 if st == 'UNKNOWN' then return {'NOT_FOUND'} end
 if st == 'CLOSED' then return {'NOT_OPEN'} end
+if st == 'SOLD_OUT' then return {'SOLD_OUT'} end
 local waiting = redis.call('ZCARD', WAITING)
 if waiting + redis.call('SCARD', ADMITTED) >= tonumber(m.max_entries) then return {'FULL'} end
 -- New entry at the end, also from a final state (D5).

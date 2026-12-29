@@ -186,7 +186,7 @@ paths:
           description: 'event_not_found'
           content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
         '409':
-          description: 'queue_not_open or already_has_ticket'
+          description: 'queue_not_open, already_has_ticket or sold_out'
           content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
         '429': {$ref: '#/components/responses/TooManyRequests'}
         '503':
@@ -611,7 +611,7 @@ paths:
                 token: {type: string}
       responses:
         '200':
-          description: Approved (70 %) or declined (30 %) after 100–500 ms
+          description: Approved (80 %) or declined (20 %) after 100–500 ms
           content: {application/json: {schema: {$ref: '#/components/schemas/PspCharge'}}}
         '503': {$ref: '#/components/responses/Unavailable'}
 
@@ -1295,6 +1295,7 @@ components:
         - {const: event_not_found, description: '404 the event does not exist'}
         - {const: method_not_allowed, description: '405 (*)'}
         - {const: queue_not_open, description: '409 the queue is not open'}
+        - {const: sold_out, description: '409 every seat of the event is sold (IMP-53)'}
         - {const: seats_unavailable, description: '409 a seat is no longer free (IMP-2)'}
         - {const: already_has_ticket, description: '409 the buyer already has a confirmed reservation'}
         - {const: beneficiary_already_has_ticket, description: '409 a beneficiary already has a seat'}
@@ -1623,8 +1624,8 @@ components:
         inactive_expires_at: {type: string, format: date-time, description: 'Only in ADMITTED and before the first hold: expires if there is none'}
         ended_reason:
           type: string
-          enum: [PAID, ATTEMPTS_EXHAUSTED, LEFT, INACTIVE, EVENT_CANCELLED, EVENT_CLOSED]
-          description: Only in EXPIRED, LEFT and DONE (IMP-8)
+          enum: [PAID, ATTEMPTS_EXHAUSTED, LEFT, INACTIVE, EVENT_CANCELLED, EVENT_CLOSED, SOLD_OUT]
+          description: Only in EXPIRED, LEFT and DONE (IMP-8). SOLD_OUT when every seat is sold (IMP-53)
         friends_admitted:
           type: array
           items: {type: string, format: uuid}

@@ -18,7 +18,7 @@ KEEP = 100_000  # charges remembered
 
 class Settings(CommonSettings):
     service_name: str = "psp-sim"
-    psp_approval_rate: float = Field(default=0.7, ge=0, le=1)
+    psp_approval_rate: float = Field(default=0.8, ge=0, le=1)
     psp_delay_min_ms: int = Field(default=100, ge=0)
     psp_delay_max_ms: int = Field(default=500, ge=0)
     psp_slow_delay_min_ms: int = Field(default=3000, ge=0)

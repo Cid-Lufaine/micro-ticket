@@ -11,7 +11,7 @@
 
 ### 1.1 Domain and Usage Context
 
-TicketGuard sells tickets for live events (concerts, theatre, sports) under an **anti-scalping policy**. The limited resource is a seat of a given event (`event_id`, `seat_id`): each seat can be sold once. It operates in **3 cities** (Mexico City, Monterrey, Guadalajara) with **3 venue classes per city** (9 venues total). Venues and seat layouts are reference data loaded by a seed script.
+TicketGuard sells tickets for live events (concerts, theatre, sports) under an **anti-scalping policy**. The limited resource is a seat of a given event (`event_id`, `seat_id`): each seat can be sold once. It operates in **3 cities** (Mexico City, Monterrey, Guadalajara) with **4 venues per city** (12 in total). Venues and seat layouts are reference data loaded by a seed script.
 
 The platform answers the scalping problem with three mechanisms:
 - A **virtual queue** at sale opening
@@ -22,11 +22,12 @@ The platform answers the scalping problem with three mechanisms:
 
 **Venue classes:**
 
-| Class | Venue type | Capacity | Zones |
-|-------|-----------|----------|-------|
-| A | Arena / stadium | 20,000 seats | 6 |
-| B | Theatre / auditorium | 5,000 seats | 4 |
-| C | Club / small hall | 1,000 seats | 2 |
+| Class | Venue type (one per city) | Capacity |
+|-------|-----------|----------|
+| A | Grand stadium: 54 sections at 6 prices | 20,000 seats |
+| A | Stadium | 5,448 seats |
+| B | Auditorium | 1,945 seats |
+| C | Theater | 900 seats |
 
 ### 1.2 Actors and Use Cases
 
@@ -80,7 +81,7 @@ The platform answers the scalping problem with three mechanisms:
 | R8 | Virtual queue: opens before sale (default 15 min); max 3× capacity; admission pass per user/event; max 3 failed attempts before re-queuing | queue |
 | R9 | Holding seats keeps them for 10 min; expiry can be extended by at most 120 s during payment | reservation |
 | R10 | A hold that ends due to the user (expired, declined, cancelled) counts as one failed attempt; platform failures do not count | reservation, queue |
-| R11 | Sale confirmed only with successful payment; simulator approves 70%, declines 30% | reservation, payment |
+| R11 | Sale confirmed only with successful payment; simulator approves 80%, declines 20% (IMP-54) | reservation, payment |
 | R12 | Only the holder can cancel a ticket, up to 48 h before the event; seat returns to inventory, full refund | reservation, payment |
 | R13 | One event per venue per day; manager can only manage own events (others → 404) | catalog, reservation |
 | R14 | Prices only changeable while PAUSED or DRAFT; pausing only until 48 h before event | catalog, reservation |
@@ -88,8 +89,9 @@ The platform answers the scalping problem with three mechanisms:
 | R16 | No ticket is sold once the event has started: the sale closes by itself at `starts_at`, a hold never outlives it, and a started event cannot be created, published or resumed. A payment already under way finishes | reservation (decides), catalog (closes the sale) |
 | R17 | Only user accounts buy tickets and have friends; artists and managers only offer and administer events (403) | queue, reservation, profile |
 | R18 | At most 5 friend requests in 24 h, and one per recipient; the answer never tells whether the account exists or rejected it | profile |
+| R19 | When the last ticket is paid, the queue empties: whoever waits or is choosing seats is told that the sale ended. While a seat is only held the queue goes on, because its payment may fail. If a ticket is cancelled later, the queue opens again | reservation (decides), queue |
 
-**Event sale states:** `DRAFT → ON_SALE ⇄ PAUSED → CANCELLED`; `CLOSED` set automatically when the event starts (R16); sold out is derived from availability.
+**Event sale states:** `DRAFT → ON_SALE ⇄ PAUSED → CANCELLED`; `CLOSED` set automatically when the event starts (R16); sold out is not a sale state: reservation announces it with `event.sold_out` (R19).
 
 ### 1.4 Delivered Scope
 
@@ -112,7 +114,7 @@ The platform answers the scalping problem with three mechanisms:
 | UJ1 | Browse availability (Visitor) | No account needed; at most 5 s old; works while reservation/payment are down |
 | UJ2 | Register, recover, log in (Visitor) | Duplicate email → 409; unverified → Visitor only; login returns 15-min JWT |
 | UJ3 | Add a friend (User) | Mutual acceptance; 51st friend → 409; friendship < 24 h before sale → refused |
-| UJ4 | Queue and admission (User) | Single entry per event; position retained on refresh/other device |
+| UJ4 | Queue and admission (User) | Single entry per event; position retained on refresh/other device; when the last ticket is sold everyone in the queue is told and leaves it (R19) |
 | UJ5 | Hold and pay: main flow (User) | 1–6 contiguous seats; linked friends only; seats held 10 min; issued only after SUCCEEDED |
 | UJ6 | Uncertain payment (User) | PAYMENT_UNCERTAIN shown, never success before PAID; resolved within 120 s |
 | UJ7 | Last seats contention (User) | Only one winner; others get 409 with nothing held |
@@ -127,7 +129,7 @@ The platform answers the scalping problem with three mechanisms:
 
 | Item | Real-world | Demonstration |
 |------|-----------|---------------|
-| Cities / venues / events | 3 / 9 / several per month | 3 / 12 / 6 on start, more from the manager console |
+| Cities / venues / events | 3 / 9 / several per month | 3 / 12 / 18 on start (6 of the demo manager and 12 of artists), more from the manager console |
 | Seats | 26,000 per city per round | Up to 20,000 per event |
 | Registered users | 100,000+ | 14 demo accounts, 500 generated ones, and 5,000 users of the load tests with JWTs signed on the fly |
 
@@ -202,15 +204,15 @@ TicketGuard is reached through a single HTTPS domain. The payment gateway is the
 
 ### 2.2 Service Decomposition
 
-Public traffic enters only through **Traefik** (TLS, per-IP rate limiting, balancing, static files) → **API gateway** (per-account rate limiting, routing by path and event id). Neither has business logic. Each service reads user and role from the JWT.
+Public traffic enters only through **Traefik** (TLS, per-IP rate limiting, balancing; the static files come from nginx) → **API gateway** (per-account rate limiting, routing by path and event id). Neither has business logic. Each service reads user and role from the JWT.
 
 | Service | Responsibility | Owned store | Consumes | Publishes |
 |---------|---------------|-------------|----------|-----------|
 | catalog-service | Cities, venues, events, prices, availability read view | catalog_db; redis-cache | events: availability.changed, availability.snapshot | event.published, event.status_changed, event.prices_changed |
 | auth-service | Accounts, credentials, token issuing | auth_db | — | user.registered |
 | profile-service | Personal data, friends | profile_db | user.registered | friendship.created, friendship.removed |
-| queue-service | Virtual queue and admission pass | redis-queue (AOF) | event.published, event.status_changed, hold.created, hold.closed, friendship.*, ticket.issued | admission.granted, admission.ended |
-| reservation-service | Per-seat inventory, holds, orders, tickets, cancellation | reservation_db | payment (sync); event.published, event.status_changed, event.prices_changed, admission.*, payment.completed, friendship.* | availability.changed, availability.snapshot, hold.created, hold.closed, ticket.issued, ticket.cancelled |
+| queue-service | Virtual queue and admission pass | redis-queue (AOF) | event.published, event.status_changed, hold.created, hold.closed, friendship.*, ticket.issued, event.sold_out | admission.granted, admission.ended |
+| reservation-service | Per-seat inventory, holds, orders, tickets, cancellation | reservation_db | payment (sync); event.published, event.status_changed, event.prices_changed, admission.*, payment.completed, friendship.* | availability.changed, availability.snapshot, hold.created, hold.closed, ticket.issued, ticket.cancelled, event.sold_out |
 | payment-service | Simulated charges and refunds, idempotency | payment_db | psp-sim (sync); ticket.cancelled | payment.completed |
 
 **Boundary justification:**
@@ -261,7 +263,7 @@ Public traffic enters only through **Traefik** (TLS, per-IP rate limiting, balan
 | Payment | PENDING → SUCCEEDED / FAILED; SUCCEEDED → REFUNDED |
 | Ticket | ISSUED → CANCELLED |
 | Event sale status | DRAFT → ON_SALE ⇄ PAUSED; DRAFT/ON_SALE/PAUSED → CANCELLED; ON_SALE/PAUSED → CLOSED (automatic at `starts_at`; catalog looks every 30 s) |
-| Queue entry | WAITING → ADMITTED; WAITING → LEFT; ADMITTED → EXPIRED / DONE |
+| Queue entry | WAITING → ADMITTED; WAITING → LEFT (also when sold out); ADMITTED → EXPIRED / DONE (also when sold out) |
 
 ### 2.4 Deployment
 
@@ -275,7 +277,7 @@ Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 12
 
 | Container (stack) | Instances | Networks | Memory limit | Notes |
 |-------------------|-----------|----------|-------------|-------|
-| traefik (platform) | 1 | edge | 128 MB | TLS, per-IP rate limiting, static files |
+| traefik (platform) | 1 | edge | 512 MB | TLS, per-IP rate limiting |
 | api-gateway (platform) | 2 | edge, app, link | 512 MB each | Per-account limits, routing by path + X-Event-ID |
 | web-client (platform) | 1 | edge | 64 MB | Static files (nginx) |
 | catalog-service (platform) | 2 / 1,2,4 | app, catalog data | 256 MB each | Stateless; scaled with --scale |
@@ -289,12 +291,12 @@ Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 12
 | redis-queue (platform) | 1 | queue data | 256 MB | Virtual queue (AOF) |
 | rabbitmq (platform) | 1 | app, link | 512 MB | Durable queues, publisher confirms |
 | prometheus, grafana, loki, log collector | 1 each | app, link | 512/256/512/128 MB | Grafana on 127.0.0.1 |
-| event gateway (event) | 1 | event, link | 128 MB | Traefik; balances reservation instances |
+| event gateway (event) | 1 | event, link | 512 MB | Traefik; balances reservation instances |
 | reservation-service (event) | 2 / 1,2 | event, link | 384 MB each | Stateless; consistency in DB |
 | reservation-worker (event) | 1 | event, link | 256 MB | Same image, `ROLE=worker`: consumer, outbox relay, expiry, reconciler, availability |
 | reservation_db (event) | 1 | event | 1 GB | PostgreSQL 16; event's own DB |
 
-Memory limits: ~7.5 GB total (caps); expected use ~4 GB.
+Memory limits: 9.6 GiB total (caps, 33 containers); 1.8 GiB in use at rest.
 
 **Trust boundaries:**
 
@@ -476,7 +478,7 @@ All public and internal APIs are HTTP/JSON, specified in OpenAPI 3.1 (`contracts
 | GET /internal/v1/payments/{paymentId} | Service | Payment state |
 | GET /internal/v1/payments?idempotency_key= | Service | Resolves uncertain results |
 | POST /internal/v1/payments/{paymentId}/refunds | Service | Idempotent refund |
-| POST /psp/charges (psp-sim) | Internal network | Simulated charge: 70% approved, 30% declined, 100–500 ms delay |
+| POST /psp/charges (psp-sim) | Internal network | Simulated charge: 80% approved, 20% declined, 100–500 ms delay |
 
 ### 3.3 Executable Examples
 
@@ -583,10 +585,10 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 | Databases | PostgreSQL | 16 | Transactions, partial unique indexes, atomic UPDATE |
 | Cache and queue | Redis | 7.x | Availability cache; sorted set for queue |
 | Broker | RabbitMQ | 3.13 | Durable queues, publisher confirms, TTL retries, DLQ |
-| Edge proxy | Traefik | v3.x | TLS, per-IP rate limiting, static files; no business logic |
+| Edge proxy | Traefik | v3.x | TLS, per-IP rate limiting; no business logic |
 | API gateway | Traefik (2 instances) | v3.x | Per-account rate limiting, routing by path + X-Event-ID |
 | Event gateway | Traefik (event stack) | v3.x | Balances reservation instances |
-| Web interfaces | HTML/JS + nginx | nginx 1.27 | Minimal static client |
+| Web interfaces | HTML/JS + nginx | nginx 1.28 | Minimal static client |
 | Orchestration | Docker Engine + Compose v2 | 24+ | One host, two stacks, --scale |
 | Observability | Prometheus + Grafana + Loki + Promtail | 2.x/11.x/3.x | Metrics, logs, dashboards |
 | Load testing | Locust (Python) | 2.x | Python scenarios; p95, error rate, throughput |
@@ -647,7 +649,7 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 | Mechanism | Status | Configuration | Verification |
 |-----------|--------|-------------|-------------|
 | Structured logs | Implemented | JSON with timestamp, service, level, request_id, event_id, hold_id, user hash; Promtail + Loki from both stacks | Follow X-Request-ID across services in Grafana |
-| Metrics | Implemented | Prometheus; latency histograms + error counters per route; business metrics: holds_active, seats_sold, queue_length, admitted_users, outbox_lag, dlq_depth, breaker_state, availability_staleness_seconds | "Sale opening" dashboard |
+| Metrics | Implemented | Prometheus; latency histograms + error counters per route; business metrics: holds_active, seats_sold, queue_length, admitted_users, outbox_lag, dlq_depth, breaker_state | "Sale opening" dashboard |
 | Correlation | Implemented | X-Request-ID propagated over HTTP + as correlation_id in events | Same id in reservation, payment logs and payment.completed event |
 | Distributed tracing | Planned | OpenTelemetry as extension | — |
 
@@ -702,7 +704,7 @@ catalog-service v1.0.1 → v1.1.0 (adds optional field `city_name` to GET /v1/ev
 
 **Feasibility notes:**
 - Load generator runs on a second machine whenever possible; shared-host runs recorded with CPU quota.
-- 5,000 test users; their JWTs are signed by the generator with the key of auth-service.
+- 5,000 test users, created only for the load tests; their JWTs are signed by the generator with the key of auth-service.
 - Real-context features (event stack on dedicated hosts, event settling, M18, M19) not verified in demo.
 - Section 1.6 values are targets; adjusted after smoke test with recorded differences.
 
@@ -734,7 +736,6 @@ Each decision, with its reason, is in [`decisions.md`](decisions.md). Integratio
 | Topic | Planned | Built |
 |---|---|---|
 | Load of the largest venue | Sales of 20,000 seats | The venue exists and is on sale, but the load tests use events of 5,000 and 1,000 seats |
-| Events on start | 18 | 6, plus those a manager creates |
 | Load generator | Second machine | Same computer, with a CPU quota |
 | Backup | Daily, to an external volume | `deploy/backup.sh`, run by hand or from a scheduler the operator sets up |
 
@@ -743,3 +744,9 @@ Each decision, with its reason, is in [`decisions.md`](decisions.md). Integratio
 Autoscaling and one event stack per event on its own hosts (ADR-12), the common tickets view and the settling of the event, mTLS between services,
 encryption at rest, distributed tracing, CAPTCHA, rotation of the signing key, and login limits shared between several auth-service instances.
 M18 and M19 belong to the real context and are not verified.
+
+Details of version 1.5 that were not built, found in the audit of 2026-12-29 (`../audith/change-audit.md`): an alert and a resend script for the
+messages in the DLQ (the metric is on the dashboard and the README explains how to look at them); the deny list to block an account at once
+(its token is valid for up to 15 min); a maximum request size and a cap of simultaneous requests per instance (there are limits per IP, per
+account and of database connections); a 504 from the gateways after 5 s (the web client applies the 5 s); the metric
+`availability_staleness_seconds` (the age is measured in E7); images for arm64; and friends by internal code (only by email).

@@ -226,6 +226,11 @@ async function detail(id) {
   const left = new Map((availability?.zones || []).map((z) => [z.zone_id, z.available]));
   const [genre, colour] = genreOf(e.genre);
   const s = state(e);
+  // A held seat may still come back: only with every seat sold there is nothing to queue for (IMP-53).
+  if (s.buy && availability?.zones.length && !availability.stale
+    && availability.zones.every((z) => z.available + z.held === 0)) {
+    Object.assign(s, { buy: false, text: 'Sold out', cls: 'ended' });
+  }
   box.style.setProperty('--genre', colour);
 
   const shares = occupancy(event.zones, availability);
@@ -266,7 +271,7 @@ async function detail(id) {
     el('div', { className: 'tiles' },
       tile('Date', longDate.format(Date.parse(e.starts_at))),
       tile('Venue', `${e.venue.name}, ${SHAPES[e.venue.shape] || e.venue.shape} · ${event.capacity.toLocaleString('en')} seats on sale`),
-      tile('Sale', opening(e)),
+      tile('Sale', s.text === 'Sold out' ? s.text : opening(e)),
       tile('Queue', dateTime.format(queueOpensAt(e)))),
     s.buy ? el('div', { className: 'actions' }, joinButton(e), queueNote(e)) : '',
     el('div', { className: 'detail-body' },

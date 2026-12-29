@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/event.sold_out.v1.schema.json",
+  "title": "event.sold_out",
+  "description": "Every seat of the event is sold (sold_out true), or a cancelled ticket returned one to the sale (false). Sent only when it changes. queue-service empties the queue with it (IMP-53).",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "event.sold_out"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "reservation-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "sold_out"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sold_out": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "d9b2d63d-a233-4123-847a-7ac09ca1d5b2",
+      "type": "event.sold_out",
+      "schema_version": 1,
+      "occurred_at": "2026-12-05T20:00:00Z",
+      "producer": "reservation-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "event_id": "b3a1f0d2-7c44-4e0a-9a6e-1d2c3b4a5f60",
+        "sold_out": true
+      }
+    }
+  ]
+}

@@ -92,6 +92,9 @@ async def test_errors(make):
         r = await join()
         assert (r.status_code, r.json()["code"]) == (503, "queue_full")
         assert int(r.headers["Retry-After"]) > 0
+        await q.sold_out()
+        r = await join()
+        assert (r.status_code, r.json()["code"]) == (409, "sold_out")
         r = await http.post("/v1/queues/x/entries", headers=auth(str(uuid.uuid4())))
         assert (r.status_code, r.json()["code"]) == (422, "validation_error")
 

@@ -59,6 +59,7 @@ local function state(m)
   if not m.capacity then return 'UNKNOWN' end
   if terminal(m) then return 'CLOSED' end
   if now < tonumber(m.sale_at) - tonumber(m.opens_before) then return 'CLOSED' end
+  if m.sold_out == '1' then return 'SOLD_OUT' end
   if m.sale_status == 'PAUSED' then return 'PAUSED' end
   if m.sale_status == 'ON_SALE' and now >= tonumber(m.sale_at) then return 'ADMITTING' end
   return 'OPEN'

@@ -1,0 +1,4 @@
+# Normal number of instances, with more memory for the gateways: they no longer restart with 10,000 people waiting. VARIANT=edge
+services:
+  traefik: {mem_limit: 2g}
+  api-gateway: {mem_limit: 1g}

@@ -3,7 +3,7 @@
   bash scripts/run.sh psp --approval-rate 1
   bash scripts/run.sh psp --delay-ms 8000        # uncertain order that ends PAID
   bash scripts/run.sh psp --mode down
-  bash scripts/run.sh psp --reset                # 70 %, 100–500 ms
+  bash scripts/run.sh psp --reset                # 80 %, 100–500 ms
 """
 import argparse
 import json
@@ -17,7 +17,7 @@ parser.add_argument("--reset", action="store_true")
 args = parser.parse_args()
 faults: dict = {"mode": args.mode}
 if args.reset:
-    faults = {"mode": "normal", "approval_rate": 0.7, "delay_min_ms": 100, "delay_max_ms": 500}
+    faults = {"mode": "normal", "approval_rate": 0.8, "delay_min_ms": 100, "delay_max_ms": 500}
 if args.approval_rate is not None:
     faults["approval_rate"] = args.approval_rate
 if args.delay_ms is not None:

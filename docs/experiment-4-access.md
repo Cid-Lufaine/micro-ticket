@@ -35,11 +35,13 @@ bash scripts/verify_access.sh
   - An active hold (`hold1`) owned by Ana (`Z1-R01-S01`).
   - A confirmed paid order (`order_id`) bought by Ana with two tickets: `ana_ticket` (`holder=Ana, payer=Ana`) and `bruno_ticket` (`holder=Bruno, payer=Ana`).
   - A pending friend request sent by Ana to the disposable user.
-- `psp-sim` approval rate is temporarily set to `1.0` for deterministic checkout and restored to `0.7` in a `finally` block.
+- `psp-sim` approval rate is temporarily set to `1.0` for deterministic checkout and restored to `0.8` in a `finally` block.
 
 ---
 
 ## 3. Expected vs. Observed Results (2026-12-28)
+
+> Later the script grew to 41 checks (forged tokens, artist role, friend requests); all pass in the version of 2026-12-29.
 
 All **26 access-denial assertions** and **2 collection-isolation checks** passed with zero failures:
 

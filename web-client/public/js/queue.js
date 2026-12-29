@@ -82,6 +82,10 @@ function apply(entry) {
     return entry.poll_after ?? 2;
   }
   save({ pass: null, entryId: null });
+  if (entry.ended_reason === 'SOLD_OUT') {
+    location.replace('/sold-out.html');
+    return null;
+  }
   showEnded(entry.ended_reason);
   return null;
 }
@@ -97,6 +101,9 @@ async function wait(seconds) {
 function failed(e) {
   if (e.code === 'queue_full') {
     location.replace('/queue-full.html'); // R8
+  } else if (e.code === 'sold_out') {
+    save({ entryId: null, pass: null });
+    location.replace('/sold-out.html');
   } else if (e.retryable) {
     retryNotice(e, run, { auto: true });
   } else if (e.code === 'queue_not_open') {

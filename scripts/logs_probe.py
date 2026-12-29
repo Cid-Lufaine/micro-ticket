@@ -26,7 +26,7 @@ async def main(request_id: str) -> None:
         common | {"Idempotency-Key": str(uuid.uuid4())})
     check(r.status == 200 and r.json()["status"] == "PAID", f"payment with X-Request-ID: {r.status}")
     await e.status("CANCELLED")
-    await verify_h3.faults(mode="normal", approval_rate=0.7, delay_min_ms=100, delay_max_ms=500)
+    await verify_h3.faults(mode="normal", approval_rate=0.8, delay_min_ms=100, delay_max_ms=500)
 
 
 asyncio.run(main(sys.argv[1]))

@@ -209,3 +209,26 @@ async def test_snapshot_on_start(make):
     [snapshot] = await e.outbox("availability.snapshot")
     assert [(x["zone_id"], x["version"], x["available"]) for x in snapshot["zones"]] == [
         ("Z1", 2, 100), ("Z2", 2, 100)]
+
+
+async def test_sold_out_is_announced_once_when_the_last_seat_is_paid(make, psp):
+    """IMP-53: a held seat is not sold; a cancelled ticket puts the event back on sale."""
+    e = await make(selling=False)
+    await e.publish(rows=1, seats=2)
+    await e.status()
+
+    async def announced():
+        await asyncio.gather(*(e.availability.flush() for _ in range(3)))
+        await e.availability.snapshot()
+        return [m["sold_out"] for m in await e.outbox("event.sold_out")]
+
+    first, _, _, a = await e.held(["Z1-R1-S01"])
+    second, _, _, b = await e.held(["Z1-R1-S02"])
+    assert (await e.pay(first, a)).status_code == 200
+    assert await announced() == []  # nothing free, but one payment is still missing
+    assert (await e.pay(second, b)).status_code == 200
+    assert await announced() == [True]
+    [(ticket,)] = await e.rows("SELECT id FROM tickets WHERE event_id = :e AND holder_id = :u", u=second)
+    r = await e.clients[0].post(f"/v1/tickets/{ticket}/cancel", headers=e.headers(second))
+    assert r.status_code == 200, r.text
+    assert await announced() == [True, False]

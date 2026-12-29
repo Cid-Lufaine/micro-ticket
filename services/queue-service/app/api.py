@@ -61,6 +61,8 @@ def install_api(app: FastAPI, store: QueueStore) -> None:
             raise ProblemError(404, "event_not_found", "Event not found")
         if code == "NOT_OPEN":
             raise ProblemError(409, "queue_not_open", "Queue not open")
+        if code == "SOLD_OUT":
+            raise ProblemError(409, "sold_out", "Sold out", "Every ticket of this event has been sold.")
         if code == "ALREADY_PURCHASED":
             raise ProblemError(409, "already_has_ticket", "Already has a ticket",
                                "You already completed a purchase for this event.")

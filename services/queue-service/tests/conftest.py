@@ -52,6 +52,10 @@ class Queue:
         return await self.store.hold(f"processed:{message or uuid.uuid4()}", self.event, user,
                                      pass_id, kind, reason, attempts)
 
+    async def sold_out(self, sold_out=True, at=None):
+        return await self.store.sold_out(f"processed:{uuid.uuid4()}", self.event, sold_out,
+                                         int((at or time.time()) * 1e6))
+
     async def entry(self, user):
         return await self.redis.hgetall(self.key(f"entry:{user}"))
 

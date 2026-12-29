@@ -71,6 +71,28 @@ seats were held until they expired and the simulated buyers had already given up
 public availability shows it. The first measurement gave 356 queries/s with a p95 of 2,470 ms: every query went to the database. Now the
 route reads Redis first and each instance reuses its last answer for 0.5 s.
 
+### Whole machine: first round, to be repeated (2026-12-29)
+
+Same scenarios with more instances (`VARIANT=max`: queue ×8, api-gateway ×4, reservation ×4, more memory), three runs each, 63 in total, no
+invariant violated. Table: `docs/results-max-data.txt`. Approval of the payment simulator: 70 %, as in the tables above.
+
+| | Normal configuration | Whole machine |
+|---|---|---|
+| 10,000 waiting: polls/s answered | 660 [574–665] | 896 [836–931] |
+| 10,000 waiting: join / poll p95 (ms) | 16,180 / 17,931 | 3,473 / 2,903 |
+| 10,000 waiting: M2 p95 (ms), holds created/s | 12,524, 10.7 | 2,160, 34.4 |
+| 10,000 waiting: M16 | 15.4 % [8.4–16.8] | 3.0 % [1.7–8.0] |
+| u300 (about 540 polls/s): M2 p95 / poll p95 (ms) | 182 / 45 | 388 / 164 |
+| Sell-out (E1 e): sold of 1,000 | 992 [972–1,000] | 952 [950–968] |
+| Normal load (50 queries/s): M1 p95 | not measured | 6 ms |
+| Catalog ×4 at 1,000 queries/s: M1 p95 | not measured | 66 ms [53–80] |
+
+M14, M16 and M17 are still not met. More instances help with 10,000 waiting and make the lower levels somewhat slower. In E1 e most of the failed
+payments were `503 payment_unavailable` (the circuit breaker); the single payment-service instance is the suspect, not yet proven.
+
+**Next round (pending):** the simulator goes from 70 % to 80 % approval (IMP-54) and the tests are repeated, also with three payment-service
+instances. Goal: sell every seat of an event (M17) and check that those still in the queue are told that no tickets are left (R19).
+
 ### Limits of this measurement
 
 The generator still runs on the same machine. Three runs per level show the spread, not a fine median. E3b was measured after the rest:

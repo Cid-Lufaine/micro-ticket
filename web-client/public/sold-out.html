@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sold out — TicketGuard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/sold-out.js"></script>
+</head>
+<body>
+<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">My tickets</a><span id="who" class="soft"></span></header>
+<main>
+<div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+<section class="narrow card center">
+  <p id="event" class="soft"></p>
+  <h1>The sale has ended</h1>
+  <p>Every ticket has been sold, so the queue is closed. You were not charged.</p>
+  <p class="soft">This page closes by itself in</p>
+  <p id="timer" class="big">01:00</p>
+  <div class="actions">
+    <button id="close" class="primary">Close now</button>
+    <a class="button" href="/tickets.html">See my tickets</a>
+  </div>
+</section>
+</main>
+</body>
+</html>

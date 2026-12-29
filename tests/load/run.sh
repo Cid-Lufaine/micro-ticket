@@ -5,6 +5,8 @@
 #     USERS=n: n × 10 waiting. FROM and TO: window of the analysis. VARIANT: test compose file.
 #   run.sh e2full | e3b | e3c | e3d | e6 | e20 (M20: 20 logins/s, USERS × 0,5)
 #   run.sh e7 [n]                       E7 and catalogue phase of E2, with n catalog instances (RATE=1000 queries per second)
+#   VARIANT=max: the whole machine (more instances and memory); RESERVATIONS=n instances of reservation outside e2.
+#   KEEP_STACK=1: does not go back to the normal configuration at the end, for several runs in a row (round.sh).
 # E3 a: scripts/verify_h3.sh (slow psp-sim and payment stopped, with the real 120 s).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -37,6 +39,11 @@ restore() {
   set +e
   docker rm -f ticketguard-loadgen ticketguard-loadwatch ticketguard-cpu-sampler >/dev/null 2>&1 || true
   unset EDGE_RATE_PER_SEC ADMISSION_RATE_PER_SEC ADMISSION_CAP_ACTIVE_PASSES HOLD_DURATION_SEC
+  if [ -n "${KEEP_STACK:-}" ]; then
+    bash scripts/run.sh psp --reset >/dev/null || true
+    rmdir tests/load/results/.lock
+    return
+  fi
   VARIANT='' ISOLATED=''
   compose platform up -d --wait --wait-timeout 120 redis-queue traefik api-gateway queue-service psp-sim catalog-service
   compose event up -d --wait --wait-timeout 120 --scale reservation-service=2 reservation-service event-gateway
@@ -88,7 +95,11 @@ finish() { # [from to]: window of the analysis in seconds
 }
 
 compose platform --profile tools build -q load >&2
-compose platform up -d --no-deps --wait --wait-timeout 120 api-gateway # without the per-IP limit
+compose platform up -d --no-deps --wait --wait-timeout 120 traefik api-gateway # without the per-IP limit
+if [ "$VARIANT" = max ]; then
+  compose event up -d --wait --wait-timeout 120 --scale reservation-service="${RESERVATIONS:-4}" event-gateway reservation-service
+  sleep 15 # health checks of the gateways
+fi
 case "${1:-}" in
   e1)
     for rep in $(seq "${FROM_REP:-1}" "${2:-10}"); do
@@ -163,7 +174,7 @@ case "${1:-}" in
   e7) # catalogue phase of E2 (M1, M4) and age of the availability (M7)
     compose platform up -d --wait --wait-timeout 120 --scale catalog-service="${2:-2}" catalog-service
     sleep 10 # health checks of the gateway
-    begin "e7-c${2:-2}" --catalog
+    begin "e7-c${2:-2}${RATE:+-rate$RATE}" --catalog
     start -e LOCUST_PROCS=4 -e RATE="${RATE:-1000}" -f e7.py --processes 4 -u $((${RATE:-1000} / 2 + 4)) -r 100 -t "${DURATION:-90}s"
     finish "${FROM:-20}" "${TO:-85}" ;;
   e6)

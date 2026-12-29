@@ -1,6 +1,7 @@
 """Scripts of the queue against real Redis."""
 import asyncio
 import json
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -327,3 +328,49 @@ async def test_closing_the_sale_does_not_end_the_passes(make):
     assert (await q.tick())[1] == "CLOSED"
     assert (await q.entry(a))["status"] == "ADMITTED"
     assert (await q.entry(b))["ended_reason"] == "EVENT_CLOSED"
+
+
+# --- Sold out (IMP-53) -------------------------------------------------------
+
+async def test_sold_out_empties_the_queue_and_the_passes(make):
+    q = make(admission_cap_active_passes=5, admission_rate_per_sec=1000)
+    await q.publish()
+    users = [(await q.join())[0] for _ in range(450)]
+    await q.status("ON_SALE")
+    await q.tick()
+    # The last buyer: the ticket is known, their hold.closed is still on its way.
+    await q.store.ticket(f"processed:{uuid.uuid4()}", q.event, users[0], users[0], str(uuid.uuid4()), "S1")
+    assert await q.sold_out() == "OK"
+    for _ in range(3):
+        result = await q.tick()
+    assert result[1] == "SOLD_OUT" and result[4:6] == [0, 0]
+    entries = [await q.entry(u) for u in users]
+    assert [(e["status"], e["ended_reason"]) for e in entries] == (
+        [("DONE", "PAID")] + [("DONE", "SOLD_OUT")] * 4 + [("LEFT", "SOLD_OUT")] * 445)
+    ended = await q.outbox("admission.ended")
+    assert sorted(m["data"]["reason"] for m in ended) == ["PAID"] + ["SOLD_OUT"] * 4
+    for message in ended:
+        validate(message)
+    assert (await q.join())[1] == "SOLD_OUT"
+
+
+async def test_the_queue_empties_also_while_the_sale_is_paused(make):
+    q = make()
+    await q.publish()
+    user = (await q.join())[0]
+    await q.status("PAUSED")
+    await q.sold_out()
+    await q.tick()
+    assert (await q.entry(user))["ended_reason"] == "SOLD_OUT"
+
+
+async def test_a_returned_ticket_reopens_the_queue_and_old_messages_do_nothing(make):
+    q = make()
+    await q.selling()
+    now = time.time()
+    await q.sold_out(at=now)
+    assert (await q.join())[1] == "SOLD_OUT"
+    assert await q.sold_out(False, at=now + 1) == "OK"
+    assert await q.sold_out(True, at=now) == "STALE"
+    _, code, entry = await q.join()
+    assert code == "CREATED" and entry.status == "ADMITTED"

@@ -23,6 +23,16 @@ if terminal(m) then
       finish(user, 'DONE', 'EVENT_CANCELLED', correlation)
     end
   end
+elseif st == 'SOLD_OUT' then
+  -- Nothing is free or held: neither those waiting nor those choosing seats can buy any more (IMP-53).
+  for _, user in ipairs(redis.call('ZRANGE', WAITING, 0, batch - 1)) do
+    finish(user, 'LEFT', 'SOLD_OUT', correlation)
+  end
+  for _, user in ipairs(redis.call('SRANDMEMBER', ADMITTED, batch)) do
+    -- The last buyer, if their hold.closed has not arrived yet.
+    local bought = redis.call('SISMEMBER', P .. 'buyers', user) == 1
+    finish(user, 'DONE', bought and 'PAID' or 'SOLD_OUT', correlation)
+  end
 elseif st == 'ADMITTING' and redis.call('EXISTS', WAITING) == 1 then
   local passes = {}
   for i = 9, #ARGV do passes[#passes + 1] = ARGV[i] end

@@ -412,7 +412,7 @@ def main() -> None:
                 404,
             )
         finally:
-            set_psp_faults(psp, approval_rate=0.7)
+            set_psp_faults(psp, approval_rate=0.8)
 
     print(f"\nALL {len(RESULTS)} UNAUTHORISED-ACCESS CHECKS PASSED", flush=True)
 

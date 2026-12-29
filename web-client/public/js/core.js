@@ -416,6 +416,7 @@ const TEXT = {
   payment_unavailable: 'Payments are not available right now. Your hold is kept.',
   too_many_requests: 'Too many requests in a row.',
   queue_not_open: 'The queue is not open yet.',
+  sold_out: 'Every ticket of this event has been sold.',
   account_not_verified: 'Your account is not verified: you cannot buy.',
   event_not_found: 'The event does not exist.',
   sale_not_open: 'The sale is not open right now.',

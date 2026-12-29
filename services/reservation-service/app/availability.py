@@ -2,6 +2,8 @@
 
 The snapshot is repeated for events with nothing new for availability_refresh_sec: catalog marks as stale what is
 older than 30 s (S4), so silence has to mean that reservation is down, not that nobody bought.
+
+It also announces event.sold_out when the last seat is paid, and again if a cancelled ticket returns a seat (IMP-53).
 """
 import asyncio
 import time
@@ -49,6 +51,8 @@ class AvailabilityPublisher:
                 await add_to_outbox(session, Envelope(
                     type="availability.changed", producer=PRODUCER,
                     data={"event_id": str(event), **data}))
+            for event in sorted({e for e, _ in changed}):
+                await self._sold_out(session, event)
         return len(changed)
 
     async def snapshot(self, *, quiet_only: bool = False) -> int:
@@ -69,6 +73,7 @@ class AvailabilityPublisher:
                 await add_to_outbox(session, Envelope(
                     type="availability.snapshot", producer=PRODUCER,
                     data={"event_id": str(event), "zones": zones}))
+                await self._sold_out(session, event)
         return len(events)
 
     async def purge(self) -> None:
@@ -77,6 +82,17 @@ class AvailabilityPublisher:
             await session.execute(text(
                 "DELETE FROM outbox WHERE type IN ('availability.changed','availability.snapshot') "
                 "AND published_at < now() - interval '1 hour'"))
+
+    @staticmethod
+    async def _sold_out(session, event) -> None:
+        """Only when it changes. A held seat is not sold: its payment may fail and it goes to the next in the queue."""
+        sold_out = (await session.execute(text(
+            "UPDATE events SET sold_out = NOT sold_out WHERE event_id = :e AND published_at IS NOT NULL "
+            "AND sold_out = EXISTS (SELECT 1 FROM seats WHERE event_id = :e AND status <> 'SOLD') "
+            "RETURNING sold_out"), {"e": event})).scalar()
+        if sold_out is not None:
+            await add_to_outbox(session, Envelope(
+                type="event.sold_out", producer=PRODUCER, data={"event_id": str(event), "sold_out": sold_out}))
 
     @staticmethod
     async def _zone(session, event, zone) -> dict:
