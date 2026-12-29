@@ -42,7 +42,7 @@ try {
       $('wait').textContent = `Next check in ${s} s`;
       await sleep(1000);
     }
-    $('wait').textContent = 'Consultando…';
+    $('wait').textContent = 'Checking…';
   }
 } catch (e) {
   if (!(e instanceof ApiError)) throw e;

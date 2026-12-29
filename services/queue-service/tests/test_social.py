@@ -99,7 +99,7 @@ async def test_fields_in_the_http_answer(make):
     async with client(q.store) as http:
         await http.post(url, headers=auth(ana))
         joined = (await http.post(url, headers=auth(bruno))).json()
-        assert "friends_admitted" not in joined  # solo en GET
+        assert "friends_admitted" not in joined  # only in GET
         mine = f"{url}/{joined['entry_id']}"
         body = (await http.get(mine, headers=auth(bruno))).json()
         assert body["friends_admitted"] == [ana] and "holder_ticket" not in body and "has_purchased" not in body

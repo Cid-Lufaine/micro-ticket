@@ -10,19 +10,19 @@ venv/
 .coverage
 htmlcov/
 
-# Entorno y secretos
+# Environment and secrets
 .env
 *.pem
 *.key
 secrets/
 
-# Node / herramientas
+# Node / tools
 node_modules/
 
 # Results of the load tests
 tests/load/results/
 
-# Sistema / editores
+# System / editors
 .DS_Store
 .idea/
 .vscode/

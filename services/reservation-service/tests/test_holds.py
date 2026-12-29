@@ -111,9 +111,9 @@ async def test_exact_order_of_the_validations(make):
     await e.status()
     await attempt("sale_not_open", **h)  # ON_SALE, but still without event.published
     await e.publish()
-    # 5. Contigüidad
+    # 5. Adjacent seats
     await attempt("seats_not_contiguous", **h)
-    # 6. Beneficiarios
+    # 6. Beneficiaries
     h["seats"] = good
     assert (await attempt("invalid_beneficiary", **h)).json()["reason"] == "not_friend"
     await e.befriend(user, stranger, hours=23)

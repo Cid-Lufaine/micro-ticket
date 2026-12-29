@@ -580,8 +580,8 @@ form.stack { display: flex; flex-direction: column; gap: 14px; }
   border-radius: 6px;
   padding: 5px;
 }
-.plano { position: relative; margin: 0 auto; }
-.plano > * { position: absolute; }
+.plan { position: relative; margin: 0 auto; }
+.plan > * { position: absolute; }
 .row-name { width: 1.45rem; line-height: 1.45rem; text-align: center; font-size: 0.7rem; font-weight: 600; color: var(--soft); }
 
 .seat,
