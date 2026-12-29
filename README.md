@@ -135,16 +135,19 @@ No emails are sent: the password-reset link is written to the auth-service log
 (`docker logs ticketguard-platform-auth-service-1 2>&1 | grep reset.html`). The PSP approves 70 % of charges;
 `bash scripts/run.sh psp --approval-rate 1` approves everything, `--reset` restores it.
 
-**More people and concerts (optional).** With the platform running, from the root of the repository and in this order (on Windows, from
+**Famous people.** The start also creates famous users and artist managers up to 500 accounts (`SEED_USERS=500`), among them the quick
+accounts of the login page (Checo Pérez, Lionel Messi, Queen...). Some of their friendships are only 4 hours old, so those friends
+appear as "friends for less than 24 h" in the seat map and cannot receive a ticket (rule R4).
+
+**More people and concerts (optional).** With the platform running, from the root of the repository (on Windows, from
 Git Bash and with `py` instead of `python3`):
 
 ```bash
-python3 scripts/seed_famous_db.py        # 1,000 users and 120 artist managers, with friendships and pending requests
+python3 scripts/seed_famous_db.py        # up to 1,135 accounts instead of 500
 python3 scripts/seed_events_tickets.py   # 12 concerts of those artists, with seats taken and 56 tickets sold (about 1 min)
 ```
 
-The quick accounts of the login page (Checo Pérez, Lionel Messi, Queen...) need the first one. Both can be repeated; a data reset deletes
-what they create. An event created by hand in the manager console always starts empty.
+They do not depend on each other. Both can be repeated; a data reset deletes what they create. An event created by hand in the manager console always starts empty.
 
 **First purchase.** Open <https://localhost>, log in as `ana@ticketguard.test`, choose *Rock Night*, join the queue (with few
 people the turn comes in seconds), choose up to 6 adjacent seats and a friend for each extra one, and pay. The ticket is in

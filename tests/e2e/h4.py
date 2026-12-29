@@ -147,6 +147,13 @@ with sync_playwright() as p:
     names = people.nth(1).locator("option").all_text_contents()
     need(len(names) == 7 and "Gabriela" not in names,
          "the list of people only has the buyer and their friends")
+    menu = people.nth(1).element_handle()
+    menu.focus()
+    for _ in range(2):  # the map asks again who can receive a ticket
+        ana.wait_for_event("response", lambda r: "/v1/beneficiaries/" in r.url)
+    ana.wait_for_timeout(300)
+    need(menu.evaluate("m => m.isConnected && m === document.activeElement"),
+         "an open menu of people stays open while the map refreshes")
     people.nth(0).select_option("")
     expect(ana.locator("#hold")).to_be_disabled()
     people.nth(1).select_option("")

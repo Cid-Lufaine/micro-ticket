@@ -36,6 +36,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M20 | Demo seats taken by demand (near the stage and cheapest first); R16: no sale once the event has started | — | Mario | ✅ | 2026-12-29 |
 | M21 | Sections with a floor letter (A01), rows as letters, green occupancy gradient in the light theme | — | Mario | ✅ | 2026-12-29 |
 | M23 | Seed scripts of the famous users and the artist concerts: they work on Windows and fill the seats by demand | — | Mario | ✅ | 2026-12-29 |
+| M25 | The friend menus of the seat map no longer close by themselves every 5 s; PR #7 combined with `main` | — | Mario | ✅ | 2026-12-29 |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ✅ | 2026-12-28 |
 | K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ✅ | 2026-12-29 |
 | K3 | Web client: shared header and helpers | G6 | mike | ✅ | 2026-12-28 |
@@ -46,6 +47,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | K8 | Operations guide | G11 | mike | ✅ | 2026-12-28 |
 | K9 | New theme, top bar, quick demo accounts, 1,000 famous users and 120 artist managers (PR #4, #5) | — | mike | ✅ | 2026-12-29 |
 | K10 | Reject a friend request, separate views for users and managers, no rejoining the queue after buying, 12 artist concerts (PR #6) | — | mike | ✅ | 2026-12-29 |
+| K13 | Famous users created through the services from the first start, some with recent friendships (PR #7) | — | mike | ✅ | 2026-12-29 |
 | K11 | **Managers and purchases**: a manager can still join a queue and buy through the API and the shop shows the button, but the client no longer shows them their tickets. Decide it and enforce it in the services, not only in the client | — | mike | ⬜ | |
 | K12 | **Repeated friend requests**: after a rejection the same person can ask again at once, without limit | R4 | mike | ⬜ | |
 | D1 | SAD update, including deviations | G11, N10 | both | ✅ | 2026-12-29 |
@@ -93,10 +95,12 @@ translation: tell Mario before rebasing it.
 To see it as a new installation: `reset-data.cmd` (Linux: `bash deploy/reset-data.sh`). **It deletes every account, purchase and event of your
 computer.** Without it, your old events keep their even occupancy.
 
-**Seed scripts (PR #5 and #6), reviewed on Mario's computer:** fixed in M23. The first would have stopped half-way on Windows (11 names do not fit in its encoding; now UTF-8), and the second did not find `run.sh` from the repository;
-both run from any folder now. Run in order: `seed_famous_db.py`, then `seed_events_tickets.py` (README, "Test data"). They are not
-part of the start, so six of the eight quick accounts of the login page do not exist until the first one is run, also after a data reset.
-Why it may write into the databases: `decisions.md`, IMP-50. Left for mike: K11 and K12.
+**Famous users (PR #5 to #7), agreed with mike:** the start of the platform now creates them (`SEED_USERS`, 500 accounts by default)
+through the APIs of auth and profile, without writing into their databases. The eight quick accounts of the login page exist from the
+first start. Part of the friendships are 4 hours old on purpose, to show R4: those friends appear blocked in the seat map.
+Optional: `seed_famous_db.py` (all 1,135 accounts) and `seed_events_tickets.py` (12 concerts and sold tickets); see the README.
+A computer that ran the old `seed_famous_db.py` must reset its data: the new friendships would be added to the old ones (R4, 50 at most).
+Left for mike: K11 and K12.
 
 **What is left, and needs people**
 

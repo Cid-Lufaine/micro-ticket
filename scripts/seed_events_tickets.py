@@ -10,7 +10,7 @@ Everything runs strictly through the live HTTP APIs (catalog -> RabbitMQ -> queu
 Usage:
   python3 scripts/seed_events_tickets.py   (Windows, from Git Bash: py scripts/seed_events_tickets.py)
 
-Run scripts/seed_famous_db.py before: it creates the managers and the buyers. Part of each venue starts taken, by demand
+The start of the platform already created the managers and the buyers. Part of each venue starts taken, by demand
 (occupancy.py), as in the events of the seeder.
 """
 from __future__ import annotations
