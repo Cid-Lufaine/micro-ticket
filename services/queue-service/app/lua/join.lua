@@ -7,6 +7,7 @@ local function view(code)
 end
 local current = redis.call('HGET', key, 'status')
 if current == 'WAITING' or current == 'ADMITTED' then return view('EXISTING') end
+if redis.call('SISMEMBER', P .. 'buyers', user) == 1 then return {'ALREADY_PURCHASED'} end
 local st = state(m)
 if st == 'UNKNOWN' then return {'NOT_FOUND'} end
 if st == 'CLOSED' then return {'NOT_OPEN'} end

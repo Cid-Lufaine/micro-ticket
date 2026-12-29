@@ -13,7 +13,20 @@
 <header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">My tickets</a><span id="who" class="soft"></span></header>
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-<div class="narrow">
+
+<section id="manager-guard" class="narrow card" hidden>
+  <div class="card-head">
+    <h1>Artist / Manager account</h1>
+    <span class="badge badge-accent">Role separation</span>
+  </div>
+  <p class="soft">Artist and concert manager accounts administer events and sales totals rather than holding personal tickets.</p>
+  <div class="actions">
+    <a class="button primary" href="/manager.html">Open Manager Console</a>
+    <a class="button" href="/profile.html">Artist Profile</a>
+  </div>
+</section>
+
+<div id="tickets-app" class="narrow">
   <h1>My tickets</h1>
   <div class="tabs">
     <button data-role="holder" aria-pressed="true">In my name</button>

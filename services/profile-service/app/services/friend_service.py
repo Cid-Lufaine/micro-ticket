@@ -248,6 +248,27 @@ async def accept_request(
     return friendship
 
 
+# ── reject request ────────────────────────────────────────────────────────────
+
+async def reject_request(
+    db: AsyncSession, request_id: uuid.UUID, rejecting_user_id: uuid.UUID
+) -> None:
+    req = await db.scalar(
+        select(FriendRequest)
+        .where(FriendRequest.request_id == request_id)
+        .with_for_update()
+    )
+    if (
+        not req
+        or req.recipient_id != rejecting_user_id
+        or req.status != "pending"
+    ):
+        raise ValueError("not_found")
+
+    req.status = "rejected"
+    await db.commit()
+
+
 # ── list friends ──────────────────────────────────────────────────────────────
 
 async def list_friends(

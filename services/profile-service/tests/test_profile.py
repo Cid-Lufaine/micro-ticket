@@ -469,3 +469,21 @@ async def test_accept_same_request_concurrently_only_succeeds_once(client, seede
     ))
     assert Counter(r.status_code for r in responses) == {200: 1, 404: 4}
     assert len(await outbox()) == 1
+
+
+@pytest.mark.asyncio
+async def test_reject_friend_request(client, seeded_profile):
+    assert (await client.post(
+        "/v1/friends/requests", json={"email": "bob@example.com"}, headers=bearer(USER_ID)
+    )).status_code == 202
+    req_id = (await client.get("/v1/friends/requests", headers=bearer(OTHER_ID))).json()["items"][0]["request_id"]
+
+    # Sender cannot reject their own outgoing request (404)
+    assert (await client.post(f"/v1/friends/requests/{req_id}:reject", headers=bearer(USER_ID))).status_code == 404
+    # Recipient rejects it (204)
+    assert (await client.post(f"/v1/friends/requests/{req_id}:reject", headers=bearer(OTHER_ID))).status_code == 204
+    # Repeating or accepting afterwards returns 404
+    assert (await client.post(f"/v1/friends/requests/{req_id}:reject", headers=bearer(OTHER_ID))).status_code == 404
+    assert (await client.post(f"/v1/friends/requests/{req_id}:accept", headers=bearer(OTHER_ID))).status_code == 404
+    assert (await client.get("/v1/friends/requests", headers=bearer(OTHER_ID))).json()["items"] == []
+    assert (await client.get("/v1/friends", headers=bearer(OTHER_ID))).json()["items"] == []

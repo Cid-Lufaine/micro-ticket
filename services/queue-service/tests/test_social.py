@@ -106,3 +106,26 @@ async def test_fields_in_the_http_answer(make):
         await bus.ticket(bruno, ana)
         body = (await http.get(mine, headers=auth(bruno))).json()
         assert body["holder_ticket"]["payer_id"] == ana and body["status"] == "WAITING"
+
+
+async def test_buyer_leaves_queue_on_paid_and_cannot_rejoin(make):
+    q = make(admission_cap_active_passes=1)
+    bus = Bus(q)
+    await q.selling()
+    ana, bruno = str(uuid.uuid4()), str(uuid.uuid4())
+    url = f"/v1/queues/{q.event}/entries"
+    async with client(q.store) as http:
+        a = (await http.post(url, headers=auth(ana))).json()
+        assert a["status"] == "ADMITTED"
+        b = (await http.post(url, headers=auth(bruno))).json()
+        assert b["status"] == "WAITING"
+        # Ana finishes paying: hold.closed(PAID) removes her from ADMITTED so Bruno can enter
+        await q.hold(ana, a["admission_pass"], "closed", "PAID", 1)
+        await bus.ticket(ana, ana)
+        assert await q.redis.sismember(f"q:{q.event}:admitted", ana) == 0
+        await q.tick()
+        b_after = (await http.get(f"{url}/{b['entry_id']}", headers=auth(bruno))).json()
+        assert b_after["status"] == "ADMITTED"
+        # Ana cannot re-enter the queue and waste a slot after buying
+        rejoin = await http.post(url, headers=auth(ana))
+        assert rejoin.status_code == 409 and rejoin.json()["code"] == "already_has_ticket"
