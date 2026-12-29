@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "${1:-}" != -y ]; then
   read -r -p "Every account, purchase and event will be deleted. Continue? [y/N] " answer
-  [ "$answer" = s ] || [ "$answer" = S ] || exit 0
+  [ "$answer" = y ] || [ "$answer" = Y ] || exit 0
 fi
 for s in event platform; do
   docker compose --progress quiet --env-file .env -f "deploy/$s/compose.yaml" down -v

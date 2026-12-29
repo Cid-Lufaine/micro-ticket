@@ -75,6 +75,24 @@ translation: tell Mario before rebasing it.
 7. **`web-client` changed again** (M18): the venue map draws one shape per section, and `loadEvent` no longer brings the seats: use `loadZone`.
    `seatIndex` is gone and `seatLabel` takes the event.
 
+**For mike to review (2026-12-29, afternoon).** All of it is in `main`, one merge commit per task; reasons in the contract table of
+`decisions.md` (rows M18 to M21).
+
+| Task | What to look at | Where |
+|---|---|---|
+| M18 | Your theme was kept whole. On top of it only the rules of the map and of the section buttons changed: each section is coloured by how full it is, and its seats are requested when it is chosen (opening the map and one section: 1,262 KB before, 53 KB now) | `web-client/public/css/app.css`, `js/venue.js`, `js/seats.js` |
+| M19 | The shop filters by type of venue (four) and only accepts valid dates from today on. Past concerts are no longer listed | `js/home.js` |
+| M20 | **New rule R16**: no ticket is sold once the event has started. Demo seats are taken by demand, not evenly | SAD 1.3, `reservation-service/app/holds.py`, `scripts/catalog.py` |
+| M21 | Sections read A01, B01, C01 and rows A to Z; the ids did not change. Green gradient in the light theme, violet in the dark one | `js/core.js` (`rowName`), `catalog-service/app/layouts.py` |
+
+To see it as a new installation: `reset-data.cmd` (Linux: `bash deploy/reset-data.sh`). **It deletes every account, purchase and event of your
+computer.** Without it, your old events keep their even occupancy.
+
+**To agree with mike:** `scripts/seed_famous_db.py` (PR #5) writes straight into the databases of auth and profile, and creates a database
+`artists` that is not in the SAD. The rule of this repository is that each service owns its data. Is it kept as a demo tool, and documented,
+or changed to go through the services? It has not been run on Mario's computer.
+Until it is run, six of the eight quick accounts of the login page (all except Ana and the manager) do not exist, also in a new installation.
+
 **What is left, and needs people**
 
 | What | Who |
