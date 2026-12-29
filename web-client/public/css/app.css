@@ -42,6 +42,9 @@
   --seat-on-chosen: #ffffff;
   --seat-taken: #cbd5e1;
   --seat-on-taken: #64748b;
+  /* Occupancy of a zone: one hue; light is free and dark is full, in both themes */
+  --zone-free: #fde4d0;
+  --zone-full: #8a2d04;
 }
 
 [data-theme="dark"] {
@@ -81,6 +84,8 @@
   --seat-on-chosen: #ffffff;
   --seat-taken: #243659;
   --seat-on-taken: #64748b;
+  --zone-free: #b9aee6;
+  --zone-full: #2c1f5c;
 }
 
 * { box-sizing: border-box; }
@@ -539,17 +544,25 @@ form.stack { display: flex; flex-direction: column; gap: 14px; }
   .seats aside { position: static; }
 }
 
-.venue-box { display: flex; justify-content: center; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+.venue-box { display: grid; justify-items: center; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
 .venue { width: 100%; max-height: 20rem; }
 .venue .field { fill: color-mix(in srgb, var(--line) 45%, transparent); stroke: var(--soft); stroke-width: 0.15; stroke-dasharray: 0.8 0.5; }
 .venue .stage-shape { fill: var(--ink); }
 .venue .stage-label { fill: var(--surface); font-size: 1.4px; letter-spacing: 0.3px; text-anchor: middle; dominant-baseline: central; }
-.venue .zone { cursor: pointer; opacity: 0.38; transition: opacity 0.15s; }
-.venue .zone:hover { opacity: 0.72; }
-.venue .zone.on { opacity: 1; }
+.venue .zone { cursor: pointer; }
+.venue .zone polygon { fill: color-mix(in oklab, var(--zone-full) var(--taken, 0%), var(--zone-free)); stroke: var(--soft); stroke-width: 0.25; }
+.venue .zone.unknown polygon { fill: var(--line); }
+.venue .zone:hover polygon { stroke: var(--ink); stroke-width: 0.8; }
+.venue .zone.on polygon { stroke: var(--accent); stroke-width: 1.6; }
+.venue .zone.on:has(.dots) polygon { fill: var(--card); }
 .venue .zone circle { fill: var(--seat-free-line); }
 .venue .zone circle.taken { fill: var(--seat-taken); }
-.venue .zone circle.chosen { fill: var(--seat-chosen); }
+
+.occupancy-legend { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 0.8rem; margin: 8px 0; }
+.occupancy-ramp { width: 9rem; height: 0.7rem; border-radius: 6px; border: 1px solid var(--soft); background: linear-gradient(in oklab to right, var(--zone-free), var(--zone-full)); }
+#zones button { display: grid; justify-items: center; line-height: 1.25; border-bottom: 4px solid color-mix(in oklab, var(--zone-full) var(--taken, 0%), var(--zone-free)); }
+#zones small { font-size: 0.7rem; color: var(--soft); }
+#zones [aria-pressed="true"] small { color: inherit; }
 
 .small-print { font-size: 0.8rem; text-align: center; margin: 8px 0 12px; }
 .zone-info { font-weight: 700; margin: 0 0 12px; color: var(--ink); }

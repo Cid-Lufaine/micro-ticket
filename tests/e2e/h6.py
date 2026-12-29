@@ -84,6 +84,17 @@ with sync_playwright() as p:
         page.on("dialog", lambda d: d.accept())
         return page
 
+    def find_event(page: Page) -> None:
+        """The shop shows 24 events by date: with many test events, the new one is on a later page."""
+        card = page.locator(f"#event-{EVENT['event_id']}")
+        for _ in range(20):
+            page.wait_for_selector("#events > li")
+            page.wait_for_timeout(300)
+            if card.count() or not page.locator("#more").is_visible():
+                break
+            page.click("#more")
+        expect(card).to_be_visible()
+
     def login(page: Page, address: str, password: str, *, here: bool = False) -> None:
         if not here:  # here: already on login.html?next=...
             page.goto(BASE + "/login.html")
@@ -100,6 +111,7 @@ with sync_playwright() as p:
     # --- Registration and purchase --------------------------------------------------------------
     page = new_page("new")
     page.goto(BASE + "/")
+    find_event(page)
     expect(page.locator(f"#event-{EVENT['event_id']}")).to_contain_text(EVENT["city"])
     expect(page.locator("#who")).to_contain_text("Log in")
     page.click(join)
@@ -117,18 +129,18 @@ with sync_playwright() as p:
     page.wait_for_url("**/queue.html")
     expect(page.locator("#username")).to_have_text(EMAIL.split("@")[0])
     ok("registration: enters logged in, goes back to the chosen queue and shows their name")
+    page.wait_for_url("**/seats.html", timeout=90_000)  # the page moves on by itself: read the session once it has
+    ok("admitted in the queue")
     s = session(page)["auth"]
     need(s["user"]["verified"] and s["refresh"] and s["accessExp"] - time.time() * 1000 > 800_000,
          "auth-service's tokens stored in the tab (15 min access and refresh)")
-
-    page.wait_for_url("**/seats.html", timeout=90_000)
-    ok("admitted in the queue")
     # Renewal without interruption: the access token expires in 1 s and the next call renews it.
     # (The periodic poll of the screen or the hold, whichever comes first, triggers the renewal.)
     with page.expect_response(lambda r: r.url.endswith("/v1/auth/refresh")) as refresh:
         with page.expect_response(
                 lambda r: r.url.endswith("/v1/holds") and r.request.method == "POST") as hold:
             patch_auth(page, accessExp=int(time.time() * 1000) + 1_000)
+            page.click("#zones button >> nth=0")
             page.click("#Z1-R01-S01")
             page.click("#hold")
     need(refresh.value.status == 200 and hold.value.status == 201,
@@ -211,6 +223,7 @@ with sync_playwright() as p:
     pending = new_page("unverified")
     login(pending, "unverified@ticketguard.test", SEED_PASSWORD)
     pending.wait_for_url(BASE + "/")
+    find_event(pending)
     pending.click(join)
     expect(pending.locator("#notice")).to_contain_text("is not verified")
     shot(pending, "3-unverified")

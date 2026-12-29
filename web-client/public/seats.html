@@ -18,9 +18,10 @@
 <div class="seats">
   <section class="card">
     <div id="venue" class="venue-box"></div>
-    <p class="soft small-print">Tap a zone of the plan or choose one below.</p>
+    <p class="soft small-print">The darker a section, the fewer seats are left. Tap one, or choose it below, to see its seats.</p>
     <div id="zones" class="tabs"></div>
-    <p id="zone-info" class="zone-info"></p>
+    <p id="zone-info" class="zone-info" role="status">Choose a section to see its seats.</p>
+    <div id="zone-map" hidden>
     <div class="map"><div id="stage" class="stage">STAGE</div><div id="rows" class="plano"></div></div>
     <p class="legend">
       <span><i class="swatch free" aria-hidden="true">12</i>Available: you can choose it</span>
@@ -28,6 +29,7 @@
       <span><i class="swatch taken" aria-hidden="true">×</i>Taken: cannot be chosen</span>
     </p>
     <p class="soft">Taken seats are updated every few seconds. Holding confirms that yours are still free.</p>
+    </div>
   </section>
   <aside class="card">
     <h2>Your selection (<span id="count">0/6</span>)</h2>

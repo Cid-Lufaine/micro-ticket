@@ -99,10 +99,11 @@ def install_api(app: FastAPI, holds: HoldService, checkout: CheckoutService,
         return await tickets.cancel(user.user_id, ticket_id, str(event_id))
 
     @app.get("/v1/seat-map/{event_id}")
-    async def seats(event_id: uuid.UUID, user: CurrentUser, header: EventHeader):
+    async def seats(event_id: uuid.UUID, user: CurrentUser, header: EventHeader,
+                    zone_id: Annotated[str | None, Query(min_length=1, max_length=64, pattern=r"^[^\x00]+$")] = None):
         if header != event_id:
             raise event_mismatch()
-        return await seat_map.unavailable(event_id)
+        return await seat_map.unavailable(event_id, zone_id)
 
     @app.get("/v1/beneficiaries/{event_id}")
     async def people(event_id: uuid.UUID, user: CurrentUser, header: EventHeader):

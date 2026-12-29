@@ -475,6 +475,9 @@ paths:
     get:
       tags: [reservation]
       operationId: getSeatMap
+      parameters:
+        - {name: zone_id, in: query, required: false, schema: {type: string, minLength: 1, maxLength: 64},
+           description: Only the seats of this zone. An unknown zone answers 404.}
       summary: Seats of the event that are not free, to draw the map (IMP-46)
       description: |
         Informative: it may be up to 1 s behind (each instance keeps the answer for a moment). The last word is
@@ -765,7 +768,10 @@ paths:
     get:
       tags: [catalog]
       operationId: getEventPlan
-      summary: Full seat layout with coordinates, to draw the map
+      summary: Full seat layout with coordinates, or only the outline of each zone, to draw the map
+      parameters:
+        - {name: view, in: query, required: false, schema: {type: string, enum: [full, sections], default: full},
+           description: 'sections: no seats, only the outline of each zone. The seats of one come from its seatmap.'}
       description: |
         Seat states (held, sold) come from reservation (GET /v1/seat-map/{eventId}); blocked_seats never go
         on sale. Cache-Control max-age=5, like the event: the layout is fixed but its prices can change (R14).
@@ -773,7 +779,12 @@ paths:
       responses:
         '200':
           description: Plan
-          content: {application/json: {schema: {$ref: '#/components/schemas/EventPlan'}}}
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/EventPlan'}
+                  - {$ref: '#/components/schemas/EventSections'}
         '404': {$ref: '#/components/responses/NotFound'}
 
   /v1/events/{eventId}/zones/{zoneId}/seatmap:
@@ -791,13 +802,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [event_id, zone_id, name, seat_count, rows, unavailable, as_of, stale]
+                required: [event_id, zone_id, name, seat_count, rows, off_sale, unavailable, as_of, stale]
                 properties:
                   event_id: {type: string, format: uuid}
                   zone_id: {type: string}
                   name: {type: string}
                   seat_count: {type: integer}
                   rows: {type: array, items: {$ref: '#/components/schemas/LayoutRow'}}
+                  off_sale: {type: array, items: {type: string}, description: 'Seats never on sale'}
                   unavailable: {type: array, items: {type: string}, description: 'Seats held, sold or never on sale'}
                   as_of: {type: [string, 'null'], format: date-time, description: 'null: seat states not known'}
                   stale: {type: boolean, description: 'as_of older than 30 s, or null'}
@@ -1459,6 +1471,24 @@ components:
               name: {type: string}
               price: {$ref: '#/components/schemas/Price'}
               rows: {type: array, items: {$ref: '#/components/schemas/LayoutRow'}}
+    EventSections:
+      type: object
+      required: [event_id, plan, zones]
+      properties:
+        event_id: {type: string, format: uuid}
+        plan: {type: object, description: As in EventPlan}
+        zones:
+          type: array
+          items:
+            type: object
+            required: [zone_id, name, price, seat_count, on_sale, outline]
+            properties:
+              zone_id: {type: string}
+              name: {type: string}
+              price: {$ref: '#/components/schemas/Price'}
+              seat_count: {type: integer}
+              on_sale: {type: integer, description: seat_count without the seats never on sale}
+              outline: {type: array, items: {type: array, items: {type: number}}, description: 'Polygon: [x, y] points'}
     Profile:
       type: object
       required: [user_id, email, name, phone, city]

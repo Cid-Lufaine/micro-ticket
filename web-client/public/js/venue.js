@@ -1,6 +1,8 @@
-// Plan of the venue. The coordinates of each seat (x, y; unit = distance between seats, y axis
-// downwards) and the plan (stage, field, point the seats face) come from the catalogue (/v1/events/{id}/plan).
-// If an event does not have them, a grid is drawn: one zone behind another facing the stage.
+// Plan of the venue. The overview draws one shape per zone, coloured by how full it is; the seats of a zone are only
+// requested when somebody chooses it. Coordinates (unit = distance between seats, y axis downwards) and the plan
+// (stage, field, point the seats face) come from the catalogue.
+
+import { el } from './core.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -10,40 +12,38 @@ function svg(tag, attrs = {}) {
   return node;
 }
 
-/** { plan, pos: Map seat_id → [x, y] } */
-export function geometry(event) {
-  const pos = new Map();
-  const all = event.zones.flatMap((z) => z.rows.flatMap((r) => r.seats));
-  if (event.plan && all.every((s) => Number.isFinite(s.x) && Number.isFinite(s.y))) {
-    for (const s of all) pos.set(s.seat_id, [s.x, s.y]);
-    return { plan: event.plan, pos };
-  }
-  const width = Math.max(...event.zones.flatMap((z) => z.rows.map((r) => r.seats.length)));
-  let y = 5;
-  for (const z of event.zones) {
-    for (const r of z.rows) {
-      for (const s of r.seats) pos.set(s.seat_id, [s.number - (width + 1) / 2, y]);
-      y += 1;
-    }
-    y += 1.5;
-  }
-  return { plan: { shape: 'theater', stage: [-width / 2 + 2, 0, width - 4, 3], focus: [0, 1.5] }, pos };
-}
-
 function bounds(points) {
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
+/** zone_id → share of its seats that cannot be bought (0 to 1), from the answer of /availability. */
+export function occupancy(zones, availability) {
+  const left = new Map((availability?.zones || []).map((z) => [z.zone_id, z.available]));
+  return new Map(zones.filter((z) => left.has(z.zone_id)).map((z) => [z.zone_id, Math.max(0, 1 - left.get(z.zone_id) / z.seat_count)]));
+}
+
+/** "35 % taken". Never rounds to full while a seat is left, nor to empty once one is taken. */
+export function takenText(share) {
+  if (share === undefined) return 'occupancy unknown';
+  if (share >= 1) return 'full';
+  return `${share <= 0 ? 0 : Math.min(99, Math.max(1, Math.round(share * 100)))} % taken`;
+}
+
+/** Key of the colours: one hue, from light (free) to dark (full). */
+export function occupancyLegend() {
+  return el('p', { className: 'occupancy-legend' }, el('span', { textContent: 'Free' }),
+    el('i', { className: 'occupancy-ramp' }), el('span', { textContent: 'Full' }));
+}
+
 /**
- * Overview of the venue: one dot per seat, grouped by zone. Click on a zone → onPick(index).
- * Returns { node, paint(zoneIndex, chosen, taken) } to mark the active zone and the seats.
+ * Overview of the venue: one shape per zone. Click on a zone → onPick(index).
+ * Returns { node, select(index), fill(shares), seats(index, rows, unavailable) }; seats draws the ones of a single zone.
  */
-export function overview(event, { plan, pos }, onPick) {
-  const pts = [...pos.values()];
+export function overview({ zones, plan }, onPick) {
   const [stageX, stageY, stageW, stageH] = plan.stage;
-  pts.push([stageX, stageY], [stageX + stageW, stageY + stageH]);
+  const pts = [...zones.flatMap((z) => z.outline), [stageX, stageY], [stageX + stageW, stageY + stageH]];
   if (plan.field) {
     const [cx, cy, rx, ry] = plan.field;
     pts.push([cx - rx, cy - ry], [cx + rx, cy + ry]);
@@ -65,39 +65,42 @@ export function overview(event, { plan, pos }, onPick) {
   label.textContent = 'STAGE';
   root.append(label);
 
-  const groups = [];
-  const dots = new Map();
-  event.zones.forEach((z, i) => {
-    const g = svg('g', { class: 'zone' });
+  const shapes = zones.map((z, i) => {
+    const g = svg('g', { class: 'zone unknown' });
     const title = svg('title');
     title.textContent = z.name;
-    g.append(title);
-    for (const r of z.rows) {
-      for (const s of r.seats) {
-        const [cx, cy] = pos.get(s.seat_id);
-        const dot = svg('circle', { cx, cy, r: 0.42 });
-        dots.set(s.seat_id, dot);
-        g.append(dot);
-      }
-    }
+    g.append(title, svg('polygon', { points: z.outline.map((p) => p.join(',')).join(' ') }));
     g.addEventListener('click', () => onPick(i));
-    groups.push(g);
     root.append(g);
+    return g;
   });
 
-  let marked = [];
-  function paint(active, chosen, taken) {
-    groups.forEach((g, i) => g.classList.toggle('on', i === active));
-    for (const dot of marked) dot.classList.remove('chosen', 'taken');
-    marked = [];
-    for (const [ids, cls] of [[taken, 'taken'], [chosen, 'chosen']]) {
-      for (const id of ids) {
-        const dot = dots.get(id);
-        if (dot) { dot.classList.add(cls); marked.push(dot); }
-      }
-    }
+  function clearSeats() {
+    for (const dots of root.querySelectorAll('.dots')) dots.remove();
   }
-  return { node: root, paint };
+  function select(active) {
+    clearSeats();
+    shapes.forEach((g, i) => g.classList.toggle('on', i === active));
+    if (shapes[active]) root.append(shapes[active]); // on top, so that its border is seen whole
+  }
+  function fill(shares) {
+    shapes.forEach((g, i) => {
+      const share = shares.get(zones[i].zone_id);
+      g.classList.toggle('unknown', share === undefined);
+      g.style.setProperty('--taken', `${Math.round((share ?? 0) * 100)}%`);
+      g.querySelector('title').textContent = `${zones[i].name} · ${takenText(share)}`;
+    });
+  }
+  function seats(i, rows, unavailable) {
+    clearSeats();
+    const gone = new Set(unavailable);
+    const dots = svg('g', { class: 'dots' });
+    for (const s of rows.flatMap((r) => r.seats)) {
+      dots.append(svg('circle', { cx: s.x, cy: s.y, r: 0.42, class: gone.has(s.seat_id) ? 'taken' : '' }));
+    }
+    shapes[i].append(dots);
+  }
+  return { node: root, select, fill, seats };
 }
 
 /**
@@ -105,8 +108,8 @@ export function overview(event, { plan, pos }, onPick) {
  * stage or the field) and moved so that the top left corner is at (0, 0).
  * Returns { seats: [{ seat, x, y }], labels: [{ text, x, y }], width, height }.
  */
-export function zoneLayout(zone, { plan, pos }) {
-  const raw = zone.rows.flatMap((r) => r.seats.map((s) => pos.get(s.seat_id)));
+export function zoneLayout(rows, plan) {
+  const raw = rows.flatMap((r) => r.seats.map((s) => [s.x, s.y]));
   const cx = raw.reduce((sum, p) => sum + p[0], 0) / raw.length;
   const cy = raw.reduce((sum, p) => sum + p[1], 0) / raw.length;
   const facing = Math.atan2(plan.focus[1] - cy, plan.focus[0] - cx);
@@ -116,8 +119,8 @@ export function zoneLayout(zone, { plan, pos }) {
 
   const seats = [];
   const labels = [];
-  for (const r of zone.rows) {
-    const placed = r.seats.map((s) => ({ seat: s, p: rotate(pos.get(s.seat_id)) }));
+  for (const r of rows) {
+    const placed = r.seats.map((s) => ({ seat: s, p: rotate([s.x, s.y]) }));
     seats.push(...placed);
     // The label of the row goes before the first seat, in the direction of the row.
     const [a, b] = [placed[0].p, placed[1]?.p ?? [placed[0].p[0] + 1, placed[0].p[1]]];

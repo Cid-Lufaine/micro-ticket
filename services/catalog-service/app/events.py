@@ -19,6 +19,7 @@ from ticketguard_common.errors import ProblemError, not_found
 from ticketguard_common.messaging.envelope import Envelope
 from ticketguard_common.messaging.sql import add_to_outbox
 
+from .layouts import outline
 from .models import Event, EventZonePrice, Venue, Zone
 
 PRODUCER = "catalog-service"
@@ -154,6 +155,7 @@ def _status_message(event: Event) -> Envelope:
 class EventService:
     def __init__(self, sessions: async_sessionmaker[AsyncSession]):
         self.sessions = sessions
+        self._sections: dict[uuid.UUID, dict[str, dict]] = {}
 
     async def create(self, owner_id: str, body: EventCreate) -> dict:
         async with self.sessions() as session:
@@ -347,6 +349,25 @@ class EventService:
             if event is None or event.status == "DRAFT":
                 raise not_found("Event not found.")
             return event
+
+    async def sections(self, event_id: uuid.UUID) -> dict[str, dict]:
+        """zone_id -> outline and seats on sale. Reading them needs the whole layout, which does not change once the
+        event is published: it is read once per event and instance."""
+        if event_id not in self._sections:
+            event = await self.public(event_id, layout=True)
+            blocked = set(event.blocked_seats)
+            if len(self._sections) >= 1000:
+                self._sections.clear()
+            self._sections[event_id] = {z.zone_id: {
+                "outline": outline(z.layout),
+                "on_sale": sum(s["seat_id"] not in blocked for r in z.layout for s in r["seats"])}
+                for z in event.venue.zones}
+        return self._sections[event_id]
+
+    async def zone_layout(self, venue_id: uuid.UUID, zone_id: str) -> list:
+        async with self.sessions() as session:
+            return (await session.execute(select(Zone.layout).where(
+                Zone.venue_id == venue_id, Zone.zone_id == zone_id))).scalar_one()
 
     async def venue(self, venue_id: uuid.UUID) -> Venue | None:
         """One venue with its layout. Only that one: together they are too large to load (75,000 seats)."""

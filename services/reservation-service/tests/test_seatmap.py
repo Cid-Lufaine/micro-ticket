@@ -39,3 +39,14 @@ async def test_unknown_event_or_different_header(make):
     assert r.status_code == 422 and r.json()["code"] == "event_mismatch"
     r = await e.clients[0].get(f"/v1/seat-map/{e.id}", headers={"X-Event-ID": e.id})
     assert r.status_code == 401
+
+
+async def test_only_the_seats_of_one_zone(make):
+    e = await make(seat_map_cache_sec=60)
+    await e.publish(zones=2)
+    await e.held(S[:1])
+    async def zone(zone_id):
+        return await e.clients[0].get(f"/v1/seat-map/{e.id}", headers=e.headers(uid()), params={"zone_id": zone_id})
+    assert (await zone("Z1")).json()["unavailable"] == [S[0]]
+    assert (await zone("Z2")).json()["unavailable"] == []  # its own answer, not the one kept for Z1
+    assert (await zone("Z9")).status_code == 404

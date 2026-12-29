@@ -31,6 +31,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M15 | Lint in CI; database backup and restore script | N9 | Mario | ✅ | 2026-12-29 |
 | M16 | reservation performance (proposals in `results.md` §5) | G9 | Mario | ✅ | 2026-12-29 |
 | M17 | Venue of 20,000 seats in each city, with its events | N10 | Mario | ✅ | 2026-12-29 |
+| M18 | The map shows how full each section is; the seats are sent only for the chosen one | — | Mario | ✅ | 2026-12-29 |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ✅ | 2026-12-28 |
 | K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ✅ | 2026-12-29 |
 | K3 | Web client: shared header and helpers | G6 | mike | ✅ | 2026-12-28 |
@@ -68,6 +69,8 @@ translation: tell Mario before rebasing it.
 
 6. **New after the tag `v1.2.0`** (M17): a venue of 20,000 seats in each city and three events in them (World Tour, Northern Rock Fest, Latin
    Legends). The next `start.cmd` adds them to your data by itself.
+7. **`web-client` changed again** (M18): the venue map draws one shape per section, and `loadEvent` no longer brings the seats: use `loadZone`.
+   `seatIndex` is gone and `seatLabel` takes the event.
 
 **What is left, and needs people**
 

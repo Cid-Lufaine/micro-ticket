@@ -114,20 +114,21 @@ export function queueOpensAt(event) {
 }
 
 /**
- * The event as the purchase screens use it: catalog's event plus its plan (zones with rows, seat coordinates
- * and prices; seats kept off sale). Throws ApiError 404 if it does not exist or is not published.
+ * The event as the purchase screens use it: catalog's event plus its plan, with the price, size and outline of each
+ * zone but not its seats, which come from loadZone. Throws ApiError 404 if it does not exist or is not published.
  */
 export async function loadEvent(id) {
-  const [e, plan] = await Promise.all([publicGet(`/v1/events/${id}`), publicGet(`/v1/events/${id}/plan`)]);
-  const offSale = plan.blocked_seats || [];
+  const [e, plan] = await Promise.all([publicGet(`/v1/events/${id}`), publicGet(`/v1/events/${id}/plan?view=sections`)]);
   return {
     event_id: e.id, name: e.title, genre: e.genre, status: e.status, city: e.venue.city,
-    venue_name: e.venue.name, venue_class: e.venue.venue_class, capacity: e.venue.capacity - offSale.length,
+    venue_name: e.venue.name, venue_class: e.venue.venue_class, capacity: plan.zones.reduce((sum, z) => sum + z.on_sale, 0),
     starts_at: e.starts_at, sale_opens_at: e.sale_opens_at, queue_opens_at: e.queue_opens_at,
     cancellation_window_hours: e.cancellation_window_hours,
-    zones: plan.zones, plan: plan.plan, off_sale: offSale,
+    zones: plan.zones, plan: plan.plan,
   };
 }
+/** Seats of one zone: { rows, off_sale, unavailable }. The state is indicative. */
+export const loadZone = (event, zone) => publicGet(`/v1/events/${event}/zones/${encodeURIComponent(zone)}/seatmap`);
 
 // --- auth-service session (SAD 4.5): 15 min access token, 7-day refresh token ---
 
@@ -497,19 +498,11 @@ export function countdown(node, until, onEnd) {
 export const money = (m) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: m.currency })
   .format(m.amount_minor / 100);
 
-/** Index of the plan: seat_id → zone, row and number. */
-export function seatIndex(event) {
-  const index = new Map();
-  for (const zone of event.zones) {
-    for (const row of zone.rows) {
-      for (const s of row.seats) index.set(s.seat_id, { ...s, zone, row });
-    }
-  }
-  return index;
-}
-export function seatLabel(index, id) {
-  const s = index.get(id);
-  return s ? `${s.zone.name}, row ${s.row.row_id.split('-R')[1] ?? s.row.row_id}, seat ${s.number}` : id;
+/** "Section 101, row 05, seat 12". catalog builds every seat_id as zone-Rrow-Sseat. */
+export function seatLabel(event, id) {
+  const [, zoneId, row, seat] = /^(.+)-R([^-]+)-S(\d+)$/.exec(id) || [];
+  const zone = event.zones.find((z) => z.zone_id === zoneId);
+  return zone ? `${zone.name}, row ${row}, seat ${Number(seat)}` : id;
 }
 /** Name of the user or one of their friends (profile-service); anyone else shows a short id. */
 export function personName(user, id) {
