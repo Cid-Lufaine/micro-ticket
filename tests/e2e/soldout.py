@@ -38,13 +38,16 @@ def main():
             plan = manager("GET", f"/v1/venues/{venue['id']}/plan").json()
             seats = [s["seat_id"] for z in plan["zones"] for r in z["rows"] for s in r["seats"]]
             now = datetime.now(UTC)
-            starts = (now + timedelta(days=400 + uuid.uuid4().int % 3000)).replace(hour=20)
-            r = manager("POST", "/v1/manager/events", {
-                "venue_id": venue["id"], "title": f"Sold-out check {now:%H:%M:%S}",
-                "event_date": starts.date().isoformat(), "starts_at": starts.isoformat(),
-                "sale_opens_at": (now + timedelta(seconds=1)).isoformat(), "queue_opens_at": now.isoformat(),
-                "prices": [{"zone_id": z["zone_id"], "amount_minor": 10_000} for z in plan["zones"]],
-                "blocked_seats": seats[1:]}, Content_Type="application/json")
+            for _ in range(5):  # 409: another event already has that venue and day (R13)
+                starts = (now + timedelta(days=400 + uuid.uuid4().int % 3000)).replace(hour=20)
+                r = manager("POST", "/v1/manager/events", {
+                    "venue_id": venue["id"], "title": f"Sold-out check {now:%H:%M:%S}",
+                    "event_date": starts.date().isoformat(), "starts_at": starts.isoformat(),
+                    "sale_opens_at": (now + timedelta(seconds=1)).isoformat(), "queue_opens_at": now.isoformat(),
+                    "prices": [{"zone_id": z["zone_id"], "amount_minor": 10_000} for z in plan["zones"]],
+                    "blocked_seats": seats[1:]}, Content_Type="application/json")
+                if r.status != 409:
+                    break
             need(r.status == 201, "an event with one seat on sale")
             event = r.json()["id"]
             manager("POST", f"/v1/manager/events/{event}/publish")
