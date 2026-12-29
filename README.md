@@ -252,7 +252,14 @@ Follow this sequence when a route returns `503 service_unavailable`, latency spi
    ```
    Traefik stops routing to unhealthy replicas within a few seconds and resumes traffic once `/health/ready` passes.
 
-### 3. Normal stop (`down`) vs. destructive reset (`down -v`)
+### 3. Updating a service and rolling back
+
+`bash scripts/upgrade_rollback.sh catalog-service` (or `reservation-service`) goes from one tagged version to the next and back
+with traffic running, and fails if a request gets a 5xx or an invariant breaks. The version of each service is
+`CATALOG_VERSION` / `RESERVATION_VERSION` in `.env`. Procedure, rules for migrations and results:
+[`docs/experiment-5-upgrade.md`](docs/experiment-5-upgrade.md).
+
+### 4. Normal stop (`down`) vs. destructive reset (`down -v`)
 
 | Operation | Command | Effect on data (volumes) | When to use |
 |---|---|---|---|

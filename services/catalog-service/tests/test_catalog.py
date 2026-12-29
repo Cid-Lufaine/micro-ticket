@@ -390,6 +390,15 @@ async def test_old_availability_is_stale_and_the_seat_map_shows_taken_seats(api)
     assert seats["as_of"] is None and seats["unavailable"] == [third]
 
 
+async def test_city_name_also_for_events_created_by_the_previous_version(api):
+    event = await api.create()
+    assert event["city_name"] == event["venue"]["city"]
+    async with api.sessions.begin() as session:  # what version 1.0.0 leaves
+        await session.execute(text("UPDATE events SET city_name = NULL WHERE id = :e"), {"e": event["id"]})
+    r = await api.http.get(f"/v1/manager/events/{event['id']}", headers=api.manager)
+    assert r.json()["city_name"] == event["venue"]["city"]
+
+
 async def test_a_newer_database_does_not_stop_this_version():
     """Update and rollback (SAD 4.7): migrations only add, so the previous version serves with the next schema."""
     migrations = Path(package.__file__).parent / "migrations"
