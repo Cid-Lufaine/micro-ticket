@@ -611,7 +611,7 @@ paths:
                 token: {type: string}
       responses:
         '200':
-          description: Approved (70 %) or declined (30 %) after 100–500 ms
+          description: Approved (80 %) or declined (20 %) after 100–500 ms
           content: {application/json: {schema: {$ref: '#/components/schemas/PspCharge'}}}
         '503': {$ref: '#/components/responses/Unavailable'}
 

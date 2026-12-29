@@ -133,7 +133,7 @@ One more event with seats taken, in any type of venue:
 The seeder also writes `scripts/out/demo/demo.json` (accounts, friends, events) for the verifiers and e2e tests;
 the web client does not use it.
 No emails are sent: the password-reset link is written to the auth-service log
-(`docker logs ticketguard-platform-auth-service-1 2>&1 | grep reset.html`). The PSP approves 70 % of charges;
+(`docker logs ticketguard-platform-auth-service-1 2>&1 | grep reset.html`). The PSP approves 80 % of charges;
 `bash scripts/run.sh psp --approval-rate 1` approves everything, `--reset` restores it.
 
 **Famous people.** The start also creates famous users and artist managers up to 500 accounts (`SEED_USERS=500`), among them the quick

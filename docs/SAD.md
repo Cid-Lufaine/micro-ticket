@@ -81,7 +81,7 @@ The platform answers the scalping problem with three mechanisms:
 | R8 | Virtual queue: opens before sale (default 15 min); max 3× capacity; admission pass per user/event; max 3 failed attempts before re-queuing | queue |
 | R9 | Holding seats keeps them for 10 min; expiry can be extended by at most 120 s during payment | reservation |
 | R10 | A hold that ends due to the user (expired, declined, cancelled) counts as one failed attempt; platform failures do not count | reservation, queue |
-| R11 | Sale confirmed only with successful payment; simulator approves 70%, declines 30% | reservation, payment |
+| R11 | Sale confirmed only with successful payment; simulator approves 80%, declines 20% (IMP-54) | reservation, payment |
 | R12 | Only the holder can cancel a ticket, up to 48 h before the event; seat returns to inventory, full refund | reservation, payment |
 | R13 | One event per venue per day; manager can only manage own events (others → 404) | catalog, reservation |
 | R14 | Prices only changeable while PAUSED or DRAFT; pausing only until 48 h before event | catalog, reservation |
@@ -277,7 +277,7 @@ Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 12
 
 | Container (stack) | Instances | Networks | Memory limit | Notes |
 |-------------------|-----------|----------|-------------|-------|
-| traefik (platform) | 1 | edge | @TRAEFIK@ | TLS, per-IP rate limiting |
+| traefik (platform) | 1 | edge | 512 MB | TLS, per-IP rate limiting |
 | api-gateway (platform) | 2 | edge, app, link | 512 MB each | Per-account limits, routing by path + X-Event-ID |
 | web-client (platform) | 1 | edge | 64 MB | Static files (nginx) |
 | catalog-service (platform) | 2 / 1,2,4 | app, catalog data | 256 MB each | Stateless; scaled with --scale |
@@ -296,7 +296,7 @@ Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 12
 | reservation-worker (event) | 1 | event, link | 256 MB | Same image, `ROLE=worker`: consumer, outbox relay, expiry, reconciler, availability |
 | reservation_db (event) | 1 | event | 1 GB | PostgreSQL 16; event's own DB |
 
-Memory limits: ~7.5 GB total (caps); expected use ~4 GB.
+Memory limits: 9.6 GiB total (caps, 33 containers); 1.8 GiB in use at rest.
 
 **Trust boundaries:**
 
@@ -478,7 +478,7 @@ All public and internal APIs are HTTP/JSON, specified in OpenAPI 3.1 (`contracts
 | GET /internal/v1/payments/{paymentId} | Service | Payment state |
 | GET /internal/v1/payments?idempotency_key= | Service | Resolves uncertain results |
 | POST /internal/v1/payments/{paymentId}/refunds | Service | Idempotent refund |
-| POST /psp/charges (psp-sim) | Internal network | Simulated charge: 70% approved, 30% declined, 100–500 ms delay |
+| POST /psp/charges (psp-sim) | Internal network | Simulated charge: 80% approved, 20% declined, 100–500 ms delay |
 
 ### 3.3 Executable Examples
 
@@ -749,5 +749,4 @@ Details of version 1.5 that were not built, found in the audit of 2026-12-29 (`.
 messages in the DLQ (the metric is on the dashboard and the README explains how to look at them); the deny list to block an account at once
 (its token is valid for up to 15 min); a maximum request size and a cap of simultaneous requests per instance (there are limits per IP, per
 account and of database connections); a 504 from the gateways after 5 s (the web client applies the 5 s); the metric
-`availability_staleness_seconds` (the age is measured in E7); images for arm64; friends by internal code (only by email); and, in E2, the
-normal load and the catalogue with 4 instances.
+`availability_staleness_seconds` (the age is measured in E7); images for arm64; and friends by internal code (only by email).

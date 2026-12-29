@@ -349,7 +349,7 @@ async def run(phase: str) -> None:
     try:
         await {"main": main_phase, "down": down_phase, "recover": recover_phase}[phase]()
     finally:
-        await faults(mode="normal", approval_rate=0.7)
+        await faults(mode="normal", approval_rate=0.8)
 
 
 if __name__ == "__main__":

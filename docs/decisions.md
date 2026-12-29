@@ -97,6 +97,7 @@ already accepted goes on and does not count for the cap until it ends.
 | queue-service consumes `friendship.*` and `ticket.issued` (IMP-48) | Broker topology |
 | `GET /v1/beneficiaries/{eventId}` (IMP-49) | Additive, SAD 3.2 |
 | Event `event.sold_out` (reservation → queue); reason `SOLD_OUT` in `admission.ended` and `QueueEntry`; error `409 sold_out` when joining (IMP-53) | Additive, SAD 3.2 and 3.4; migration 0007 |
+| `POST /psp/charges`: approved 80 %, declined 20 % (IMP-54) | Only the default of the simulator, SAD 3.2 and R11 |
 | Integration (2026-12-28): catalog-service routes in the OpenAPI (`/v1/cities`, `/v1/venues`, `/v1/venues/{id}/plan`, `/v1/events/...`, `/v1/manager/events`) | Additive, SAD 3.2 |
 | Integration: profile-service routes in the OpenAPI (`/v1/profile/me`, `/v1/friends/...`) | Additive, SAD 3.2 |
 | Integration: error codes `invalid_cursor`, `venue_not_found`, `zone_not_found`, `seat_not_found`, `price_missing`, `venue_date_taken`, `event_published`, `profile_not_found`, `friend_limit_reached` | Additive, SAD 3.2 |
@@ -324,6 +325,10 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   While a seat is held the queue goes on: if that payment fails, the seat is for the next person. If a holder cancels a ticket, the message is
   sent again with `sold_out: false` and the queue opens. It is a message of its own, and not `availability.*`, because those carry the list of taken
   seats of every zone each few seconds and queue-service is the most loaded service.
+- **IMP-54. The payment simulator approves 80 % of the charges** (R11 said 70 %). Asked for by the owner to help the sell-out test (E1 e, M17)
+  reach the last ticket and so check the end of the queue (R19) under load. With three attempts per pass, 97.3 % of the buyers ended up paying
+  at 70 % and 99.2 % do at 80 %. It does not remove the other cause seen in E1 e: payments answered `503 payment_unavailable` by the circuit
+  breaker. Results up to 2026-12-29 were measured at 70 %. An existing `.env` needs `PSP_APPROVAL_RATE=0.8`.
 - **IMP-52. What a friend request reveals.** Nothing about the recipient: the 202 and `daily_sent` are the same if the request is
   unanswered, expired or rejected. So, after 24 h, asking again always counts: an unanswered request is renewed (same row, new dates)
   and a rejected one is created again.

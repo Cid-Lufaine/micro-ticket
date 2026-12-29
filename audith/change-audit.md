@@ -3,6 +3,10 @@
 Date: 2026-12-29 · Compared: `Software Architecture Document - Event Ticketing Platform.md` (this folder, SAD **v1.5**, the one delivered to
 the professor) against `main` at commit `8847400`.
 
+> **Changes after this audit (same day).** There are now 18 events on start again (P3), a new rule R19 with its message `event.sold_out` (the end of the
+> queue when everything is sold) and a payment simulator at 80 % approval (IMP-54). The points of 7.3 are corrected and F1 to F8 declared in the SAD, and F6
+> was measured. The rest of this report describes commit `8847400`.
+
 ## 1. Summary
 
 **The architecture we promised is the one we built.** The six services, their data ownership, the virtual queue, the atomic seat assignment and

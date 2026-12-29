@@ -35,7 +35,7 @@ bash scripts/verify_access.sh
   - An active hold (`hold1`) owned by Ana (`Z1-R01-S01`).
   - A confirmed paid order (`order_id`) bought by Ana with two tickets: `ana_ticket` (`holder=Ana, payer=Ana`) and `bruno_ticket` (`holder=Bruno, payer=Ana`).
   - A pending friend request sent by Ana to the disposable user.
-- `psp-sim` approval rate is temporarily set to `1.0` for deterministic checkout and restored to `0.7` in a `finally` block.
+- `psp-sim` approval rate is temporarily set to `1.0` for deterministic checkout and restored to `0.8` in a `finally` block.
 
 ---
 

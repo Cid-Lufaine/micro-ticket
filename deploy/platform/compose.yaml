@@ -219,7 +219,7 @@ services:
     image: ticketguard/psp-sim:0.1.0
     build: {context: ../.., dockerfile: services/psp-sim/Dockerfile}
     environment:
-      PSP_APPROVAL_RATE: ${PSP_APPROVAL_RATE:-0.7}
+      PSP_APPROVAL_RATE: ${PSP_APPROVAL_RATE:-0.8}
       PSP_DELAY_MIN_MS: ${PSP_DELAY_MIN_MS:-100}
       PSP_DELAY_MAX_MS: ${PSP_DELAY_MAX_MS:-500}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
