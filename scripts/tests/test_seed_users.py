@@ -35,7 +35,30 @@ def test_build_users_reaches_500_without_collisions():
     assert not ({u["name"] for u in users} & core_names)
     assert all(EMAIL_RE.match(e) and e.isascii() and e == e.lower() for e in emails)
     assert "alice@ticketguard.test" in emails
-    assert sum(1 for u in users if u["role"] == "manager") >= 2
+    for quick in (
+        "checo.perez@ticketguard.test",
+        "lionel.messi@ticketguard.test",
+        "albert.einstein@ticketguard.test",
+        "peter.parker@ticketguard.test",
+        "queen@ticketguard.test",
+        "daft.punk@ticketguard.test",
+    ):
+        assert quick in emails
+    assert sum(1 for u in users if u["role"] == "manager") >= 12
+
+
+def test_split_recent_friends_produces_both_eligible_and_recent():
+    core_emails = {p["email"] for p in _core_people()}
+    users = seed_users.build_users(500 - len(core_emails), core_emails)
+    for idx, u in enumerate(users):
+        u["user_id"] = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"seed-user-{idx}"))
+    adj, _, _ = seed_users.build_social_graph(users)
+    eligible, recent = seed_users.split_recent_friends(adj, users)
+    checo = next(u for u in users if u["email"] == "checo.perez@ticketguard.test")
+    assert len(eligible[checo["user_id"]]) >= 12
+    assert len(recent[checo["user_id"]]) >= 6
+    assert set(eligible[checo["user_id"]]).isdisjoint(recent[checo["user_id"]])
+    assert set(eligible[checo["user_id"]]) | set(recent[checo["user_id"]]) == set(adj[checo["user_id"]])
 
 
 def test_build_social_graph_respects_r4_limit_and_symmetry():

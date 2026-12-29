@@ -2,12 +2,14 @@
 
 R4 asks a friendship to exist 24 h before the sale opens, and the demo's sales open minutes after start-up, so
 friendships made through the API at start-up could not be used. This command writes them in profile-service's
-own database dated --since-days ago and publishes friendship.created through the outbox, like an accepted request.
+own database dated --since-days ago (for `friends`, >= 24 h eligible) and --recent-hours ago (for
+`recent_friends`, < 24 h too recent so R4 blocking can also be tested), publishing `friendship.created`
+through the outbox like an accepted request.
 
-Run by the one-shot `profile-demo-seed` container after the seeder, which writes the friend lists to demo.json
-(each profile's `friends`). Never part of a real deployment. Idempotent: an existing friendship is left as is.
+Run by the one-shot `profile-demo-seed` container after the seeder, which writes the friend lists to demo.json.
+Never part of a real deployment. Idempotent: an existing friendship is left as is.
 
-  python -m app.demo_seed /demo/demo.json [--since-days 30]
+  python -m app.demo_seed /demo/demo.json [--since-days 30] [--recent-hours 4]
 """
 import argparse
 import asyncio
@@ -26,11 +28,11 @@ INSERT = text(
     "ON CONFLICT (user_a_id, user_b_id) DO NOTHING RETURNING friendship_id")
 
 
-def pairs_from_demo(demo: dict) -> set[tuple[uuid.UUID, uuid.UUID]]:
+def pairs_from_demo(demo: dict, field: str = "friends") -> set[tuple[uuid.UUID, uuid.UUID]]:
     """Ordered pairs (user_a_id < user_b_id), as the table stores them."""
     pairs = set()
     for person in demo["profiles"]:
-        for friend in person.get("friends", []):
+        for friend in person.get(field, []):
             a, b = sorted((uuid.UUID(person["user_id"]), uuid.UUID(friend)))
             if a != b:
                 pairs.add((a, b))
@@ -50,20 +52,29 @@ async def seed_friendships(session: AsyncSession, pairs: set, since: datetime) -
     return created
 
 
-async def main(path: Path, since_days: int) -> None:
+async def main(path: Path, since_days: int, recent_hours: int = 4) -> None:
     from app.db import background, background_sessions  # settings are read only when run
 
-    pairs = pairs_from_demo(json.loads(path.read_text(encoding="utf-8")))
-    since = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(days=since_days)
+    demo = json.loads(path.read_text(encoding="utf-8"))
+    pairs = pairs_from_demo(demo, "friends")
+    recent_pairs = pairs_from_demo(demo, "recent_friends") - pairs
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    since = now - timedelta(days=since_days)
+    recent_since = now - timedelta(hours=recent_hours)
     async with background_sessions() as session:
         created = await seed_friendships(session, pairs, since)
+        created_recent = await seed_friendships(session, recent_pairs, recent_since) if recent_pairs else 0
     await background.dispose()
-    print(f"Demo friendships: {created} created, {len(pairs) - created} already present (since {_iso(since)}).")
+    print(
+        f"Demo friendships: {created} eligible created ({len(pairs) - created} already present, since {_iso(since)}); "
+        f"{created_recent} recent (<24h) created ({len(recent_pairs) - created_recent} already present, since {_iso(recent_since)})."
+    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="python -m app.demo_seed")
     parser.add_argument("demo", type=Path)
     parser.add_argument("--since-days", type=int, default=30)
+    parser.add_argument("--recent-hours", type=int, default=4)
     args = parser.parse_args()
-    asyncio.run(main(args.demo, args.since_days))
+    asyncio.run(main(args.demo, args.since_days, args.recent_hours))

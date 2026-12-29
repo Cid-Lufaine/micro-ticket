@@ -405,6 +405,7 @@ services:
       AUTH_URL: http://auth-service:8000
       CATALOG_URL: http://catalog-service:8000
       PROFILE_URL: http://profile-service:8000
+      SEED_USERS: ${SEED_USERS:-500}
     volumes: ["../../scripts:/scripts:ro", "../../contracts:/contracts:ro", "../../scripts/out/demo:/demo"]
     networks: [app]
     logging: *logging
@@ -415,7 +416,7 @@ services:
       rabbitmq: {condition: service_healthy}
 
   # Demo only: the friendships listed by the seeder in demo.json, dated 30 days ago so R4 (24 h before the sale)
-  # lets the demo's friends be chosen at once. profile-service writes its own database and publishes
+  # lets the demo's friends be chosen at once (and a few of the famous users' 4 hours ago, to show R4 blocking them). profile-service writes its own database and publishes
   # friendship.created through its outbox. Idempotent; runs after the seeder on every start.
   profile-demo-seed:
     image: ticketguard/profile-service:0.1.0

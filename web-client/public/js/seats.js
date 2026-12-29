@@ -32,6 +32,7 @@ const REASON = {
   has_seat: 'already has a ticket', friendship_too_recent: 'friends for less than 24 h', not_friend: 'not listed as a friend',
 };
 let busy = false;
+let listed = ''; // what the list of chosen seats shows
 
 if (!session.pass) location.replace('/queue.html');
 
@@ -240,13 +241,15 @@ function renderZone() {
   show('zone-map', true);
 }
 
-function render() {
-  for (const b of $('rows').querySelectorAll('.seat')) {
-    const on = chosen.includes(b.id);
-    b.setAttribute('aria-pressed', on);
-    b.setAttribute('aria-label', `${b.title}: ${b.disabled ? 'not free' : on ? 'chosen' : 'free'}`);
-  }
-  $('count').textContent = `${chosen.length}/${MAX}`;
+/**
+ * The chosen seats with their menu of people. Built again only when something in it changed: replacing a menu
+ * closes it, and the answers that arrive every REFRESH_MS usually bring nothing new.
+ */
+function renderList() {
+  const shown = JSON.stringify([busy, chosen, [...people], candidates().map((p) => [p, blocked(p)])]);
+  if (shown === listed) return;
+  listed = shown;
+  const focused = $('list').contains(document.activeElement) ? document.activeElement.name : null;
   $('list').replaceChildren(...chosen.map((id) => {
     const select = el('select', { name: id });
     select.setAttribute('aria-label', `Person for ${seatLabel(event, id)}`);
@@ -264,6 +267,17 @@ function render() {
     select.onchange = () => { people.set(id, select.value); render(); };
     return el('li', {}, el('span', { textContent: seatLabel(event, id) }), select);
   }));
+  if (focused) $('list').querySelector(`select[name="${CSS.escape(focused)}"]`)?.focus();
+}
+
+function render() {
+  for (const b of $('rows').querySelectorAll('.seat')) {
+    const on = chosen.includes(b.id);
+    b.setAttribute('aria-pressed', on);
+    b.setAttribute('aria-label', `${b.title}: ${b.disabled ? 'not free' : on ? 'chosen' : 'free'}`);
+  }
+  $('count').textContent = `${chosen.length}/${MAX}`;
+  renderList();
   show('empty', chosen.length === 0);
   const total = chosen.reduce((sum, id) => sum + seats.get(id).zone.price.amount_minor, 0);
   $('total').textContent = money({ amount_minor: total, currency: 'MXN' });

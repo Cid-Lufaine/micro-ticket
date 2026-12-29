@@ -240,9 +240,9 @@ def auto() -> None:
     write({"generated_at": iso(now), "events": events,
            "profiles": [*core_profiles, *extra_profiles]})
     total_profiles = len(core_profiles) + len(extra_profiles)
-    total_friendships = friendships + sum(len(p["friends"]) for p in extra_profiles) // 2
+    total_friendships = friendships + sum(len(p["friends"]) + len(p["recent_friends"]) for p in extra_profiles) // 2
     print(f"Created {total_profiles} accounts (password {PASSWORD}) and {len(events)} events published by "
-          f"catalog-service; {total_friendships} friendships (30 days old) follow from profile-demo-seed.")
+          f"catalog-service; {total_friendships} friendships follow from profile-demo-seed.")
     for e in events:
         print(f"  {e['name']} ({e['city']}, {e['plan']['shape']}): {e['capacity']} on sale, "
               f"{len(e['off_sale'])} taken; opens {e['sale_opens_at']}")

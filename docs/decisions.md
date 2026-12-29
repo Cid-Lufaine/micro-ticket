@@ -308,14 +308,15 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   six demo events part of the seats are already taken (M20: up to 90% next to the stage and in the cheapest zones, from 5% in
   the rest, so that the map shows its whole gradient; `demand` in `scripts/catalog.py`): they do not go on sale (they are not in `event.published`). The test
   events (`seeder event`, `new-event.sh`) are complete, because the e2e tests choose fixed seats.
-- **IMP-49. Which events start with seats taken.** While there is no authorised final version, every event made by a script is a
+- **IMP-50. Which events start with seats taken.** While there is no authorised final version, every event made by a script is a
   test one and starts with seats taken by demand (`scripts/occupancy.py`): those of the seeder and the concerts of
   `seed_events_tickets.py`. The exception is `seeder event` without `--occupied`, because the e2e tests choose fixed seats. An event that a
   manager creates in the web console starts empty: the console never sends `blocked_seats` (a test of catalog checks that
   without them every seat goes on sale). The real events of the final version will be created that way.
-- **IMP-50. `seed_famous_db.py` writes straight into the databases of auth and profile** (demo tool, by hand, never part of the start).
-  It is an exception to "each service owns its data", like `profile-demo-seed`: friendships made through the API would be dated now
-  and R4 would reject them. It also creates the database `artists` in the server of profile; no service reads it.
+- **IMP-51. Demo users through the services.** The seeder creates the accounts, profiles and requests with the APIs of auth and profile.
+  Only the friendships are written by profile-service itself (`profile-demo-seed`), because through the API they would be dated now:
+  `friends` are 30 days old and `recent_friends` 4 hours, so that R4 can be seen working. The recent ones become valid
+  with time, for sales that open 24 h after them.
 - **IMP-48. Notices about friends in the queue.** Whoever waits in the queue learns that a friend is already choosing seats
   (they can buy the ticket: the user stays in the queue) and that a friend bought them a ticket (they can leave or stay to
   buy for other friends). So as not to load reservation's database with the polling of the queue (the SAD leaves that
