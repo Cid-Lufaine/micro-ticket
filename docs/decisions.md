@@ -132,6 +132,7 @@ already accepted goes on and does not count for the cap until it ends.
 | M17 (Mario, 2026-12-29): `Venue.shape` also takes `grand_stadium`, the venue of 20,000 seats of SAD 1.1, one per city. With data already present the seeder adds only the demo events that are missing | SAD 1.1, completed; contract, additive |
 | M18 (Mario, 2026-12-29): `GET /v1/events/{id}/plan?view=sections` (outline, price and seats on sale of each zone, without the seats), `off_sale` in the seat map of a zone, and `zone_id` in `GET /v1/seat-map/{id}`. Without the parameters the answers are the same as before | IMP-46 and IMP-47, completed; contract, additive |
 | M19 (Mario, 2026-12-29): `shape` in `GET /v1/events` (type of venue). `venue_class` stays, but class A holds two types (`stadium` and `grand_stadium`), so the shop filters by `shape`. The shop always sends `from`: today in venue time (UTC-6) unless a later day is chosen | contract, additive |
+| M20 (Mario, 2026-12-29): new rule R16, no ticket is sold once the event has started. `POST /v1/holds` answers `409 sale_not_open` from `starts_at` on, without waiting for `CLOSED`; `expires_at` of a hold is never later than `starts_at`; creating an event in the past answers `422 validation_error`, and publishing or resuming one that has started `409 invalid_transition`. No new codes or fields | Gap of the SAD (it said that CLOSED is automatic, not when) |
 
 ## Implementation decisions
 
@@ -301,7 +302,8 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   fan-shaped auditorium (about 2 thousand), elliptical stadium (about 5 thousand) and grand stadium (exactly 20,000: three tiers of
   18 sections with 18 rows, six prices; class A, like the stadium). The `x, y` coordinates of each seat and
   the plan (`plan`: stage, field and point they face) belong to the catalogue; `event.published` does not carry them. In the
-  six demo events 20% of the seats are already taken: they do not go on sale (they are not in `event.published`). The test
+  six demo events part of the seats are already taken (M20: up to 90% next to the stage and in the cheapest zones, from 5% in
+  the rest, so that the map shows its whole gradient; `demand` in `scripts/catalog.py`): they do not go on sale (they are not in `event.published`). The test
   events (`seeder event`, `new-event.sh`) are complete, because the e2e tests choose fixed seats.
 - **IMP-48. Notices about friends in the queue.** Whoever waits in the queue learns that a friend is already choosing seats
   (they can buy the ticket: the user stays in the queue) and that a friend bought them a ticket (they can leave or stay to

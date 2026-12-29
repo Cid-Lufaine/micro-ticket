@@ -37,7 +37,7 @@ function cheapest(zones) {
 function state(e) {
   if (e.status === 'PAUSED') return { text: 'Sale paused', cls: '' };
   if (e.status === 'CANCELLED') return { text: 'Cancelled', cls: 'ended' };
-  if (e.status === 'CLOSED') return { text: 'Sale closed', cls: 'ended' };
+  if (e.status === 'CLOSED' || Date.parse(e.starts_at) <= Date.now()) return { text: 'Sale closed', cls: 'ended' };
   if (Date.parse(e.sale_opens_at) <= Date.now()) return { text: 'On sale', cls: 'open', buy: true };
   return { text: 'Coming soon', cls: '', buy: true };
 }

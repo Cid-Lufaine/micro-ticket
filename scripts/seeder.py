@@ -40,7 +40,7 @@ UNVERIFIED = {"name": "Samuel (unverified)", "email": f"unverified@{DOMAIN}", "r
               "verified": False}
 # Part of each demo venue already taken at the start (IMP-47): it does not go on sale and the map draws it taken.
 # The test events (seeder event, new-event.sh) are complete: the e2e tests choose fixed seats.
-OCCUPIED_SHARE = 0.2
+# How many in each zone: catalog.demand.
 
 
 def email(name: str) -> str:
@@ -140,7 +140,7 @@ def wait_profile(profile: httpx.Client, token: str) -> None:
 
 
 def catalog_event(catalog: httpx.Client, token: str, name: str, city: str, shape: str, opens: datetime,
-                  genre: str = "other", occupied_share: float = OCCUPIED_SHARE,
+                  genre: str = "other", occupied: bool = True,
                   queue_opens: datetime | None = None) -> dict:
     """Created and published by the manager through catalog, which sends event.published. Part of each
     venue starts occupied (blocked_seats): it never goes on sale and the map paints it taken. The show is
@@ -148,7 +148,7 @@ def catalog_event(catalog: httpx.Client, token: str, name: str, city: str, shape
     venues = check(catalog.get("/v1/venues", params={"city": city}), 200).json()["items"]
     venue = next(v for v in venues if v["shape"] == shape)
     layout = check(catalog.get(f"/v1/venues/{venue['id']}/plan"), 200).json()
-    blocked = stub_catalog.occupied(layout["zones"], occupied_share, name) if occupied_share else set()
+    blocked = stub_catalog.occupied(layout["zones"], layout["plan"]["stage"], name) if occupied else set()
     prices = [{"zone_id": z["zone_id"], "amount_minor": z["default_price_minor"]} for z in layout["zones"]]
     for extra_days in range(366):
         starts = opens + timedelta(days=30 + extra_days)
@@ -247,8 +247,10 @@ def auto() -> None:
               f"{len(e['off_sale'])} taken; opens {e['sale_opens_at']}")
 
 
-def new_event(opens_in: int, city: str, queue_in: int | None = None) -> None:
-    """A test event in catalog (published by the demo manager), added first to demo.json."""
+def new_event(opens_in: int, city: str, queue_in: int | None = None, shape: str = TEST_SHAPE,
+              occupied: bool = False) -> None:
+    """A test event in catalog (published by the demo manager), added first to demo.json. With occupied it is one
+    more demo event, with seats already taken, and goes last: the tests use the first one."""
     if queue_in is not None and not 0 <= queue_in <= opens_in:
         sys.exit("The queue must open between now and the sale (0 <= queue <= sale).")
     demo = json.loads(DEMO.read_text(encoding="utf-8"))
@@ -264,9 +266,9 @@ def new_event(opens_in: int, city: str, queue_in: int | None = None) -> None:
         if match is None:
             sys.exit(f"Unknown city {city!r}; catalog has: {', '.join(c['id'] for c in cities)}.")
         manager = next(p["user_id"] for p in demo["profiles"] if p["role"] == "manager")
-        shown = catalog_event(catalog, token, name, match, TEST_SHAPE, now + timedelta(seconds=opens_in),
-                              "pop", occupied_share=0, queue_opens=queue_opens) | {"owner_id": manager}
-    demo["events"].insert(0, shown)
+        shown = catalog_event(catalog, token, name, match, shape, now + timedelta(seconds=opens_in),
+                              "pop", occupied=occupied, queue_opens=queue_opens) | {"owner_id": manager}
+    demo["events"].insert(len(demo["events"]) if occupied else 0, shown)
     write(demo)
     queue = shown["queue_opens_at"] or f"{QUEUE_DEFAULT_MIN} min before the sale"
     print(f"event_id={shown['event_id']} name={name} city={shown['city']} queue_opens_at={queue} "
@@ -282,11 +284,13 @@ def main() -> None:
     e.add_argument("--queue-in", type=int, help="seconds until the queue opens (default: "
                                                     f"{QUEUE_DEFAULT_MIN} min before the sale)")
     e.add_argument("--city", default="GDL", help="catalog city id or name (CDMX, MTY, GDL)")
+    e.add_argument("--shape", choices=stub_catalog.VENUES, default=TEST_SHAPE, help="type of venue")
+    e.add_argument("--occupied", action="store_true", help="with part of the seats already taken, as the demo events")
     args = parser.parse_args()
     if args.cmd == "auto":
         auto()
     else:
-        new_event(args.opens_in, args.city, args.queue_in)
+        new_event(args.opens_in, args.city, args.queue_in, args.shape, args.occupied)
 
 
 if __name__ == "__main__":

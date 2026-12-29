@@ -33,6 +33,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M17 | Venue of 20,000 seats in each city, with its events | N10 | Mario | ✅ | 2026-12-29 |
 | M18 | The map shows how full each section is; the seats are sent only for the chosen one | — | Mario | ✅ | 2026-12-29 |
 | M19 | Shop filters: the four types of venue, and only valid date ranges from today on | — | Mario | ✅ | 2026-12-29 |
+| M20 | Demo seats taken by demand (near the stage and cheapest first); R16: no sale once the event has started | — | Mario | ✅ | 2026-12-29 |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ✅ | 2026-12-28 |
 | K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ✅ | 2026-12-29 |
 | K3 | Web client: shared header and helpers | G6 | mike | ✅ | 2026-12-28 |

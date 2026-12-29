@@ -118,9 +118,14 @@ def test_seeder_demo_events_and_readable_emails():
 
 
 def test_part_of_the_demo_venue_starts_occupied():
-    zones, _ = catalog.venue("stadium")
+    zones, plan = catalog.venue("grand_stadium")
     every = {s["seat_id"] for z in zones for r in z["rows"] for s in r["seats"]}
-    off = catalog.occupied(zones, seeder.OCCUPIED_SHARE, "x")
-    assert off <= every and 0.17 < len(off) / len(every) < 0.23
-    assert catalog.occupied(zones, seeder.OCCUPIED_SHARE, "x") == off  # reproducible
-    assert seeder.OCCUPIED_SHARE == 0.2
+    off = catalog.occupied(zones, plan["stage"], "x")
+    assert off < every and 0.2 < len(off) / len(every) < 0.5
+    assert catalog.occupied(zones, plan["stage"], "x") == off  # reproducible
+    # Next to the stage (101, 118) and the cheapest (307-312) almost full; the end of the lowest tier, almost empty.
+    share = {z["zone_id"]: sum(s["seat_id"] in off for r in z["rows"] for s in r["seats"])
+             / sum(len(r["seats"]) for r in z["rows"]) for z in zones}
+    assert min(share[i] for i in ("101", "118", "309", "310")) > 0.7
+    assert max(share[i] for i in ("109", "110", "209", "210")) < 0.3
+    assert all(any(s["seat_id"] not in off for s in r["seats"]) for z in zones for r in z["rows"])

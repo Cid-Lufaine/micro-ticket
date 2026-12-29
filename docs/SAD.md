@@ -84,8 +84,9 @@ The platform answers the scalping problem with three mechanisms:
 | R13 | One event per venue per day; manager can only manage own events (others → 404) | catalog, reservation |
 | R14 | Prices only changeable while PAUSED or DRAFT; pausing only until 48 h before event | catalog, reservation |
 | R15 | Manager can cancel own event: queue closes, holds released, all sold tickets fully refunded | catalog, reservation, payment |
+| R16 | No ticket is sold once the event has started: the sale closes by itself at `starts_at`, a hold never outlives it, and a started event cannot be created, published or resumed. A payment already under way finishes | reservation (decides), catalog (closes the sale) |
 
-**Event sale states:** `DRAFT → ON_SALE ⇄ PAUSED → CANCELLED`; `CLOSED` set automatically; sold out is derived from availability.
+**Event sale states:** `DRAFT → ON_SALE ⇄ PAUSED → CANCELLED`; `CLOSED` set automatically when the event starts (R16); sold out is derived from availability.
 
 ### 1.4 Delivered Scope
 
@@ -256,7 +257,7 @@ Public traffic enters only through **Traefik** (TLS, per-IP rate limiting, balan
 | Order | PENDING_PAYMENT → PAID; PENDING_PAYMENT → PAYMENT_FAILED / EXPIRED_UNPAID; PENDING_PAYMENT → PAYMENT_UNCERTAIN → PAID / PAYMENT_FAILED / EXPIRED_UNPAID |
 | Payment | PENDING → SUCCEEDED / FAILED; SUCCEEDED → REFUNDED |
 | Ticket | ISSUED → CANCELLED |
-| Event sale status | DRAFT → ON_SALE ⇄ PAUSED; DRAFT/ON_SALE/PAUSED → CANCELLED; ON_SALE/PAUSED → CLOSED (automatic) |
+| Event sale status | DRAFT → ON_SALE ⇄ PAUSED; DRAFT/ON_SALE/PAUSED → CANCELLED; ON_SALE/PAUSED → CLOSED (automatic at `starts_at`; catalog looks every 30 s) |
 | Queue entry | WAITING → ADMITTED; WAITING → LEFT; ADMITTED → EXPIRED / DONE |
 
 ### 2.4 Deployment
@@ -718,6 +719,7 @@ Each decision, with its reason, is in [`decisions.md`](decisions.md). Integratio
 | Call to payment | 1.4 s per attempt | 1.2 s per attempt | Three attempts and their waits must fit in the 5 s of the client |
 | Prices | — | `event.prices_changed`; the price paid is kept per seat | R14 needs the new price in reservation, and refunds the old one |
 | Availability route | Redis and database in each query | Each instance reuses its last answer for 0.5 s | M1 at 1,000 queries per second |
+| End of the sale | `CLOSED` was automatic, without saying when | R16: at the start of the event, checked by reservation too | catalog closes within 30 s, or later if it or RabbitMQ is down; holds could be paid after the start |
 | Venues | Classes of 20,000, 5,000 and 1,000 seats | Four per city: 20,000 (grand stadium), 5,448 (stadium), 1,945 (auditorium) and 900 (theater) | The demo also shows a medium size |
 | Zones of the largest venue | 6 | 6 prices, split into 54 sections (up to 519 seats), which are the zones of the API | A seat map of 3,300 seats cannot be used on a screen |
 | Update | v1.0.0 → v1.1.0 | v1.0.1 → v1.1.0, draining the old instances | v1.0.0 lost some requests (`experiment-5-upgrade.md` §4) |

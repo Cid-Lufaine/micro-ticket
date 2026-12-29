@@ -147,6 +147,13 @@ def _require(event: Event, *statuses: str) -> None:
                         f"Not possible while the event is {event.status}.")
 
 
+def _not_started(event: Event) -> None:
+    """R16: an event that has started is never put on sale."""
+    if event.starts_at <= datetime.now(UTC):
+        raise _conflict("invalid_transition", "Event already started",
+                        "The event has already started: its tickets can no longer be sold.")
+
+
 def _status_message(event: Event) -> Envelope:
     return _message("event.status_changed", {"event_id": str(event.id), "status": event.status,
                                              "sale_opens_at": iso(event.sale_opens_at)})
@@ -158,6 +165,8 @@ class EventService:
         self._sections: dict[uuid.UUID, dict[str, dict]] = {}
 
     async def create(self, owner_id: str, body: EventCreate) -> dict:
+        if body.starts_at <= datetime.now(UTC):  # R16
+            raise ProblemError(422, "validation_error", "Invalid request", "starts_at must be in the future.")
         async with self.sessions() as session:
             venue = await session.get(Venue, body.venue_id, options=[VENUE_LAYOUT])
             if venue is None:
@@ -226,6 +235,7 @@ class EventService:
         async with self.sessions() as session, session.begin():
             event = await self._owned(session, owner_id, event_id, lock=True, layout=True)
             _require(event, "DRAFT")
+            _not_started(event)
             missing = {z.zone_id for z in event.venue.zones} - {p.zone_id for p in event.prices}
             if missing:
                 raise ProblemError(422, "price_missing", "Price missing",
@@ -275,6 +285,7 @@ class EventService:
         async with self.sessions() as session, session.begin():
             event = await self._owned(session, owner_id, event_id, lock=True)
             _require(event, "PAUSED")
+            _not_started(event)
             return await self._move(session, event, "ON_SALE")
 
     async def cancel(self, owner_id: str, event_id: uuid.UUID) -> dict:

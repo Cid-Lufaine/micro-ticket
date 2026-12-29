@@ -1272,7 +1272,7 @@ components:
         - {const: seats_unavailable, description: '409 a seat is no longer free (IMP-2)'}
         - {const: already_has_ticket, description: '409 the buyer already has a confirmed reservation'}
         - {const: beneficiary_already_has_ticket, description: '409 a beneficiary already has a seat'}
-        - {const: sale_not_open, description: '409 the sale is not ON_SALE'}
+        - {const: sale_not_open, description: '409 the sale is not ON_SALE, or the event has already started (R16)'}
         - {const: hold_expired, description: '409 the hold expired, was cancelled or its payment deadline passed'}
         - {const: invalid_transition, description: '409 the state does not allow the operation'}
         - {const: validation_error, description: '422 (*) invalid body or parameters'}
