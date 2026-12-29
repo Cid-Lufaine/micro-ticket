@@ -2,6 +2,59 @@
 
 const CLIENT_TIMEOUT_MS = 5000; // SAD 4.4: 5 s; the worst checkout answers in 4.2 s (IMP-25)
 const SESSION = 'ticketguard';
+const THEME_KEY = 'ticketguard-theme';
+
+// --- Theme: White & Blue (light default) + Navy Dark Mode (P4 style) -----------
+
+function applyTheme(theme) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
+  const btn = document.getElementById('btn-theme');
+  if (btn) {
+    btn.title = next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    btn.replaceChildren(svgIcon(next === 'dark' ? 'sun' : 'moon'));
+  }
+}
+
+function initTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+  applyTheme(saved === 'dark' ? 'dark' : 'light');
+}
+
+function svgIcon(kind) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', kind === 'shield' ? '20' : '18');
+  svg.setAttribute('height', kind === 'shield' ? '20' : '18');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', kind === 'shield' ? '2.2' : '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const add = (tag, attrs) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    svg.append(node);
+  };
+  if (kind === 'shield') {
+    add('path', { d: 'M12 2L4 5v6c0 5.5 3.4 10.3 8 11 4.6-.7 8-5.5 8-11V5l-8-3z' });
+    add('path', { d: 'M9 12l2 2 4-4' });
+  } else if (kind === 'moon') {
+    add('path', { d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' });
+  } else {
+    add('circle', { cx: '12', cy: '12', r: '5' });
+    for (const [x1, y1, x2, y2] of [
+      [12, 1, 12, 3], [12, 21, 12, 23], [4.22, 4.22, 5.64, 5.64], [18.36, 18.36, 19.78, 19.78],
+      [1, 12, 3, 12], [21, 12, 23, 12], [4.22, 19.78, 5.64, 18.36], [18.36, 5.64, 19.78, 4.22],
+    ]) add('line', { x1: String(x1), y1: String(y1), x2: String(x2), y2: String(y2) });
+  }
+  return svg;
+}
+
+initTheme();
 
 // --- Session: per tab, so that two users can be used at once --------------------
 
@@ -176,29 +229,75 @@ export async function loadProfile(user = currentUser()) {
   return people;
 }
 
-/** Header: name, links to Profile, Friends, Manager (managers only), Account and Log out. */
+/** Header: P4-style sticky topbar with shield mark, nav tabs, user chip, theme toggle and log out. */
 export async function renderHeader(name) {
+  const header = document.querySelector('header');
   const box = document.getElementById('who');
-  if (!box) return;
+  if (!header || !box) return;
+
   const user = currentUser();
-  if (!user) {
-    box.replaceChildren(el('a', { href: '/login.html', textContent: 'Log in' }), ' · ',
-      el('a', { href: '/register.html', textContent: 'Create account' }));
-    return;
-  }
-  const out = el('button', { type: 'button', className: 'small', id: 'logout', textContent: 'Log out' });
-  out.onclick = logout;
-  if (!name) name = (await loadProfile(user)).name;
-  const links = [
-    el('span', { id: 'username', textContent: name }),
-    el('a', { href: '/profile.html', textContent: 'Profile' }),
-    el('a', { href: '/friends.html', textContent: 'Friends' }),
+  const path = location.pathname;
+  const isActive = (href) => (href === '/' ? (path === '/' || path === '/index.html') : path === href);
+
+  // Brand lockup (shield icon + TicketGuard + subtitle)
+  const brand = el('a', { className: 'brand', href: '/' },
+    el('span', { className: 'brand-mark' }, svgIcon('shield')),
+    el('span', { className: 'brand-text' },
+      el('span', { className: 'brand-name', textContent: 'TicketGuard' }),
+      el('span', { className: 'brand-sub', textContent: 'Named Event Ticketing Platform' })));
+
+  // Center pill navigation
+  const navItems = [
+    ['/', 'Concerts'],
+    ['/tickets.html', 'My tickets'],
   ];
-  if (user.role === 'manager') {
-    links.push(el('a', { href: '/manager.html', textContent: 'Manager' }));
+  if (user) {
+    navItems.push(['/friends.html', 'Friends'], ['/profile.html', 'Profile']);
+    if (user.role === 'manager') navItems.push(['/manager.html', 'Manager']);
+    navItems.push(['/account.html', 'My account']);
   }
-  links.push(el('a', { href: '/account.html', textContent: 'My account' }), out);
-  box.replaceChildren(...links);
+  const nav = el('nav', { className: 'nav-tabs', ariaLabel: 'Main navigation' },
+    ...navItems.map(([href, label]) => el('a', {
+      href,
+      className: `nav-tab${isActive(href) ? ' active' : ''}`,
+      textContent: label,
+    })));
+
+  // Theme toggle button
+  const currentTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  const themeBtn = el('button', {
+    type: 'button',
+    id: 'btn-theme',
+    className: 'icon-btn',
+    title: currentTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+    ariaLabel: 'Toggle theme',
+  }, svgIcon(currentTheme === 'dark' ? 'sun' : 'moon'));
+  themeBtn.onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+
+  // Right actions inside #who
+  box.className = 'topbar-actions';
+  header.replaceChildren(brand, nav, box);
+
+  if (!user) {
+    box.replaceChildren(
+      el('a', { href: '/login.html', className: 'button small', textContent: 'Log in' }),
+      el('a', { href: '/register.html', className: 'button primary small', textContent: 'Create account' }),
+      themeBtn,
+    );
+  } else {
+    const displayName = name || user.email.split('@')[0];
+    const nameEl = el('span', { id: 'username', className: 'user-chip-name', textContent: displayName });
+    const chip = el('div', { className: 'user-chip' },
+      el('span', { className: 'role-badge', textContent: user.role || 'user' }),
+      nameEl);
+    const out = el('button', { type: 'button', className: 'small', id: 'logout', textContent: 'Log out' });
+    out.onclick = logout;
+    box.replaceChildren(chip, themeBtn, out);
+    if (!name) {
+      const loaded = await loadProfile(user);
+      nameEl.textContent = loaded.name;
+    }
+  }
 }
 
 /**

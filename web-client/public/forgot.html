@@ -13,16 +13,23 @@
 <header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">My tickets</a><span id="who" class="soft"></span></header>
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-<section class="narrow card">
-  <h1>Recover password</h1>
+<section class="narrow auth-card card">
+  <div class="auth-header">
+    <h1>Recover password</h1>
+    <p class="soft">Enter your account email to request a reset link.</p>
+  </div>
+  <div class="auth-switcher" role="tablist">
+    <a class="auth-tab" href="/login.html">Log in</a>
+    <a class="auth-tab" href="/register.html">Create account</a>
+    <a class="auth-tab active" href="/forgot.html">Reset password</a>
+  </div>
   <form id="form" class="stack">
-    <div><label for="email">Email of your account</label><input id="email" type="email" autocomplete="username" required maxlength="254"></div>
-    <div class="actions"><button class="primary" id="submit">Send link</button></div>
+    <div><label for="email">Email of your account</label><input id="email" type="email" autocomplete="username" placeholder="you@ticketguard.test" required maxlength="254"></div>
+    <div class="actions"><button class="primary btn-block" id="submit">Send link</button></div>
   </form>
   <p id="sent" hidden>If the email has an account, we sent you a link valid for 30 minutes.
     The demo sends no emails: the link appears in the log of auth-service
     (<code>docker logs ticketguard-platform-auth-service-1</code>).</p>
-  <div class="links"><a href="/login.html">Back to log in</a></div>
 </section>
 </main>
 </body>

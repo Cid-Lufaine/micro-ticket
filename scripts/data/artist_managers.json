@@ -1,0 +1,962 @@
+[
+  {
+    "name": "Queen",
+    "email": "queen@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "London",
+    "phone": "+52 55 89 94 48 28"
+  },
+  {
+    "name": "Pink Floyd",
+    "email": "pink.floyd@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "London",
+    "phone": "+52 55 57 59 42 86"
+  },
+  {
+    "name": "The Beatles",
+    "email": "the.beatles@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "London",
+    "phone": "+52 55 38 34 56 43"
+  },
+  {
+    "name": "The Rolling Stones",
+    "email": "the.rolling.stones@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "London",
+    "phone": "+52 55 54 57 92 63"
+  },
+  {
+    "name": "Led Zeppelin",
+    "email": "led.zeppelin@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "London",
+    "phone": "+52 55 33 10 69 36"
+  },
+  {
+    "name": "Nirvana",
+    "email": "nirvana@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "Mexico City",
+    "phone": "+52 55 35 66 42 50"
+  },
+  {
+    "name": "Foo Fighters",
+    "email": "foo.fighters@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "Monterrey",
+    "phone": "+52 55 88 27 64 17"
+  },
+  {
+    "name": "Red Hot Chili Peppers",
+    "email": "red.hot.chili.peppers@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "Mexico City",
+    "phone": "+52 55 27 88 38 30"
+  },
+  {
+    "name": "Metallica",
+    "email": "metallica@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "Monterrey",
+    "phone": "+52 55 53 80 35 79"
+  },
+  {
+    "name": "AC/DC",
+    "email": "acdc@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "Guadalajara",
+    "phone": "+52 55 52 24 51 37"
+  },
+  {
+    "name": "Guns N' Roses",
+    "email": "guns.n.roses@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "Mexico City",
+    "phone": "+52 55 42 78 93 27"
+  },
+  {
+    "name": "U2",
+    "email": "u2@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "Dublin",
+    "phone": "+52 55 75 64 44 97"
+  },
+  {
+    "name": "Green Day",
+    "email": "green.day@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "Monterrey",
+    "phone": "+52 55 58 49 31 80"
+  },
+  {
+    "name": "Linkin Park",
+    "email": "linkin.park@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "Mexico City",
+    "phone": "+52 55 82 49 33 84"
+  },
+  {
+    "name": "Muse",
+    "email": "muse@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "London",
+    "phone": "+52 55 78 97 71 39"
+  },
+  {
+    "name": "Pearl Jam",
+    "email": "pearl.jam@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "Guadalajara",
+    "phone": "+52 55 41 81 34 65"
+  },
+  {
+    "name": "Radiohead",
+    "email": "radiohead@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "London",
+    "phone": "+52 55 64 31 93 11"
+  },
+  {
+    "name": "Oasis",
+    "email": "oasis@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "London",
+    "phone": "+52 55 31 28 88 31"
+  },
+  {
+    "name": "Blur",
+    "email": "blur@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "London",
+    "phone": "+52 55 14 14 97 29"
+  },
+  {
+    "name": "The Killers",
+    "email": "the.killers@ticketguard.test",
+    "role": "manager",
+    "genre": "rock",
+    "city": "Monterrey",
+    "phone": "+52 55 87 88 71 81"
+  },
+  {
+    "name": "Arctic Monkeys",
+    "email": "arctic.monkeys@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "London",
+    "phone": "+52 55 20 51 48 71"
+  },
+  {
+    "name": "Tame Impala",
+    "email": "tame.impala@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Mexico City",
+    "phone": "+52 55 77 57 16 99"
+  },
+  {
+    "name": "The Strokes",
+    "email": "the.strokes@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Mexico City",
+    "phone": "+52 55 47 31 21 11"
+  },
+  {
+    "name": "Vampire Weekend",
+    "email": "vampire.weekend@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Paris",
+    "phone": "+33 6 34 69 69 74"
+  },
+  {
+    "name": "Arcade Fire",
+    "email": "arcade.fire@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Paris",
+    "phone": "+33 6 56 85 70 41"
+  },
+  {
+    "name": "Florence + The Machine",
+    "email": "florence.the.machine@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "London",
+    "phone": "+52 55 85 98 28 69"
+  },
+  {
+    "name": "Phoebe Bridgers",
+    "email": "phoebe.bridgers@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Guadalajara",
+    "phone": "+52 55 18 13 15 94"
+  },
+  {
+    "name": "Mitski",
+    "email": "mitski@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Mexico City",
+    "phone": "+52 55 24 94 67 25"
+  },
+  {
+    "name": "Mac DeMarco",
+    "email": "mac.demarco@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Monterrey",
+    "phone": "+52 55 52 79 47 96"
+  },
+  {
+    "name": "MGMT",
+    "email": "mgmt@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Paris",
+    "phone": "+33 6 62 76 34 55"
+  },
+  {
+    "name": "Interpol",
+    "email": "interpol@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Mexico City",
+    "phone": "+52 55 94 15 49 11"
+  },
+  {
+    "name": "Franz Ferdinand",
+    "email": "franz.ferdinand@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Bordeaux",
+    "phone": "+33 6 96 62 18 77"
+  },
+  {
+    "name": "Phoenix",
+    "email": "phoenix@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Paris",
+    "phone": "+33 6 68 28 54 26"
+  },
+  {
+    "name": "Two Door Cinema Club",
+    "email": "two.door.cinema.club@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Toulouse",
+    "phone": "+33 6 43 13 63 79"
+  },
+  {
+    "name": "Cigarettes After Sex",
+    "email": "cigarettes.after.sex@ticketguard.test",
+    "role": "manager",
+    "genre": "indie",
+    "city": "Mexico City",
+    "phone": "+52 55 63 40 11 39"
+  },
+  {
+    "name": "Daft Punk",
+    "email": "daft.punk@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "Paris",
+    "phone": "+33 6 73 47 79 43"
+  },
+  {
+    "name": "Disclosure",
+    "email": "disclosure@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "London",
+    "phone": "+52 55 52 37 80 20"
+  },
+  {
+    "name": "Calvin Harris",
+    "email": "calvin.harris@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "London",
+    "phone": "+52 55 11 56 83 74"
+  },
+  {
+    "name": "Tiësto",
+    "email": "tiesto@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "Monterrey",
+    "phone": "+52 55 20 34 46 19"
+  },
+  {
+    "name": "Armin van Buuren",
+    "email": "armin.van.buuren@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "Mexico City",
+    "phone": "+52 55 72 15 41 18"
+  },
+  {
+    "name": "Deadmau5",
+    "email": "deadmau5@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "Guadalajara",
+    "phone": "+52 55 37 63 28 47"
+  },
+  {
+    "name": "Skrillex",
+    "email": "skrillex@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "Mexico City",
+    "phone": "+52 55 87 39 27 72"
+  },
+  {
+    "name": "Martin Garrix",
+    "email": "martin.garrix@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "Monterrey",
+    "phone": "+52 55 89 59 13 34"
+  },
+  {
+    "name": "Fred again..",
+    "email": "fred.again@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "London",
+    "phone": "+52 55 16 81 97 55"
+  },
+  {
+    "name": "Peggy Gou",
+    "email": "peggy.gou@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "Paris",
+    "phone": "+33 6 66 60 38 34"
+  },
+  {
+    "name": "Rüfüs Du Sol",
+    "email": "rufus.du.sol@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "Mexico City",
+    "phone": "+52 55 69 57 56 73"
+  },
+  {
+    "name": "Flume",
+    "email": "flume@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "Guadalajara",
+    "phone": "+52 55 79 84 70 10"
+  },
+  {
+    "name": "ODESZA",
+    "email": "odesza@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "Monterrey",
+    "phone": "+52 55 29 79 50 93"
+  },
+  {
+    "name": "Justice",
+    "email": "justice@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "Paris",
+    "phone": "+33 6 91 29 45 21"
+  },
+  {
+    "name": "The Chemical Brothers",
+    "email": "the.chemical.brothers@ticketguard.test",
+    "role": "manager",
+    "genre": "electronic",
+    "city": "London",
+    "phone": "+52 55 36 29 44 74"
+  },
+  {
+    "name": "Taylor Swift",
+    "email": "taylor.swift@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "Mexico City",
+    "phone": "+52 55 37 48 16 90"
+  },
+  {
+    "name": "Dua Lipa",
+    "email": "dua.lipa@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "London",
+    "phone": "+52 55 69 76 34 47"
+  },
+  {
+    "name": "The Weeknd",
+    "email": "the.weeknd@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "Mexico City",
+    "phone": "+52 55 26 49 22 54"
+  },
+  {
+    "name": "Billie Eilish",
+    "email": "billie.eilish@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "Guadalajara",
+    "phone": "+52 55 44 65 75 33"
+  },
+  {
+    "name": "Bruno Mars",
+    "email": "bruno.mars@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "Mexico City",
+    "phone": "+52 55 66 74 97 32"
+  },
+  {
+    "name": "Adele",
+    "email": "adele@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "London",
+    "phone": "+52 55 57 55 46 14"
+  },
+  {
+    "name": "Harry Styles",
+    "email": "harry.styles@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "Monterrey",
+    "phone": "+52 55 57 39 66 36"
+  },
+  {
+    "name": "Olivia Rodrigo",
+    "email": "olivia.rodrigo@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "Mexico City",
+    "phone": "+52 55 71 43 12 95"
+  },
+  {
+    "name": "Lady Gaga",
+    "email": "lady.gaga@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "Paris",
+    "phone": "+33 6 10 27 48 14"
+  },
+  {
+    "name": "Beyoncé",
+    "email": "beyonce@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "Paris",
+    "phone": "+33 6 86 47 90 46"
+  },
+  {
+    "name": "Rihanna",
+    "email": "rihanna@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "London",
+    "phone": "+52 55 17 91 73 45"
+  },
+  {
+    "name": "Coldplay",
+    "email": "coldplay@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "Monterrey",
+    "phone": "+52 55 22 21 35 84"
+  },
+  {
+    "name": "Ed Sheeran",
+    "email": "ed.sheeran@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "London",
+    "phone": "+52 55 72 46 18 50"
+  },
+  {
+    "name": "Ariana Grande",
+    "email": "ariana.grande@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "Mexico City",
+    "phone": "+52 55 13 91 50 11"
+  },
+  {
+    "name": "Sabrina Carpenter",
+    "email": "sabrina.carpenter@ticketguard.test",
+    "role": "manager",
+    "genre": "pop",
+    "city": "Guadalajara",
+    "phone": "+52 55 25 73 90 19"
+  },
+  {
+    "name": "Café Tacvba",
+    "email": "cafe.tacvba@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Mexico City",
+    "phone": "+52 55 49 22 68 62"
+  },
+  {
+    "name": "Zoé",
+    "email": "zoe@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Mexico City",
+    "phone": "+52 55 52 95 82 14"
+  },
+  {
+    "name": "Soda Stereo",
+    "email": "soda.stereo@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Buenos Aires",
+    "phone": "+52 55 21 43 43 83"
+  },
+  {
+    "name": "Caifanes",
+    "email": "caifanes@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Mexico City",
+    "phone": "+52 55 48 31 53 55"
+  },
+  {
+    "name": "Maná",
+    "email": "mana@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Guadalajara",
+    "phone": "+52 55 28 94 94 62"
+  },
+  {
+    "name": "Enanitos Verdes",
+    "email": "enanitos.verdes@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Monterrey",
+    "phone": "+52 55 88 43 25 63"
+  },
+  {
+    "name": "Los Fabulosos Cadillacs",
+    "email": "los.fabulosos.cadillacs@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Buenos Aires",
+    "phone": "+52 55 79 37 69 17"
+  },
+  {
+    "name": "Bad Bunny",
+    "email": "bad.bunny@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Mexico City",
+    "phone": "+52 55 78 41 84 65"
+  },
+  {
+    "name": "Rosalía",
+    "email": "rosalia@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Barcelona",
+    "phone": "+52 55 48 80 90 79"
+  },
+  {
+    "name": "Shakira",
+    "email": "shakira@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Mexico City",
+    "phone": "+52 55 28 79 51 99"
+  },
+  {
+    "name": "Peso Pluma",
+    "email": "peso.pluma@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Guadalajara",
+    "phone": "+52 55 90 66 33 90"
+  },
+  {
+    "name": "Natalia Lafourcade",
+    "email": "natalia.lafourcade@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Mexico City",
+    "phone": "+52 55 88 84 54 77"
+  },
+  {
+    "name": "Julieta Venegas",
+    "email": "julieta.venegas@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Monterrey",
+    "phone": "+52 55 47 73 96 17"
+  },
+  {
+    "name": "Mon Laferte",
+    "email": "mon.laferte@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Mexico City",
+    "phone": "+52 55 30 65 52 48"
+  },
+  {
+    "name": "Luis Miguel",
+    "email": "luis.miguel@ticketguard.test",
+    "role": "manager",
+    "genre": "latin",
+    "city": "Mexico City",
+    "phone": "+52 55 41 26 43 52"
+  },
+  {
+    "name": "Miles Davis",
+    "email": "miles.davis@ticketguard.test",
+    "role": "manager",
+    "genre": "jazz",
+    "city": "Paris",
+    "phone": "+33 6 93 22 57 56"
+  },
+  {
+    "name": "John Coltrane",
+    "email": "john.coltrane@ticketguard.test",
+    "role": "manager",
+    "genre": "jazz",
+    "city": "Paris",
+    "phone": "+33 6 72 59 17 45"
+  },
+  {
+    "name": "Nina Simone",
+    "email": "nina.simone@ticketguard.test",
+    "role": "manager",
+    "genre": "jazz",
+    "city": "Pau",
+    "phone": "+33 6 87 58 42 32"
+  },
+  {
+    "name": "Ella Fitzgerald",
+    "email": "ella.fitzgerald@ticketguard.test",
+    "role": "manager",
+    "genre": "jazz",
+    "city": "Paris",
+    "phone": "+33 6 97 72 67 54"
+  },
+  {
+    "name": "Louis Armstrong",
+    "email": "louis.armstrong@ticketguard.test",
+    "role": "manager",
+    "genre": "jazz",
+    "city": "Bordeaux",
+    "phone": "+33 6 25 54 19 83"
+  },
+  {
+    "name": "Chet Baker",
+    "email": "chet.baker@ticketguard.test",
+    "role": "manager",
+    "genre": "jazz",
+    "city": "Paris",
+    "phone": "+33 6 90 97 70 98"
+  },
+  {
+    "name": "Bill Evans",
+    "email": "bill.evans@ticketguard.test",
+    "role": "manager",
+    "genre": "jazz",
+    "city": "Toulouse",
+    "phone": "+33 6 44 70 32 70"
+  },
+  {
+    "name": "Herbie Hancock",
+    "email": "herbie.hancock@ticketguard.test",
+    "role": "manager",
+    "genre": "jazz",
+    "city": "Paris",
+    "phone": "+33 6 68 77 54 97"
+  },
+  {
+    "name": "Kamasi Washington",
+    "email": "kamasi.washington@ticketguard.test",
+    "role": "manager",
+    "genre": "jazz",
+    "city": "London",
+    "phone": "+52 55 82 38 28 29"
+  },
+  {
+    "name": "Snarky Puppy",
+    "email": "snarky.puppy@ticketguard.test",
+    "role": "manager",
+    "genre": "jazz",
+    "city": "Mexico City",
+    "phone": "+52 55 63 86 54 24"
+  },
+  {
+    "name": "Ludwig van Beethoven",
+    "email": "ludwig.van.beethoven@ticketguard.test",
+    "role": "manager",
+    "genre": "classical",
+    "city": "Paris",
+    "phone": "+33 6 94 99 79 39"
+  },
+  {
+    "name": "Wolfgang Amadeus Mozart",
+    "email": "wolfgang.amadeus.mozart@ticketguard.test",
+    "role": "manager",
+    "genre": "classical",
+    "city": "Paris",
+    "phone": "+33 6 54 13 77 49"
+  },
+  {
+    "name": "Johann Sebastian Bach",
+    "email": "johann.sebastian.bach@ticketguard.test",
+    "role": "manager",
+    "genre": "classical",
+    "city": "Lyon",
+    "phone": "+33 6 70 31 38 74"
+  },
+  {
+    "name": "Frédéric Chopin",
+    "email": "frederic.chopin@ticketguard.test",
+    "role": "manager",
+    "genre": "classical",
+    "city": "Paris",
+    "phone": "+33 6 68 40 94 34"
+  },
+  {
+    "name": "Pyotr Tchaikovsky",
+    "email": "pyotr.tchaikovsky@ticketguard.test",
+    "role": "manager",
+    "genre": "classical",
+    "city": "London",
+    "phone": "+52 55 57 54 39 49"
+  },
+  {
+    "name": "Antonio Vivaldi",
+    "email": "antonio.vivaldi@ticketguard.test",
+    "role": "manager",
+    "genre": "classical",
+    "city": "Milan",
+    "phone": "+52 55 37 25 26 55"
+  },
+  {
+    "name": "Claude Debussy",
+    "email": "claude.debussy@ticketguard.test",
+    "role": "manager",
+    "genre": "classical",
+    "city": "Paris",
+    "phone": "+33 6 52 97 89 15"
+  },
+  {
+    "name": "Hans Zimmer",
+    "email": "hans.zimmer@ticketguard.test",
+    "role": "manager",
+    "genre": "classical",
+    "city": "London",
+    "phone": "+52 55 32 26 26 83"
+  },
+  {
+    "name": "Ennio Morricone",
+    "email": "ennio.morricone@ticketguard.test",
+    "role": "manager",
+    "genre": "classical",
+    "city": "Milan",
+    "phone": "+52 55 73 73 95 66"
+  },
+  {
+    "name": "Ludovico Einaudi",
+    "email": "ludovico.einaudi@ticketguard.test",
+    "role": "manager",
+    "genre": "classical",
+    "city": "Milan",
+    "phone": "+52 55 84 67 58 53"
+  },
+  {
+    "name": "John Mayer",
+    "email": "john.mayer@ticketguard.test",
+    "role": "manager",
+    "genre": "acoustic",
+    "city": "Mexico City",
+    "phone": "+52 55 61 57 57 47"
+  },
+  {
+    "name": "Jack Johnson",
+    "email": "jack.johnson@ticketguard.test",
+    "role": "manager",
+    "genre": "acoustic",
+    "city": "Guadalajara",
+    "phone": "+52 55 68 99 31 30"
+  },
+  {
+    "name": "Bon Iver",
+    "email": "bon.iver@ticketguard.test",
+    "role": "manager",
+    "genre": "acoustic",
+    "city": "Paris",
+    "phone": "+33 6 97 55 65 68"
+  },
+  {
+    "name": "José González",
+    "email": "jose.gonzalez@ticketguard.test",
+    "role": "manager",
+    "genre": "acoustic",
+    "city": "Bordeaux",
+    "phone": "+33 6 27 20 76 66"
+  },
+  {
+    "name": "Ben Howard",
+    "email": "ben.howard@ticketguard.test",
+    "role": "manager",
+    "genre": "acoustic",
+    "city": "London",
+    "phone": "+52 55 76 92 73 12"
+  },
+  {
+    "name": "Ed Maverick",
+    "email": "ed.maverick@ticketguard.test",
+    "role": "manager",
+    "genre": "acoustic",
+    "city": "Monterrey",
+    "phone": "+52 55 18 26 57 17"
+  },
+  {
+    "name": "Kevin Kaarl",
+    "email": "kevin.kaarl@ticketguard.test",
+    "role": "manager",
+    "genre": "acoustic",
+    "city": "Guadalajara",
+    "phone": "+52 55 29 84 85 34"
+  },
+  {
+    "name": "Damien Rice",
+    "email": "damien.rice@ticketguard.test",
+    "role": "manager",
+    "genre": "acoustic",
+    "city": "Pau",
+    "phone": "+33 6 35 50 23 66"
+  },
+  {
+    "name": "Iron & Wine",
+    "email": "iron.wine@ticketguard.test",
+    "role": "manager",
+    "genre": "acoustic",
+    "city": "Toulouse",
+    "phone": "+33 6 71 58 78 67"
+  },
+  {
+    "name": "Fleet Foxes",
+    "email": "fleet.foxes@ticketguard.test",
+    "role": "manager",
+    "genre": "acoustic",
+    "city": "Paris",
+    "phone": "+33 6 46 56 99 59"
+  },
+  {
+    "name": "Kendrick Lamar",
+    "email": "kendrick.lamar@ticketguard.test",
+    "role": "manager",
+    "genre": "other",
+    "city": "Mexico City",
+    "phone": "+52 55 52 91 13 16"
+  },
+  {
+    "name": "Tyler The Creator",
+    "email": "tyler.the.creator@ticketguard.test",
+    "role": "manager",
+    "genre": "other",
+    "city": "Monterrey",
+    "phone": "+52 55 20 77 54 34"
+  },
+  {
+    "name": "Frank Ocean",
+    "email": "frank.ocean@ticketguard.test",
+    "role": "manager",
+    "genre": "other",
+    "city": "Paris",
+    "phone": "+33 6 84 71 58 87"
+  },
+  {
+    "name": "SZA",
+    "email": "sza@ticketguard.test",
+    "role": "manager",
+    "genre": "other",
+    "city": "London",
+    "phone": "+52 55 87 81 21 24"
+  },
+  {
+    "name": "Bob Marley",
+    "email": "bob.marley@ticketguard.test",
+    "role": "manager",
+    "genre": "other",
+    "city": "Mexico City",
+    "phone": "+52 55 82 20 90 18"
+  },
+  {
+    "name": "Gorillaz",
+    "email": "gorillaz@ticketguard.test",
+    "role": "manager",
+    "genre": "other",
+    "city": "London",
+    "phone": "+52 55 99 32 69 86"
+  },
+  {
+    "name": "Anderson .Paak",
+    "email": "anderson.paak@ticketguard.test",
+    "role": "manager",
+    "genre": "other",
+    "city": "Guadalajara",
+    "phone": "+52 55 85 36 21 90"
+  },
+  {
+    "name": "Outkast",
+    "email": "outkast@ticketguard.test",
+    "role": "manager",
+    "genre": "other",
+    "city": "Monterrey",
+    "phone": "+52 55 53 40 22 25"
+  },
+  {
+    "name": "Wu-Tang Clan",
+    "email": "wu.tang.clan@ticketguard.test",
+    "role": "manager",
+    "genre": "other",
+    "city": "Paris",
+    "phone": "+33 6 37 15 57 69"
+  },
+  {
+    "name": "Residente",
+    "email": "residente@ticketguard.test",
+    "role": "manager",
+    "genre": "other",
+    "city": "Mexico City",
+    "phone": "+52 55 23 70 78 63"
+  }
+]
