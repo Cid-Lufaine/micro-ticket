@@ -111,6 +111,45 @@ with sync_playwright() as p:
     # --- Registration and purchase --------------------------------------------------------------
     page = new_page("new")
     page.goto(BASE + "/")
+    # --- Filters of the shop ----------------------------------------------------------
+    for shape, seats in (("grand_stadium", "20,000"), ("stadium", "5,448")):
+        with page.expect_response(lambda r, s=shape: f"shape={s}" in r.url) as info:
+            page.select_option("#shape", shape)
+        need(info.value.json()["items"] and {e["venue"]["shape"] for e in info.value.json()["items"]} == {shape},
+             f"filter by venue: only {shape} ({seats} seats)")
+    page.select_option("#shape", "")
+    today = page.get_attribute("#from", "min")
+    later, latest = (f"{int(today[:4]) + n}-06-15" for n in (1, 2))
+    need(today == page.get_attribute("#to", "min") == time.strftime("%Y-%m-%d", time.gmtime(time.time() - 6 * 3600)),
+         "filter by date: neither field offers a day before today")
+    page.fill("#to", later)
+    page.fill("#from", latest)
+    need(page.get_attribute("#to", "min") == latest and page.input_value("#to") == "",
+         "filter by date: \"To\" starts at \"From\", and an earlier one is cleared")
+    page.fill("#to", later)
+    page.locator("#to").blur()
+    need(page.input_value("#to") == latest, "filter by date: a typed \"To\" before \"From\" becomes \"From\"")
+    page.fill("#from", "2020-01-01")
+    page.locator("#from").blur()
+    need(page.input_value("#from") == today, "filter by date: a typed past day becomes today")
+    for field, year in (("#from", later[:4]), ("#to", latest[:4])):
+        page.fill(field, "")
+        page.focus(field)
+        for key in "0615" + year:
+            page.keyboard.press(key)
+    page.locator("#to").blur()
+    need((page.input_value("#from"), page.input_value("#to")) == (later, latest),
+         "filter by date: a range can be typed key by key")
+    page.focus("#to")
+    for key in "0101" + later[:4]:
+        page.keyboard.press(key)
+    page.locator("#to").blur()
+    need(page.input_value("#to") == later, "filter by date: editing \"To\" to a day before \"From\" also becomes \"From\"")
+    page.goto(BASE + "/?from=2020-01-01")
+    page.reload()
+    page.wait_for_selector("#events > li")
+    need(page.input_value("#from") == "", "filter by date: an old link does not bring past days")
+    page.goto(BASE + "/")
     find_event(page)
     expect(page.locator(f"#event-{EVENT['event_id']}")).to_contain_text(EVENT["city"])
     expect(page.locator("#who")).to_contain_text("Log in")
