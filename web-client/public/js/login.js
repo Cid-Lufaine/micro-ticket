@@ -10,6 +10,15 @@ if (currentUser()) location.replace(nextPage());
 keepNext();
 renderHeader().then(keepNext);
 showFlash();
+
+for (const btn of document.querySelectorAll('[data-demo-email]')) {
+  btn.addEventListener('click', () => {
+    $('email').value = btn.dataset.demoEmail;
+    $('password').value = 'TicketGuard2026';
+    $('email').focus();
+  });
+}
+
 onSubmit(async () => {
   await login($('email').value, $('password').value);
   go(nextPage());

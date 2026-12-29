@@ -13,14 +13,43 @@
 <header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">My tickets</a><span id="who" class="soft"></span></header>
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-<section class="narrow card">
-  <h1>Log in</h1>
+<section class="narrow auth-card card">
+  <div class="auth-header">
+    <h1>Sign in to TicketGuard</h1>
+    <p class="soft">Access your concerts, virtual queue, friends list, and manager console.</p>
+  </div>
+  <div class="auth-switcher" role="tablist">
+    <a class="auth-tab active" href="/login.html">Log in</a>
+    <a class="auth-tab" href="/register.html">Create account</a>
+    <a class="auth-tab" href="/forgot.html">Reset password</a>
+  </div>
   <form id="form" class="stack">
-    <div><label for="email">Email</label><input id="email" type="email" autocomplete="username" required maxlength="254"></div>
-    <div><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required maxlength="128"></div>
-    <div class="actions"><button class="primary" id="submit">Log in</button></div>
+    <div><label for="email">Email address</label><input id="email" type="email" autocomplete="username" placeholder="name@ticketguard.test" required maxlength="254"></div>
+    <div><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="••••••••" required maxlength="128"></div>
+    <div class="actions"><button class="primary btn-block" id="submit">Log in</button></div>
   </form>
-  <div class="links"><a href="/register.html">Create account</a><a href="/forgot.html">I forgot my password</a></div>
+  <details class="demo-accounts">
+    <summary>Demo accounts available</summary>
+    <p class="soft">Shared demo password: <code>TicketGuard2026</code></p>
+    <div class="demo-grid">
+      <button type="button" class="demo-btn" data-demo-email="ana@ticketguard.test">
+        <strong>Ana</strong>
+        <span>User · Group 1 (friends &gt; 24 h)</span>
+      </button>
+      <button type="button" class="demo-btn" data-demo-email="bruno@ticketguard.test">
+        <strong>Bruno</strong>
+        <span>User · Group 1 (friends &gt; 24 h)</span>
+      </button>
+      <button type="button" class="demo-btn" data-demo-email="manager@ticketguard.test">
+        <strong>Manager</strong>
+        <span>Manager · Events console</span>
+      </button>
+      <button type="button" class="demo-btn" data-demo-email="unverified@ticketguard.test">
+        <strong>Unverified</strong>
+        <span>Blocked from queue (R2)</span>
+      </button>
+    </div>
+  </details>
 </section>
 </main>
 </body>
