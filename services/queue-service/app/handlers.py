@@ -90,10 +90,16 @@ def make_handlers(store: QueueStore) -> dict:
         return store.ticket(key, _id(d["event_id"]), _id(d["holder_id"]), _id(d["payer_id"]),
                             _id(d["ticket_id"]), str(d["seat_id"]))
 
+    def sold_out(envelope, d, key):
+        if not isinstance(d["sold_out"], bool):
+            raise ValueError("sold_out must be a boolean")
+        return store.sold_out(key, _id(d["event_id"]), d["sold_out"], _us(envelope.occurred_at))
+
     return {"event.published": permanent(published),
             "event.status_changed": permanent(status_changed),
             "hold.created": permanent(hold_created), "hold.closed": permanent(hold_closed),
             # IMP-48: only for the notices of the queue.
             "friendship.created": permanent(friendship(True)),
             "friendship.removed": permanent(friendship(False)),
-            "ticket.issued": permanent(ticket_issued)}
+            "ticket.issued": permanent(ticket_issued),
+            "event.sold_out": permanent(sold_out)}

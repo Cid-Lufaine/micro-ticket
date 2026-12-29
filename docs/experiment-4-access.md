@@ -41,6 +41,8 @@ bash scripts/verify_access.sh
 
 ## 3. Expected vs. Observed Results (2026-12-28)
 
+> Later the script grew to 41 checks (forged tokens, artist role, friend requests); all pass in the version of 2026-12-29.
+
 All **26 access-denial assertions** and **2 collection-isolation checks** passed with zero failures:
 
 | Group | Attempted Unauthorised Action | Route | Expected | Observed | Result |

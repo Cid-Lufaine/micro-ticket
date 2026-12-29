@@ -109,6 +109,7 @@ async def test_the_library_accepts_the_stub_tokens(monkeypatch):
 
 def test_seeder_demo_events_and_readable_emails():
     # The events themselves are created through catalog-service (its tests check event.published).
+    assert len(seeder.CATALOG_EVENTS) + len(seeder.CONCERTS) == 18  # SAD 1.5
     assert [opens for *_, opens in seeder.CATALOG_EVENTS] == [-60, 180, 7200, -60, 3600, 86400]
     assert {shape for _, _, _, shape, _ in seeder.CATALOG_EVENTS} == {"theater", "auditorium", "stadium", "grand_stadium"}
     assert {genre for _, genre, *_ in seeder.CATALOG_EVENTS} <= {"rock", "pop", "electronic", "indie", "jazz",

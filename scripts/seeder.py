@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import time
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from itertools import combinations
 from pathlib import Path
@@ -26,6 +27,7 @@ import httpx
 import catalog as stub_catalog
 import occupancy
 import seed_users
+from seed_events_tickets import CONCERTS
 from stubkit import iso
 from ticketguard_common.auth import issue_service_token
 
@@ -142,17 +144,19 @@ def wait_profile(profile: httpx.Client, token: str) -> None:
 
 def catalog_event(catalog: httpx.Client, token: str, name: str, city: str, shape: str, opens: datetime,
                   genre: str = "other", occupied: bool = True,
-                  queue_opens: datetime | None = None) -> dict:
+                  queue_opens: datetime | None = None, starts_at: datetime | None = None,
+                  price_mult: float = 1) -> dict:
     """Created and published by the manager through catalog, which sends event.published. Part of each
     venue starts occupied (blocked_seats): it never goes on sale and the map paints it taken. The show is
-    30 days after the sale opens, or the next day free at that venue (R13)."""
+    30 days after the sale opens (or at starts_at), or the next day free at that venue (R13)."""
     venues = check(catalog.get("/v1/venues", params={"city": city}), 200).json()["items"]
     venue = next(v for v in venues if v["shape"] == shape)
     layout = check(catalog.get(f"/v1/venues/{venue['id']}/plan"), 200).json()
     blocked = occupancy.occupied(layout["zones"], layout["plan"]["stage"], name) if occupied else set()
-    prices = [{"zone_id": z["zone_id"], "amount_minor": z["default_price_minor"]} for z in layout["zones"]]
+    prices = [{"zone_id": z["zone_id"], "amount_minor": round(z["default_price_minor"] * price_mult / 5000) * 5000
+               if price_mult != 1 else z["default_price_minor"]} for z in layout["zones"]]
     for extra_days in range(366):
-        starts = opens + timedelta(days=30 + extra_days)
+        starts = (starts_at or opens + timedelta(days=30)) + timedelta(days=extra_days)
         body = {"venue_id": venue["id"], "title": name, "genre": genre,
                 "event_date": (starts - timedelta(hours=6)).date().isoformat(),  # venue time, UTC-6
                 "starts_at": iso(starts), "sale_opens_at": iso(opens), "prices": prices,
@@ -164,13 +168,40 @@ def catalog_event(catalog: httpx.Client, token: str, name: str, city: str, shape
             break
     created = check(r, 201).json()
     check(catalog.post(f"/v1/manager/events/{created['id']}/publish", headers=bearer(token)), 200)
-    event = check(catalog.get(f"/v1/events/{created['id']}"), 200).json()
-    plan = check(catalog.get(f"/v1/events/{created['id']}/plan"), 200).json()
-    return {"event_id": event["id"], "owner_id": None, "venue_id": event["venue"]["id"], "name": name,
+    return describe(catalog, created["id"])
+
+
+def describe(catalog: httpx.Client, event_id: str) -> dict:
+    """A published event as demo.json keeps it."""
+    event = check(catalog.get(f"/v1/events/{event_id}"), 200).json()
+    plan = check(catalog.get(f"/v1/events/{event_id}/plan"), 200).json()
+    return {"event_id": event["id"], "owner_id": None, "venue_id": event["venue"]["id"], "name": event["title"],
             "genre": event["genre"], "venue_class": event["venue"]["venue_class"], "queue_opens_at": event["queue_opens_at"], "sale_opens_at": event["sale_opens_at"],
             "starts_at": event["starts_at"], "city": event["venue"]["city"],
-            "venue_name": event["venue"]["name"], "capacity": event["venue"]["capacity"] - len(blocked),
+            "venue_name": event["venue"]["name"], "capacity": event["venue"]["capacity"] - len(plan["blocked_seats"]),
             "zones": plan["zones"], "plan": plan["plan"], "off_sale": plan["blocked_seats"]}
+
+
+def artist_concerts(http: httpx.Client, catalog: httpx.Client, known: set[str]) -> Iterator[dict]:
+    """The concerts that the artists offer themselves, already on sale. One that seed_events_tickets.py created
+    before is taken as it is. Their tickets are sold by that script, because it needs the event stack."""
+    now = datetime.now(UTC)
+    for spec in CONCERTS:
+        if spec["title"] in known:
+            continue
+        r = login(http, spec["manager_email"])
+        if r.status_code != 200:  # SEED_USERS is too low for the artists
+            print(f"  {spec['title']}: skipped, there is no account {spec['manager_email']}")
+            continue
+        artist = r.json()
+        mine = check(catalog.get("/v1/manager/events", params={"limit": 50},
+                                 headers=bearer(artist["access_token"])), 200).json()["items"]
+        found = next((e for e in mine if e["title"] == spec["title"] and e["status"] == "ON_SALE"), None)
+        starts = (now + timedelta(days=spec["days_ahead"])).replace(hour=20, minute=0, second=0, microsecond=0)
+        shown = describe(catalog, found["id"]) if found else catalog_event(
+            catalog, artist["access_token"], spec["title"], spec["city"], spec["shape"], now - timedelta(minutes=2),
+            spec["genre"], starts_at=starts, price_mult=spec["price_mult"])
+        yield shown | {"owner_id": artist["user"]["user_id"]}
 
 
 def add_missing_events(http: httpx.Client, catalog: httpx.Client) -> None:
@@ -178,16 +209,21 @@ def add_missing_events(http: httpx.Client, catalog: httpx.Client) -> None:
     demo = json.loads(DEMO.read_text(encoding="utf-8"))
     known = {e["name"] for e in demo["events"]}
     missing = [e for e in CATALOG_EVENTS if e[0] not in known]
-    if not missing:
-        print("Data already present: nothing created (deploy/reset-data.sh starts from scratch).")
-        return
-    manager = check(login(http, MANAGER["email"]), 200).json()
+    manager = check(login(http, MANAGER["email"]), 200).json() if missing else None
     for name, genre, city, shape, opens_in in missing:
         shown = catalog_event(catalog, manager["access_token"], name, city, shape,
                               datetime.now(UTC) + timedelta(seconds=opens_in), genre)
         demo["events"].append(shown | {"owner_id": manager["user"]["user_id"]})
         write(demo)  # one by one: a restart does not repeat the ones already published
         print(f"Added {name} ({shown['city']}, {shape}): {shown['capacity']} on sale; opens {shown['sale_opens_at']}")
+    added = bool(missing)
+    for shown in artist_concerts(http, catalog, known):
+        demo["events"].append(shown)
+        write(demo)
+        added = True
+        print(f"Added {shown['name']} ({shown['city']}): {shown['capacity']} on sale")
+    if not added:
+        print("Data already present: nothing created (deploy/reset-data.sh starts from scratch).")
 
 
 def auto() -> None:
@@ -237,6 +273,8 @@ def auto() -> None:
         password=PASSWORD,
         service_token_secret=os.environ["SERVICE_TOKEN_SECRET"],
     )
+    with httpx.Client(base_url=AUTH, timeout=10) as http, httpx.Client(base_url=CATALOG, timeout=10) as catalog:
+        events += artist_concerts(http, catalog, set())
     write({"generated_at": iso(now), "events": events,
            "profiles": [*core_profiles, *extra_profiles]})
     total_profiles = len(core_profiles) + len(extra_profiles)

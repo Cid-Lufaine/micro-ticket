@@ -47,7 +47,8 @@
             "ATTEMPTS_EXHAUSTED",
             "LEFT",
             "INACTIVE",
-            "EVENT_CANCELLED"
+            "EVENT_CANCELLED",
+            "SOLD_OUT"
           ]
         }
       }

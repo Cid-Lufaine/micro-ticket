@@ -1,0 +1,20 @@
+# Whole machine (16 logical CPUs, 31 GiB): more instances and memory than the normal configuration. VARIANT=max
+# The per-account limits of api-gateway are per replica (IMP-26): with 4 they allow twice the normal total.
+services:
+  traefik:
+    mem_limit: 3g
+    environment: {GOGC: "200"}
+  api-gateway:
+    mem_limit: 2g
+    environment: {GOGC: "200"}
+    deploy:
+      replicas: ${MAX_GATEWAYS:-2}
+  queue-service:
+    deploy:
+      replicas: ${MAX_QUEUE:-6}
+  redis-queue:
+    mem_limit: 1g
+  payment-db:
+    mem_limit: 1g
+  rabbitmq:
+    mem_limit: 1g

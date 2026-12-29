@@ -31,7 +31,7 @@ def test_every_message_of_the_section():
         "event.published", "event.status_changed", "friendship.created", "friendship.removed",
         "admission.granted", "admission.ended", "hold.created", "hold.closed", "payment.completed",
         "availability.changed", "availability.snapshot", "ticket.issued", "user.registered",
-        "event.prices_changed", "ticket.cancelled"}
+        "event.prices_changed", "event.sold_out", "ticket.cancelled"}
 
 
 @pytest.mark.parametrize("name", MESSAGES)

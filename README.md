@@ -91,7 +91,7 @@ the reference data (3 cities × 4 venues: theater, auditorium, stadium and grand
 ```bash
 docker compose --env-file .env -f deploy/platform/compose.yaml ps     # every service "healthy"
 docker compose --env-file .env -f deploy/event/compose.yaml ps
-curl -k https://localhost/v1/events                                    # the six demo events
+curl -k https://localhost/v1/events                                    # the demo events
 bash scripts/verify_h0.sh                                              # both stacks and the broker
 ```
 
@@ -140,12 +140,15 @@ No emails are sent: the password-reset link is written to the auth-service log
 accounts of the login page (Checo Pérez, Lionel Messi, Queen...). Some of their friendships are only 4 hours old, so those friends
 appear as "friends for less than 24 h" in the seat map and cannot receive a ticket (rule R4).
 
-**More people and concerts (optional).** With the platform running, from the root of the repository (on Windows, from
+**Concerts of the artists.** With the six events of the table there are 18 on start: the other 12 belong to artist accounts (Queen, Daft Punk,
+Coldplay...) and are already on sale, with part of their seats taken.
+
+**More people and sold tickets (optional).** With the platform running, from the root of the repository (on Windows, from
 Git Bash and with `py` instead of `python3`):
 
 ```bash
 python3 scripts/seed_famous_db.py        # up to 1,135 accounts instead of 500
-python3 scripts/seed_events_tickets.py   # 12 concerts of those artists, with seats taken and 56 tickets sold (about 1 min)
+python3 scripts/seed_events_tickets.py   # sells 56 tickets of the artists' concerts (about 1 min)
 ```
 
 They do not depend on each other. Both can be repeated; a data reset deletes what they create. An event created by hand in the manager console always starts empty.
@@ -313,4 +316,5 @@ docker compose -f services/<service>/compose.test.yaml down -v
 `payment-service`; the shared library, the contracts and the broker topology: `libs/ticketguard-common/compose.test.yaml`.
 
 Milestones (both stacks up): `bash scripts/verify_h0.sh` … `verify_h6.sh` (H6: real browser from sign-up to
-purchase); `bash scripts/verify_rules.sh` checks cancellations, prices and sales totals in under a minute. Load: `bash tests/load/run.sh <scenario>`.
+purchase); `bash scripts/verify_rules.sh` checks cancellations, prices and sales totals in under a minute; `bash scripts/verify_sold_out.sh`, the end of
+the queue when the last ticket is sold (about 2 min). Load: `bash tests/load/run.sh <scenario>`.

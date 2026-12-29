@@ -127,6 +127,7 @@ async def test_queue_opens_at_sets_the_opening_of_the_queue(make):
     ("event.status_changed", {"status": "PAUSED", "sale_opens_at": "2026-01-01T00:00:00"}),
     ("hold.created", {"user_id": 5, "pass_id": "x"}),
     ("hold.closed", {"user_id": str(uuid.uuid4()), "pass_id": "x", "reason": "PAID"}),
+    ("event.sold_out", {"sold_out": "yes"}),
 ])
 async def test_invalid_data_goes_to_the_dlq_unrecorded(make, kind, data):
     q = make()

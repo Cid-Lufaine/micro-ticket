@@ -96,6 +96,7 @@ already accepted goes on and does not count for the cap until it ends.
 | `friends_admitted`, `holder_ticket` and `has_purchased` in `QueueEntry` (IMP-48) | Additive, SAD 3.2 |
 | queue-service consumes `friendship.*` and `ticket.issued` (IMP-48) | Broker topology |
 | `GET /v1/beneficiaries/{eventId}` (IMP-49) | Additive, SAD 3.2 |
+| Event `event.sold_out` (reservation → queue); reason `SOLD_OUT` in `admission.ended` and `QueueEntry`; error `409 sold_out` when joining (IMP-53) | Additive, SAD 3.2 and 3.4; migration 0007 |
 | Integration (2026-12-28): catalog-service routes in the OpenAPI (`/v1/cities`, `/v1/venues`, `/v1/venues/{id}/plan`, `/v1/events/...`, `/v1/manager/events`) | Additive, SAD 3.2 |
 | Integration: profile-service routes in the OpenAPI (`/v1/profile/me`, `/v1/friends/...`) | Additive, SAD 3.2 |
 | Integration: error codes `invalid_cursor`, `venue_not_found`, `zone_not_found`, `seat_not_found`, `price_missing`, `venue_date_taken`, `event_published`, `profile_not_found`, `friend_limit_reached` | Additive, SAD 3.2 |
@@ -315,6 +316,14 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   `seed_events_tickets.py`. The exception is `seeder event` without `--occupied`, because the e2e tests choose fixed seats. An event that a
   manager creates in the web console starts empty: the console never sends `blocked_seats` (a test of catalog checks that
   without them every seat goes on sale). The real events of the final version will be created that way.
+- **IMP-53. End of the queue when everything is sold (R19).** Version 1.5 only said that a sell-out means selling the whole capacity (M17),
+  not what happens to whoever waits: they kept their turn and entered to a map without seats. Now reservation-service, the owner of
+  the seats, announces `event.sold_out` when every seat is **paid**. queue-service then ends every entry with `SOLD_OUT`, 200 every 0.1 s, those
+  waiting and those choosing seats, and answers `409 sold_out` to new ones. The web client takes them to `sold-out.html`, which goes back to
+  the shop after 60 s (a browser does not let a page close a tab that it did not open).
+  While a seat is held the queue goes on: if that payment fails, the seat is for the next person. If a holder cancels a ticket, the message is
+  sent again with `sold_out: false` and the queue opens. It is a message of its own, and not `availability.*`, because those carry the list of taken
+  seats of every zone each few seconds and queue-service is the most loaded service.
 - **IMP-52. What a friend request reveals.** Nothing about the recipient: the 202 and `daily_sent` are the same if the request is
   unanswered, expired or rejected. So, after 24 h, asking again always counts: an unanswered request is renewed (same row, new dates)
   and a rejected one is created again.
