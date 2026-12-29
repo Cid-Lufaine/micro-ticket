@@ -10,6 +10,7 @@ class Settings(CommonSettings, BrokerSettings):
     db_pool_background: int = Field(default=3, ge=1)
     friend_limit: int = Field(default=50, ge=1)  # R4
     friend_request_expire_days: int = Field(default=7, ge=1)
+    friend_requests_daily_limit: int = Field(default=5, ge=1)
 
 
 settings = Settings()

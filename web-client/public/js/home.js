@@ -60,6 +60,11 @@ function opening(e) {
 }
 
 function joinButton(e) {
+  const user = currentUser();
+  if (user && user.role !== 'user') {
+    const label = user.role === 'artist' ? 'Artist account · Offer concerts only' : 'Manager account · Admin only';
+    return el('span', { className: 'badge badge-soft', textContent: label });
+  }
   const join = el('button', { type: 'button', className: 'primary', textContent: 'Join the queue' });
   join.onclick = () => {
     if (session.eventId !== e.id) resetSession({ eventId: e.id });

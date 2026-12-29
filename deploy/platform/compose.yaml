@@ -95,8 +95,8 @@ services:
       - traefik.http.routers.api.entryPoints=websecure
       - traefik.http.routers.api.service=api
       - traefik.http.routers.api.middlewares=ip-limited,ip-limit
-      # auth-service answers its own 429 with its own Retry-After (IMP-39): here they are not rewritten.
-      - traefik.http.routers.api-auth.rule=PathPrefix(`/v1/auth`)
+      # auth-service and POST /v1/friends/requests answer their own 429 with their own Retry-After (IMP-39): here they are not rewritten.
+      - traefik.http.routers.api-auth.rule=PathPrefix(`/v1/auth`) || (Method(`POST`) && Path(`/v1/friends/requests`))
       - traefik.http.routers.api-auth.entryPoints=websecure
       - traefik.http.routers.api-auth.priority=1000
       - traefik.http.routers.api-auth.service=api

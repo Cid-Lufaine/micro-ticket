@@ -6,7 +6,7 @@ const DAY_MS = 24 * 3600 * 1000;
 
 const ctx = await start({ needEvent: false });
 
-if (ctx.user.role === 'manager') {
+if (ctx.user.role !== 'user') {
   show('friends-app', false);
   show('manager-guard', true);
 } else {
@@ -16,6 +16,20 @@ if (ctx.user.role === 'manager') {
   let friendsCursor = null;
   let requests = [];
   let requestsCursor = null;
+  let dailySent = 0;
+  let dailyLimit = 5;
+
+  function renderDailyQuota() {
+    const reached = dailySent >= dailyLimit;
+    const badge = $('daily-quota-badge');
+    badge.textContent = `${dailySent} / ${dailyLimit} sent today`;
+    badge.className = `badge ${reached ? 'badge-bad' : dailySent >= dailyLimit - 1 ? 'badge-warn' : 'badge-accent'}`;
+    $('invite-submit').disabled = reached;
+    $('invite-email').disabled = reached;
+    $('daily-quota-hint').textContent = reached
+      ? `Daily limit reached (${dailyLimit} requests per 24 hours). You can send more requests once a slot frees up.`
+      : `Maximum ${dailyLimit} requests per 24 hours and 1 per recipient per day. For privacy, TicketGuard never reveals whether an account exists, received, or declined a request.`;
+  }
 
   const isEligible24h = (iso) => Boolean(iso) && (Date.now() - Date.parse(iso) >= DAY_MS);
 
@@ -119,8 +133,11 @@ if (ctx.user.role === 'manager') {
     const { data } = await ctx.api('GET', `/v1/friends/requests?${params}`);
     requests = append ? [...requests, ...data.items] : data.items;
     requestsCursor = data.next_cursor;
+    if (typeof data.daily_sent === 'number') dailySent = data.daily_sent;
+    if (typeof data.daily_limit === 'number') dailyLimit = data.daily_limit;
     renderKpis();
     renderRequests();
+    renderDailyQuota();
   }
 
   async function loadAll() {
@@ -183,19 +200,26 @@ if (ctx.user.role === 'manager') {
 
   $('invite-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    if (dailySent >= dailyLimit) return;
     const email = $('invite-email').value.trim();
     if (!email) return;
     const btn = $('invite-submit');
     btn.disabled = true;
     notice('');
     try {
-      await ctx.api('POST', '/v1/friends/requests', { body: { email } });
+      const { data } = await ctx.api('POST', '/v1/friends/requests', { body: { email } });
+      if (typeof data?.daily_sent === 'number') dailySent = data.daily_sent;
+      if (typeof data?.daily_limit === 'number') dailyLimit = data.daily_limit;
       $('invite-form').reset();
-      notice('Friend request sent (if the address is not registered yet, an invitation was recorded).', 'info');
+      // Privacy-safe neutral notice: never discloses if account exists, received, or rejected.
+      notice('Request submitted. For privacy, TicketGuard does not confirm whether an account exists, received, or declined it.', 'info');
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'daily_request_limit_reached') {
+        dailySent = dailyLimit;
+      }
       notice(explain(e), 'error');
     } finally {
-      btn.disabled = false;
+      renderDailyQuota();
     }
   });
 

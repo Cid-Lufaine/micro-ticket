@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
-from app.dependencies import get_current_user
+from app.dependencies import get_current_user, get_regular_user
 from app.schemas.profile import (
     FriendRequestCreate,
     FriendRequestResponse,
@@ -15,6 +15,7 @@ from app.schemas.profile import (
     ProfileUpdateRequest,
 )
 from app.services import friend_service, profile_service
+from app.settings import settings
 from ticketguard_common.errors import ProblemError
 
 router = APIRouter(tags=["profile"])
@@ -65,7 +66,7 @@ async def update_my_profile(
 async def list_friends(
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(get_regular_user),
     db: AsyncSession = Depends(get_db),
 ):
     items, next_cursor = await friend_service.list_friends(
@@ -83,15 +84,18 @@ async def list_friends(
 async def list_friend_requests(
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(get_regular_user),
     db: AsyncSession = Depends(get_db),
 ):
     items, next_cursor = await friend_service.list_received_requests(
         db, current_user["user_id"], limit, cursor
     )
+    sent_today = await friend_service.daily_requests_sent(db, current_user["user_id"])
     return PaginatedFriendRequests(
         items=[FriendRequestResponse(**r) for r in items],
         next_cursor=next_cursor,
+        daily_sent=sent_today,
+        daily_limit=settings.friend_requests_daily_limit,
     )
 
 
@@ -101,19 +105,33 @@ async def list_friend_requests(
 async def send_friend_request(
     body: FriendRequestCreate,
     request: Request,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(get_regular_user),
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        await friend_service.request_friendship(
+        sent_today = await friend_service.request_friendship(
             db, current_user["user_id"], body.email
         )
     except ValueError as exc:
-        if str(exc) == "friend_limit_reached":
+        code = str(exc)
+        if code == "friend_limit_reached":
             raise _problem(409, "friend_limit_reached",
                            "You have reached the maximum of 50 friends.", request)
+        if code == "daily_request_limit_reached":
+            raise ProblemError(
+                429,
+                "daily_request_limit_reached",
+                "Daily limit reached",
+                f"You can send at most {settings.friend_requests_daily_limit} friend requests per 24 hours.",
+                retry_after=3600,
+            )
         raise
-    return {"message": "Friend request sent."}
+    # Zero-leakage neutral response: never confirms whether the email exists, received, or rejected.
+    return {
+        "message": "Request processed.",
+        "daily_sent": sent_today,
+        "daily_limit": settings.friend_requests_daily_limit,
+    }
 
 
 # ── POST /v1/friends/requests/{id}:accept ────────────────────────────────────
@@ -122,7 +140,7 @@ async def send_friend_request(
 async def accept_friend_request(
     request_id: uuid.UUID,
     request: Request,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(get_regular_user),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -158,7 +176,7 @@ async def accept_friend_request(
 async def reject_friend_request(
     request_id: uuid.UUID,
     request: Request,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(get_regular_user),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -173,7 +191,7 @@ async def reject_friend_request(
 async def remove_friend(
     friend_id: uuid.UUID,
     request: Request,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(get_regular_user),
     db: AsyncSession = Depends(get_db),
 ):
     try:

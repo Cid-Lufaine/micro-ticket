@@ -5,9 +5,18 @@ import {
 
 const ctx = await start({ needEvent: false });
 
-if (ctx.user.role !== 'manager') {
-  notice('Manager role required to access this console.', 'error');
+if (!['artist', 'manager'].includes(ctx.user.role)) {
+  notice('Artist or manager role required to access this console.', 'error');
   throw new Error('manager_role_required');
+}
+
+const isArtist = ctx.user.role === 'artist';
+if (isArtist) {
+  document.title = 'Offer Concerts — TicketGuard';
+  const heading = document.querySelector('#console .page-head h1');
+  const subtitle = document.querySelector('#console .page-head p');
+  if (heading) heading.textContent = 'Artist Studio — Offer Concerts';
+  if (subtitle) subtitle.textContent = 'Publish and manage your own concerts, zone pricing, sale status, and sales totals.';
 }
 
 show('console', true);

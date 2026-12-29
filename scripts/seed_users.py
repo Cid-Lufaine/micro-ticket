@@ -343,14 +343,16 @@ def build_social_graph(
 
     pending_requests: list[tuple[str, str]] = []
     seen_pending: set[tuple[str, str]] = set()
+    sent_per_sender: dict[str, int] = {}
 
     def add_pending(sender_id: str, recip_id: str) -> None:
         if sender_id == recip_id or recip_id in adj[sender_id] or (sender_id, recip_id) in seen_pending:
             return
-        if len(adj[sender_id]) >= max_friends:
+        if len(adj[sender_id]) >= max_friends or sent_per_sender.get(sender_id, 0) >= 5:
             return
         pending_requests.append((sender_id, email_of[recip_id]))
         seen_pending.add((sender_id, recip_id))
+        sent_per_sender[sender_id] = sent_per_sender.get(sender_id, 0) + 1
 
     if alice_id:
         non_friends = [u for u in all_uids if u != alice_id and u not in adj[alice_id]]
@@ -373,9 +375,10 @@ def build_social_graph(
     external_invitations: list[tuple[str, str]] = []
     for k in range(1, 11):
         sender = alice_id if (alice_id and k <= 3) else rng.choice(all_uids)
-        if len(adj[sender]) >= max_friends:
+        if len(adj[sender]) >= max_friends or sent_per_sender.get(sender, 0) >= 5:
             continue
         external_invitations.append((sender, f"invited.{k:02d}@external.test"))
+        sent_per_sender[sender] = sent_per_sender.get(sender, 0) + 1
 
     return {uid: sorted(friends) for uid, friends in adj.items()}, pending_requests, external_invitations
 

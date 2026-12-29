@@ -16,6 +16,14 @@ http:
       entryPoints: [web]
       service: problem
     # profile-service (one instance, off the purchase path).
+    # POST /v1/friends/requests enforces its own 5/day anti-DoS limit (429 daily_request_limit_reached),
+    # so its 429 passes through untouched like auth's (IMP-39).
+    profile-friend-requests:
+      rule: Method(`POST`) && Path(`/v1/friends/requests`)
+      priority: 1000
+      entryPoints: [web]
+      service: profile-or-problem
+      middlewares: [bad-gateway]
     profile:
       rule: PathPrefix(`/v1/profile`) || PathPrefix(`/v1/friends`)
       entryPoints: [web]

@@ -104,7 +104,7 @@ async def current_user(authorization: Annotated[str | None, Header()] = None) ->
         role = claims["role"]
     except (jwt.PyJWTError, KeyError, ValueError, TypeError) as exc:
         raise _unauthorized("Invalid or expired token.") from exc
-    if role not in ("user", "manager"):
+    if role not in ("user", "artist", "manager"):
         raise _unauthorized("Invalid role.")
     return User(user_id, role, claims.get("verified") is True)
 
@@ -116,8 +116,25 @@ def verified_user(user: Annotated[User, Depends(current_user)]) -> User:
     return user
 
 
+def regular_user(user: Annotated[User, Depends(current_user)]) -> User:
+    """Strict role separation: only regular user accounts can buy tickets or manage friends."""
+    if user.role != "user":
+        raise ProblemError(403, "forbidden", "User role required",
+                           "Only regular user accounts can access buyer or social features.")
+    return user
+
+
+def buyer_user(user: Annotated[User, Depends(regular_user)]) -> User:
+    """Strict role separation + R2: verified regular user accounts only."""
+    if not user.verified:
+        raise ProblemError(403, "account_not_verified", "Account not verified")
+    return user
+
+
 CurrentUser = Annotated[User, Depends(current_user)]
 VerifiedUser = Annotated[User, Depends(verified_user)]
+RegularUser = Annotated[User, Depends(regular_user)]
+BuyerUser = Annotated[User, Depends(buyer_user)]
 
 
 def issue_service_token(secret: str, *, issuer: str, audience: str, scope: str,

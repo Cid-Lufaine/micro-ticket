@@ -39,6 +39,7 @@
         "role": {
           "enum": [
             "user",
+            "artist",
             "manager"
           ]
         },

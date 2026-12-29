@@ -2,10 +2,11 @@ import { $, ApiError, currentUser, login, logout, notice, start } from './core.j
 import { onSubmit, samePasswords } from './forms.js';
 
 const ctx = await start({ needEvent: false });
-const isManager = ctx.user.role === 'manager';
+const role = ctx.user.role;
+const roleLabel = role === 'artist' ? 'Artist' : role === 'manager' ? 'Manager' : 'User';
 $('email').textContent = ctx.user.email;
-$('role').textContent = isManager ? '(Artist / Manager)' : '';
-$('role-badge').textContent = isManager ? 'Artist / Manager' : 'User';
+$('role').textContent = role !== 'user' ? `(${roleLabel})` : '';
+$('role-badge').textContent = roleLabel;
 $('logout').onclick = logout;
 
 onSubmit(async () => {

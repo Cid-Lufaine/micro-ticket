@@ -77,40 +77,74 @@ async def _publish(db: AsyncSession, type_: str, data: dict) -> None:
 
 # ── request friendship ────────────────────────────────────────────────────────
 
+async def daily_requests_sent(db: AsyncSession, sender_id: uuid.UUID) -> int:
+    """Counts all friend requests created by sender_id in the rolling last 24 hours."""
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+    result = await db.scalar(
+        select(func.count()).where(
+            FriendRequest.sender_id == sender_id,
+            FriendRequest.created_at >= cutoff,
+        )
+    )
+    return int(result or 0)
+
+
 async def request_friendship(
     db: AsyncSession, sender_id: uuid.UUID, recipient_email: str
-) -> None:
-    """R4: sender must have < 50 friends. Always returns 202 (R5)."""
+) -> int:
+    """R4 + anti-DoS + zero-leakage privacy:
+    - Sender must have < 50 friends (R4).
+    - Max `friend_requests_daily_limit` (5) requests per rolling 24 hours (429).
+    - Max 1 request per recipient_email per rolling 24 hours regardless of status (pending/rejected/accepted/expired).
+    - Never reveals whether the target account exists, received the request, or rejected it.
+    Returns the sender's updated daily_sent count.
+    """
+    normalized_email = recipient_email.strip().lower()
+
+    # Serialize concurrent outgoing requests from the same sender to enforce the 5/day cap cleanly.
+    await db.scalar(
+        select(Profile).where(Profile.user_id == sender_id).with_for_update()
+    )
+
     if await _friend_count(db, sender_id) >= settings.friend_limit:
         raise ValueError("friend_limit_reached")
 
+    sent_today = await daily_requests_sent(db, sender_id)
+    if sent_today >= settings.friend_requests_daily_limit:
+        raise ValueError("daily_request_limit_reached")
+
     # Resolve recipient by email (may not have an account yet)
     recipient = await db.scalar(
-        select(Profile).where(Profile.email == recipient_email)
+        select(Profile).where(Profile.email == normalized_email)
     )
     recipient_id = recipient.user_id if recipient else None
 
-    # Avoid self-requests and duplicate pending requests
+    # Avoid self-requests, existing friends, pending duplicates, or >1 request to the same email in 24h
+    # (including rejected requests — silently suppressed with identical 202 response for zero leakage).
     if recipient_id == sender_id:
-        return
-    if recipient_id:
-        existing = await db.scalar(
-            select(FriendRequest).where(
-                FriendRequest.sender_id == sender_id,
-                FriendRequest.recipient_id == recipient_id,
-                FriendRequest.status == "pending",
-            )
-        )
-        if existing:
-            return  # idempotent — no error, no duplicate
+        return sent_today
 
-        if await _friendship_exists(db, sender_id, recipient_id):
-            return
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+    already_sent = await db.scalar(
+        select(FriendRequest.request_id).where(
+            FriendRequest.sender_id == sender_id,
+            func.lower(FriendRequest.recipient_email) == normalized_email,
+            or_(
+                FriendRequest.status == "pending",
+                FriendRequest.created_at >= cutoff,
+            ),
+        ).limit(1)
+    )
+    if already_sent is not None:
+        return sent_today
+
+    if recipient_id and await _friendship_exists(db, sender_id, recipient_id):
+        return sent_today
 
     db.add(
         FriendRequest(
             sender_id=sender_id,
-            recipient_email=recipient_email,
+            recipient_email=normalized_email,
             recipient_id=recipient_id,
             status="pending",
             expires_at=datetime.now(timezone.utc)
@@ -122,8 +156,9 @@ async def request_friendship(
     if not recipient_id:
         # R5: write invitation to log (email not implemented in demo)
         logger.info(
-            "FRIEND_INVITATION sender=%s recipient_email=%s", sender_id, recipient_email
+            "FRIEND_INVITATION sender=%s recipient_email=%s", sender_id, normalized_email
         )
+    return sent_today + 1
 
 
 # ── list received requests ────────────────────────────────────────────────────
