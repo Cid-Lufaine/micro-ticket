@@ -123,7 +123,7 @@ function buildPricesEditor(ev) {
     inp.dataset.zoneId = z.zone_id;
     inputs.push(inp);
     grid.append(el('div', {},
-      el('label', { textContent: `${z.name} (${z.zone_id})` }),
+      el('label', { textContent: z.name }),
       inp));
   }
   const form = el('form', { className: 'stack' }, grid);
@@ -144,7 +144,7 @@ function buildPricesEditor(ev) {
   return panel;
 }
 
-function renderSalesTable(panel, sales, { fallback = false } = {}) {
+function renderSalesTable(panel, ev, sales, { fallback = false } = {}) {
   panel.replaceChildren();
   panel.append(el('h4', {
     textContent: fallback
@@ -155,7 +155,7 @@ function renderSalesTable(panel, sales, { fallback = false } = {}) {
   for (const z of sales.zones) {
     const free = fallback ? z.available : z.free;
     const tr = el('tr', {},
-      el('td', { textContent: z.zone_id }),
+      el('td', { textContent: ev.zones.find((x) => x.zone_id === z.zone_id)?.name ?? z.zone_id }),
       el('td', { className: 'num', textContent: String(free) }),
       el('td', { className: 'num', textContent: String(z.held) }),
       el('td', { className: 'num', textContent: String(z.sold) }));
@@ -191,14 +191,14 @@ async function toggleSales(ev, panel, btn) {
   notice('');
   try {
     const { data } = await callWithEvent(ev.id, 'GET', `/v1/manager/events/${ev.id}/sales`);
-    renderSalesTable(panel, data);
+    renderSalesTable(panel, ev, data);
     panel.hidden = false;
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) {
       // Fallback to catalog availability view if reservation's /sales route (M6) is not deployed yet.
       try {
         const avail = await publicGet(`/v1/events/${ev.id}/availability`);
-        renderSalesTable(panel, avail, { fallback: true });
+        renderSalesTable(panel, ev, avail, { fallback: true });
         panel.hidden = false;
       } catch (inner) {
         notice(explain(inner), 'error');

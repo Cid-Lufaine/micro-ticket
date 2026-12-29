@@ -2,7 +2,7 @@
 // requested when somebody chooses it. Coordinates (unit = distance between seats, y axis downwards) and the plan
 // (stage, field, point the seats face) come from the catalogue.
 
-import { el } from './core.js';
+import { el, rowName } from './core.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -126,7 +126,7 @@ export function zoneLayout(rows, plan) {
     const [a, b] = [placed[0].p, placed[1]?.p ?? [placed[0].p[0] + 1, placed[0].p[1]]];
     const step = 1.3 / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
     const p = [a[0] - (b[0] - a[0]) * step, a[1] - (b[1] - a[1]) * step];
-    labels.push({ text: r.row_id.split('-R')[1] ?? r.row_id, p });
+    labels.push({ text: rowName(r.row_id.split('-R')[1] ?? r.row_id), p });
   }
   const [x0, y0, x1, y1] = bounds([...seats, ...labels].map((o) => o.p));
   const shift = (o) => ({ ...o, x: o.p[0] - x0, y: o.p[1] - y0 });

@@ -14,6 +14,7 @@ from referencing import Registry, Resource
 from sqlalchemy import text
 
 import app as package
+from app import layouts
 from app.api import install_api
 from app.availability import AvailabilityCache
 from app.events import EventService
@@ -224,6 +225,21 @@ async def test_pause_change_prices_resume_close_and_cancel(api):
     r = await api.act(event["id"], "cancel")
     assert r.status_code == 409 and r.json()["code"] == "invalid_transition"
     assert (await api.patch(event["id"], {"genre": "pop"})).status_code == 409
+
+
+async def test_sections_have_a_floor_letter_and_old_data_gets_it(api):
+    for shape, names in (("grand_stadium", {"101": "Section A01", "318": "Section C18"}),
+                         ("stadium", {"101": "Section A01", "212": "Section B12"})):
+        venue = next(v for v in (await api.http.get("/v1/venues", params={"city": "CDMX"})).json()["items"]
+                     if v["shape"] == shape)
+        assert names.items() <= {z["zone_id"]: z["name"] for z in venue["zones"]}.items()
+    for shape in ("theater", "auditorium", "stadium", "grand_stadium"):
+        assert max(len(z["rows"]) for z in layouts.build(shape)[0]) <= 26  # the client names the rows A to Z
+    async with api.sessions.begin() as session:  # a database seeded by an earlier version
+        await session.execute(text("UPDATE zones SET name = 'Section 101' WHERE zone_id = '101'"))
+    assert await asyncio.to_thread(seed, URL) == 0
+    async with api.sessions() as session:
+        assert set(await session.scalars(text("SELECT name FROM zones WHERE zone_id = '101'"))) == {"Section A01"}
 
 
 async def test_r16_a_started_event_is_not_put_on_sale(api):

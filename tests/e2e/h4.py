@@ -152,6 +152,7 @@ with sync_playwright() as p:
     people.nth(1).select_option("")
     people.nth(0).select_option(label="Ana (you)")
     people.nth(1).select_option(label="Bruno")
+    expect(ana.locator("#list li").first).to_contain_text("row C, seat")  # rows are letters
     shot(ana, "2-seats")
     # Bruno opens the zone before the hold and stops hearing about it: only an old map lets him try the same seat.
     pick(bruno, "Z1-R03-S09")

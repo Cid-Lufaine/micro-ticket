@@ -210,7 +210,7 @@ function renderTabs() {
   const focused = [...$('zones').children].indexOf(document.activeElement); // redrawn every few seconds
   $('zones').replaceChildren(...event.zones.map((z) => {
     const b = el('button', { type: 'button', title: z.name },
-      el('span', { textContent: compact ? z.zone_id : z.name }), el('small', { textContent: takenText(shares.get(z.zone_id)) }));
+      el('span', { textContent: compact ? z.name.replace('Section ', '') : z.name }), el('small', { textContent: takenText(shares.get(z.zone_id)) }));
     b.style.setProperty('--taken', `${Math.round((shares.get(z.zone_id) ?? 0) * 100)}%`);
     b.setAttribute('aria-pressed', z === zone);
     b.setAttribute('aria-label', `${z.name} · ${money(z.price)} · ${takenText(shares.get(z.zone_id))}`);

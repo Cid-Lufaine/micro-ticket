@@ -43,8 +43,8 @@
   --seat-taken: #cbd5e1;
   --seat-on-taken: #64748b;
   /* Occupancy of a zone: one hue; light is free and dark is full, in both themes */
-  --zone-free: #fde4d0;
-  --zone-full: #8a2d04;
+  --zone-free: #d5f3e1;
+  --zone-full: #0b4a2b;
 }
 
 [data-theme="dark"] {
