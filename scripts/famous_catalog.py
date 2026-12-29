@@ -442,9 +442,16 @@ ARTISTS: list[tuple[str, str, str]] = [
 ]
 
 
+_TRANSLIT = str.maketrans({
+    "ø": "o", "Ø": "O", "ł": "l", "Ł": "L", "ß": "ss",
+    "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "đ": "d", "Đ": "D",
+})
+
+
 def _slug(name: str) -> str:
-    plain = "".join(ch for ch in unicodedata.normalize("NFKD", name) if not unicodedata.combining(ch))
-    parts = ["".join(c for c in tok.lower() if c.isalnum()) for tok in plain.replace("-", " ").split()]
+    translit = name.translate(_TRANSLIT)
+    plain = "".join(ch for ch in unicodedata.normalize("NFKD", translit) if not unicodedata.combining(ch))
+    parts = ["".join(c for c in tok.lower() if c.isascii() and c.isalnum()) for tok in plain.replace("-", " ").split()]
     parts = [p for p in parts if p]
     return ".".join(parts)
 

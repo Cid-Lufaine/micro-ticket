@@ -88,10 +88,13 @@ translation: tell Mario before rebasing it.
 To see it as a new installation: `reset-data.cmd` (Linux: `bash deploy/reset-data.sh`). **It deletes every account, purchase and event of your
 computer.** Without it, your old events keep their even occupancy.
 
-**To agree with mike:** `scripts/seed_famous_db.py` (PR #5) writes straight into the databases of auth and profile, and creates a database
-`artists` that is not in the SAD. The rule of this repository is that each service owns its data. Is it kept as a demo tool, and documented,
-or changed to go through the services? It has not been run on Mario's computer.
-Until it is run, six of the eight quick accounts of the login page (all except Ana and the manager) do not exist, also in a new installation.
+**Resolved with mike:** `scripts/seed_users.py` now draws from `scripts/famous_catalog.py` (1,000 famous users + 120 band/artist
+managers) strictly through the HTTP APIs of `auth-service` and `profile-service` — no direct writes to any database and no extra
+`artists` database outside the SAD. `profile-demo-seed` (`services/profile-service/app/demo_seed.py`) seeds both `friends` (30 days
+ago, `>= 24 h`) and `recent_friends` (4 hours ago, `< 24 h`) through `profile-service`'s own outbox. All eight quick accounts on
+`login.html` (`checo.perez@`, `lionel.messi@`, `albert.einstein@`, `peter.parker@`, `queen@`, `daft.punk@`, `ana@`, `manager@`)
+now exist automatically on every fresh installation (`SEED_USERS=500` by default; `python3 scripts/seed_famous_db.py --users 1135`
+expands to all 1,120 curated famous accounts through the same HTTP APIs).
 
 **What is left, and needs people**
 

@@ -245,6 +245,23 @@ async def test_demo_seed_backdates_friendships_once(seeded_profile):
 
 
 @pytest.mark.asyncio
+async def test_demo_seed_supports_recent_friends(seeded_profile):
+    from datetime import datetime, timedelta, timezone
+
+    from app.demo_seed import pairs_from_demo, seed_friendships
+
+    demo = {"profiles": [{"user_id": str(OTHER_ID), "recent_friends": [str(USER_ID)]},
+                         {"user_id": str(USER_ID), "recent_friends": [str(OTHER_ID)]}]}
+    recent_pairs = pairs_from_demo(demo, "recent_friends")
+    assert recent_pairs == {(USER_ID, OTHER_ID)}
+    recent_since = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=4)
+    async with TestSession() as db:
+        assert await seed_friendships(db, recent_pairs, recent_since) == 1
+        stored = (await db.execute(text("SELECT since FROM friendships"))).scalars().all()
+    assert stored == [recent_since]
+
+
+@pytest.mark.asyncio
 async def test_friends_keyset_pagination(client, seeded_profile):
     # Deliberately assign UUIDs out of timestamp order + include a timestamp tie.
     base = datetime(2026, 6, 1, 12, 0, 0, 123456, tzinfo=timezone.utc)

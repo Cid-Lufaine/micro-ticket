@@ -1649,7 +1649,7 @@
   },
   {
     "name": "Martin Ødegaard",
-    "email": "martin.ødegaard@ticketguard.test",
+    "email": "martin.odegaard@ticketguard.test",
     "role": "user",
     "category": "football",
     "city": "Toulouse",
@@ -2553,7 +2553,7 @@
   },
   {
     "name": "Hans Christian Ørsted",
-    "email": "hans.christian.ørsted@ticketguard.test",
+    "email": "hans.christian.orsted@ticketguard.test",
     "role": "user",
     "category": "science",
     "city": "Guadalajara",
