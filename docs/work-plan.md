@@ -30,6 +30,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M14 | Per-IP rate limit at the edge | N5 | Mario | ✅ | 2026-12-29 |
 | M15 | Lint in CI; database backup and restore script | N9 | Mario | ✅ | 2026-12-29 |
 | M16 | reservation performance (proposals in `results.md` §5) | G9 | Mario | ✅ | 2026-12-29 |
+| M17 | Venue of 20,000 seats in each city, with its events | N10 | Mario | ✅ | 2026-12-29 |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ✅ | 2026-12-28 |
 | K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ✅ | 2026-12-29 |
 | K3 | Web client: shared header and helpers | G6 | mike | ✅ | 2026-12-28 |
@@ -64,6 +65,9 @@ translation: tell Mario before rebasing it.
 5. **Update and rollback** (M9): `docs/experiment-5-upgrade.md`. **Measurements** (M10): `docs/results.md`, first section.
    Every target it measures is met except three: M14 (queue at 1,000 polls/s; it holds up to 550), M16 with 10,000 people waiting, and M17
    (sold out in 1 of 3 runs; 972 to 1,000 of 1,000 seats). They stay as known limits; do not present them as met.
+
+6. **New after the tag `v1.2.0`** (M17): a venue of 20,000 seats in each city and three events in them (World Tour, Northern Rock Fest, Latin
+   Legends). The next `start.cmd` adds them to your data by itself.
 
 **What is left, and needs people**
 

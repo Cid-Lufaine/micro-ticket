@@ -1304,7 +1304,7 @@ components:
         name: {type: string}
         city_id: {type: string}
         venue_class: {type: string, enum: [A, B, C]}
-        shape: {type: string, enum: [theater, auditorium, stadium]}
+        shape: {type: string, enum: [theater, auditorium, stadium, grand_stadium]}
         capacity: {type: integer}
         zones:
           type: array

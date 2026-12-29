@@ -33,7 +33,7 @@ class Venue(Base):
     city_id: Mapped[str] = mapped_column(ForeignKey("cities.id"))
     name: Mapped[str] = mapped_column(String(150))
     venue_class: Mapped[str] = mapped_column(String(1))  # A large / B medium / C small (SAD 1.1)
-    shape: Mapped[str] = mapped_column(String(20))  # theater | auditorium | stadium (app/layouts.py)
+    shape: Mapped[str] = mapped_column(String(20))  # theater | auditorium | stadium | grand_stadium (app/layouts.py)
     capacity: Mapped[int] = mapped_column(Integer)  # seats in the layout
     plan: Mapped[dict] = mapped_column(JSONB)  # stage, field and focus point, for drawing
 

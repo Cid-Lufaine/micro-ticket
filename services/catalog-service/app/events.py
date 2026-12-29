@@ -348,13 +348,16 @@ class EventService:
                 raise not_found("Event not found.")
             return event
 
-    async def venues(self, city: str | None, layout: bool = False) -> list[Venue]:
+    async def venue(self, venue_id: uuid.UUID) -> Venue | None:
+        """One venue with its layout. Only that one: together they are too large to load (75,000 seats)."""
+        async with self.sessions() as session:
+            return await session.scalar(select(Venue).where(Venue.id == venue_id).options(VENUE_LAYOUT))
+
+    async def venues(self, city: str | None) -> list[Venue]:
         async with self.sessions() as session:
             query = select(Venue).order_by(Venue.city_id, Venue.capacity.desc(), Venue.name)
             if city:
                 query = query.where(Venue.city_id == city)
-            if layout:
-                query = query.options(VENUE_LAYOUT)
             return list((await session.scalars(query)).unique().all())
 
     @staticmethod

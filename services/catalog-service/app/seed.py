@@ -16,12 +16,15 @@ NAMESPACE = uuid.UUID("11111111-1111-1111-1111-111111111111")
 CITIES = [("CDMX", "Mexico City"), ("MTY", "Monterrey"), ("GDL", "Guadalajara")]
 # (city, name, shape): one venue of each size per city.
 VENUES = [
+    ("CDMX", "Mexico City Stadium", "grand_stadium"),
     ("CDMX", "Mexico City Arena", "stadium"),
     ("CDMX", "National Auditorium", "auditorium"),
     ("CDMX", "Metropolitan Theater", "theater"),
+    ("MTY", "Monterrey Stadium", "grand_stadium"),
     ("MTY", "Monterrey Arena", "stadium"),
     ("MTY", "Citibanamex Auditorium", "auditorium"),
     ("MTY", "Monterrey Stage", "theater"),
+    ("GDL", "Guadalajara Stadium", "grand_stadium"),
     ("GDL", "Guadalajara Arena", "stadium"),
     ("GDL", "Telmex Auditorium", "auditorium"),
     ("GDL", "Diana Theater", "theater"),

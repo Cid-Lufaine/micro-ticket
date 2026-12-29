@@ -188,7 +188,7 @@ function renderMap() {
     ...plan.labels.map((l) => at(el('span', { className: 'row-name', textContent: l.text }), l)),
     ...plan.seats.map((s) => at(seatButton(s.seat), s)),
   );
-  $('stage').textContent = geo.plan.field ? 'CAMPO' : 'STAGE';
+  $('stage').textContent = geo.plan.field ? 'FIELD' : 'STAGE';
   $('stage').style.width = rows.style.width;
 }
 

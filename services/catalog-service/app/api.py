@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -43,6 +44,11 @@ def _cursor(value: str | None) -> tuple[datetime, uuid.UUID] | None:
         raise ProblemError(400, "invalid_cursor", "Invalid cursor") from exc
 
 
+def layout_response(body: dict, cache: str) -> JSONResponse:
+    """A layout has up to 20,000 seats and is already plain JSON: FastAPI's own conversion would walk it seat by seat."""
+    return JSONResponse(body, headers={"Cache-Control": cache})
+
+
 def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events: EventService,
                 cache: AvailabilityCache, stale_sec: float = 30, memory_sec: float = 0) -> None:
     public = APIRouter(prefix="/v1")
@@ -66,15 +72,15 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
             for v in await events.venues(city)]}
 
     @public.get("/venues/{venue_id}/plan")
-    async def venue_plan(venue_id: uuid.UUID, response: Response):
+    async def venue_plan(venue_id: uuid.UUID):
         """The venue layout with coordinates; managers use it to choose blocked seats before publishing."""
-        venue = next((v for v in await events.venues(None, layout=True) if v.id == venue_id), None)
+        venue = await events.venue(venue_id)
         if venue is None:
             raise not_found("Venue not found.")
-        response.headers["Cache-Control"] = PLAN_CACHE
-        return {"venue_id": str(venue.id), "plan": venue.plan,
-                "zones": [{"zone_id": z.zone_id, "name": z.name, "default_price_minor": z.default_price_minor,
-                           "rows": z.layout} for z in venue.zones]}
+        return layout_response({
+            "venue_id": str(venue.id), "plan": venue.plan,
+            "zones": [{"zone_id": z.zone_id, "name": z.name, "default_price_minor": z.default_price_minor,
+                       "rows": z.layout} for z in venue.zones]}, PLAN_CACHE)
 
     @public.get("/events")
     async def list_events(response: Response, city: str | None = Query(default=None, max_length=32),
@@ -93,16 +99,16 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
         return event_view(await events.public(event_id))
 
     @public.get("/events/{event_id}/plan")
-    async def plan(event_id: uuid.UUID, response: Response):
+    async def plan(event_id: uuid.UUID):
         """The whole seat layout with coordinates, to draw the map. Seat states come from reservation.
         It carries prices, which change while PAUSED (R14): cached no longer than the event itself."""
         event = await events.public(event_id, layout=True)
-        response.headers["Cache-Control"] = BROWSE_CACHE
         prices = {p.zone_id: p.amount_minor for p in event.prices}
-        return {"event_id": str(event.id), "plan": event.venue.plan, "blocked_seats": event.blocked_seats,
-                "zones": [{"zone_id": z.zone_id, "name": z.name,
-                           "price": {"amount_minor": prices.get(z.zone_id), "currency": "MXN"},
-                           "rows": z.layout} for z in event.venue.zones]}
+        return layout_response({
+            "event_id": str(event.id), "plan": event.venue.plan, "blocked_seats": event.blocked_seats,
+            "zones": [{"zone_id": z.zone_id, "name": z.name,
+                       "price": {"amount_minor": prices.get(z.zone_id), "currency": "MXN"},
+                       "rows": z.layout} for z in event.venue.zones]}, BROWSE_CACHE)
 
     @public.get("/events/{event_id}/zones/{zone_id}/seatmap")
     async def zone_seatmap(event_id: uuid.UUID, zone_id: str, response: Response):

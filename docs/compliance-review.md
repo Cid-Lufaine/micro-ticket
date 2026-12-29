@@ -53,7 +53,7 @@ requirement yet: refunds, part of event management, several screens and some man
 | N7 | `GET /v1/manager/events` is not paginated | SAD 3.2 says it is | M13 |
 | N8 | Friend request edge cases | A request to oneself, or accepting two crossed requests, would hit a database constraint (500). Found by reading, not reproduced | K1 |
 | N9 | No lint in CI, no `pg_dump` backup | SAD 4.1 and 4.3 mention both | M15 |
-| N10 | Smaller dataset than the SAD | Stadium 5,448 seats (SAD 20,000), 3 events (SAD 18). To be recorded as a deviation | D1 |
+| N10 | Smaller dataset than the SAD | Stadium 5,448 seats (SAD 20,000), 3 events (SAD 18). The 20,000-seat venue was added later, with 6 events | D1, M17 |
 | N11 | Refund amount after a price change | A cancelled ticket refunds the seat's *current* price. Harmless today, wrong as soon as M5 changes prices of sold seats | M5 |
 
 `GET /v1/friends?cursor=abc` answering 500 was confirmed too; it was already part of K1.
