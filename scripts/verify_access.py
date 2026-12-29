@@ -196,6 +196,10 @@ def main() -> None:
             fresh_email = f"access-usr-{run_id}@ticketguard.test"
             fresh_tok, _ = seed_account(auth, gw, fresh_email, "user")
             wait_profile(gw, fresh_tok)
+            # A new sender each time: an account can send 5 friend requests a day, and this check is repeated.
+            sender_tok, sender_id = seed_account(auth, gw, f"access-snd-{run_id}@ticketguard.test", "user")
+            wait_profile(gw, sender_tok)
+            artist_tok, _ = seed_account(auth, gw, f"access-art-{run_id}@ticketguard.test", "artist")
 
             event_id, zone_id = create_published_event(gw, mgr1_tok)
             ana_pass = wait_admitted(gw, event_id, ana_tok)
@@ -361,20 +365,29 @@ def main() -> None:
             if ev_check.status_code != 200 or ev_check.json()["status"] != "ON_SALE":
                 fail(f"Manager 1's event should still be ON_SALE, got {ev_check.status_code} {ev_check.text}")
 
+            # Artists and managers offer events: they cannot buy or have friends -> 403 forbidden
+            for role, tok in (("Artist", artist_tok), ("Manager", mgr2_tok)):
+                assert_denied(f"{role} joins a queue",
+                              gw.post(f"/v1/queues/{event_id}/entries", headers=bearer(tok)), 403, "forbidden")
+                assert_denied(f"{role} asks for the seat map",
+                              gw.get(f"/v1/seat-map/{event_id}", headers=bearer(tok) | {"X-Event-ID": event_id}),
+                              403, "forbidden")
+                assert_denied(f"{role} reads friends", gw.get("/v1/friends", headers=bearer(tok)), 403, "forbidden")
+
             # F. Friend data and requests of another user -> 404 not_found
-            req_resp = gw.post("/v1/friends/requests", headers=bearer(ana_tok), json={"email": fresh_email})
+            req_resp = gw.post("/v1/friends/requests", headers=bearer(sender_tok), json={"email": fresh_email})
             if req_resp.status_code != 202:
                 fail(f"send friend request: {req_resp.status_code} {req_resp.text}")
             incoming = gw.get("/v1/friends/requests", headers=bearer(fresh_tok)).json()["items"]
-            req_id = next(r["request_id"] for r in incoming if r["sender_id"] == ana_id)
+            req_id = next(r["request_id"] for r in incoming if r["sender_id"] == sender_id)
 
             assert_denied(
-                "Sender (Ana) tries to accept her own outgoing friend request",
-                gw.post(f"/v1/friends/requests/{req_id}:accept", headers=bearer(ana_tok)),
+                "Sender tries to accept their own outgoing friend request",
+                gw.post(f"/v1/friends/requests/{req_id}:accept", headers=bearer(sender_tok)),
                 404, "not_found",
             )
             assert_denied(
-                "Third party (Gabriela) tries to accept Ana->fresh friend request",
+                "Third party (Gabriela) tries to accept somebody else's friend request",
                 gw.post(f"/v1/friends/requests/{req_id}:accept", headers=bearer(gab_tok)),
                 404, "not_found",
             )

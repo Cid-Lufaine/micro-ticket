@@ -8,6 +8,7 @@ import pytest
 from app.rules import Seat, check_beneficiaries, check_seats
 from conftest import new_pass, uid
 from ticketguard_common.errors import ProblemError
+from ticketguard_common.testing import user_token
 
 S = [f"Z1-R1-S{n:02}" for n in range(1, 26)]
 
@@ -129,6 +130,23 @@ async def test_exact_order_of_the_validations(make):
     assert S[1] in r.json()["detail"]
     r = await e.hold(user, h["pass_id"], S[2:4], [user, stranger])
     assert r.status_code == 201
+
+
+@pytest.mark.parametrize("role", ["artist", "manager"])
+async def test_only_user_accounts_can_buy(make, role):
+    e = await make()
+    who = uid()
+    http = e.clients[0]
+    headers = e.headers(who, uid(), new_pass()) | {"Authorization": f"Bearer {user_token(who, role=role)}"}
+    body = {"event_id": e.id, "seats": [{"seat_id": S[0], "beneficiary_id": who}]}
+    answers = [await http.post("/v1/holds", json=body, headers=headers)]
+    for path in (f"/v1/holds?event_id={e.id}", f"/v1/holds/{uid()}", f"/v1/orders/{uid()}", "/v1/tickets?role=buyer",
+                 f"/v1/seat-map/{e.id}", f"/v1/beneficiaries/{e.id}"):
+        answers.append(await http.get(path, headers=headers))
+    answers.append(await http.post(f"/v1/holds/{uid()}/checkout", headers=headers, json={
+        "payment_method": {"type": "simulated_card", "token": "tok_ok"}}))
+    answers.append(await http.post(f"/v1/tickets/{uid()}/cancel", headers=headers))
+    assert [(r.status_code, r.json()["code"]) for r in answers] == [(403, "forbidden")] * len(answers)
 
 
 async def test_unverified_account_and_required_headers(make):

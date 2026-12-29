@@ -546,3 +546,22 @@ async def test_friend_request_daily_limit_and_privacy_safe_dedup(client, seeded_
     # GET /v1/friends/requests reports sender's own daily quota
     quota = (await client.get("/v1/friends/requests", headers=alice)).json()
     assert quota["daily_sent"] == 5 and quota["daily_limit"] == 5
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", ["pending", "expired", "rejected"])
+async def test_asking_again_next_day_does_not_reveal_the_answer(client, seeded_profile, answer):
+    alice, bob = bearer(USER_ID), bearer(OTHER_ID)
+    ask = {"json": {"email": "bob@example.com"}, "headers": alice}
+    assert (await client.post("/v1/friends/requests", **ask)).json()["daily_sent"] == 1
+    if answer == "rejected":
+        [request] = (await client.get("/v1/friends/requests", headers=bob)).json()["items"]
+        await client.post(f"/v1/friends/requests/{request['request_id']}:reject", headers=bob)
+    age = "8 days" if answer == "expired" else "25 hours"
+    async with TestSession() as db:
+        await db.execute(text(f"UPDATE friend_requests SET created_at = created_at - interval '{age}', "
+                              f"expires_at = expires_at - interval '{age}'"))
+        await db.commit()
+    again = await client.post("/v1/friends/requests", **ask)
+    assert (again.status_code, again.json()["daily_sent"]) == (202, 1)
+    assert len((await client.get("/v1/friends/requests", headers=bob)).json()["items"]) == 1

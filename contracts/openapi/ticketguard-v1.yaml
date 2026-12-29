@@ -462,7 +462,7 @@ paths:
           description: Free, held and sold seats and revenue per zone
           content: {application/json: {schema: {$ref: '#/components/schemas/EventSales'}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '403': {description: 'forbidden (neither artist nor manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/Unprocessable'}
         '503': {$ref: '#/components/responses/Unavailable'}
@@ -868,7 +868,7 @@ paths:
           description: Created
           content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {description: forbidden (not a manager), content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '403': {description: forbidden (neither artist nor manager), content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '409': {description: venue_date_taken, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '422': {description: 'validation_error, venue_not_found, zone_not_found or seat_not_found', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
     get:
@@ -920,7 +920,7 @@ paths:
           description: Updated
           content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '403': {description: 'forbidden (neither artist nor manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {description: 'invalid_transition (the event is CANCELLED or CLOSED)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '422': {description: 'validation_error', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
@@ -940,7 +940,7 @@ paths:
           description: Published
           content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '403': {description: 'forbidden (neither artist nor manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {description: 'invalid_transition (not DRAFT)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '422': {description: 'price_missing', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
@@ -963,7 +963,7 @@ paths:
           description: Prices changed
           content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '403': {description: 'forbidden (neither artist nor manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {description: 'prices_locked (the event is not DRAFT or PAUSED)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '422': {description: 'zone_not_found or validation_error', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
@@ -982,7 +982,7 @@ paths:
           description: Paused
           content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '403': {description: 'forbidden (neither artist nor manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {description: 'invalid_transition (not ON_SALE) or pause_window_closed (less than 48 h to the event)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
 
@@ -1000,7 +1000,7 @@ paths:
           description: On sale again
           content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '403': {description: 'forbidden (neither artist nor manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {description: 'invalid_transition (not PAUSED)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
 
@@ -1020,7 +1020,7 @@ paths:
           description: Cancellation accepted; refunds follow
           content: {application/json: {schema: {$ref: '#/components/schemas/CatalogEvent'}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {description: 'forbidden (not a manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '403': {description: 'forbidden (neither artist nor manager)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {description: 'invalid_transition (CLOSED)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
 
@@ -1093,7 +1093,10 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/Page'
                   - type: object
-                    properties: {items: {type: array, items: {$ref: '#/components/schemas/FriendRequest'}}}
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/FriendRequest'}}
+                      daily_sent: {type: integer, description: Requests the caller sent in the last 24 hours}
+                      daily_limit: {type: integer, description: Most requests in 24 hours (R18)}
         '401': {$ref: '#/components/responses/Unauthorized'}
     post:
       tags: [profile]
@@ -1108,7 +1111,16 @@ paths:
               required: [email]
               properties: {email: {type: string, format: email}}
       responses:
-        '202': {description: 'Accepted (privacy-safe: never reveals whether the email exists, was received, or was rejected)'}
+        '202':
+          description: 'Accepted (privacy-safe: never reveals whether the email exists, was received, or was rejected)'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: {type: string}
+                  daily_sent: {type: integer}
+                  daily_limit: {type: integer}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: 'forbidden (user role required)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '409': {description: 'friend_limit_reached (R4: 50 friends)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
@@ -1224,7 +1236,7 @@ components:
       description: 'unauthorized'
       content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
     NotVerified:
-      description: 'account_not_verified (R2)'
+      description: 'account_not_verified (R2), or forbidden (R17: only user accounts buy)'
       content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
     InsufficientScope:
       description: 'insufficient_scope'
@@ -1316,6 +1328,7 @@ components:
         - {const: not_ticket_holder, description: '403 R12: only the holder cancels a ticket (the payer can see it)'}
         - {const: profile_not_found, description: '404 (*) the profile does not exist yet (user.registered pending)'}
         - {const: friend_limit_reached, description: '409 R4: 50 friends'}
+        - {const: daily_request_limit_reached, description: '429 R18: 5 friend requests in 24 h'}
     City:
       type: object
       required: [id, name, country]

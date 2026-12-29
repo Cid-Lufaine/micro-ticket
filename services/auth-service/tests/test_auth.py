@@ -337,6 +337,13 @@ async def test_recovery_limited_per_email(make):
 
 # --- Internal route of the seeder ----------------------------------------------------
 
+async def test_internal_route_creates_an_artist(make):
+    api = await make()
+    body = {"email": email(), "password": PASSWORD, "role": "artist"}
+    assert (await api.http.post("/internal/v1/accounts", json=body, headers=service())).status_code == 201
+    assert (await api.login(body["email"])).json()["user"]["role"] == "artist"
+
+
 async def test_internal_route_creates_a_manager_and_an_unverified_account(make):
     api = await make()
     body = {"email": email(), "password": PASSWORD, "role": "manager"}

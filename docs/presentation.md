@@ -37,7 +37,7 @@ the others**; the split below follows the folders of `work-plan.md` §4 and has 
 | 7 | `bash scripts/run.sh psp --reset`, then `docker compose --env-file .env -f deploy/event/compose.yaml stop reservation-service` | Failure of the whole purchase path | Buying answers "not available" with a retry; the catalogue goes on |
 | 8 | `docker compose --env-file .env -f deploy/event/compose.yaml start reservation-service` | Nothing was lost: the state is in the database | Ana's tickets are still there |
 | 9 | As the manager: totals of the event, pause, change a price, resume | Only the owner; another manager gets 404 | Seats free, held and sold per zone |
-| 10 | `bash scripts/verify_access.sh` | 35 attempts to use what belongs to somebody else, with forged tokens too | `ALL 35 UNAUTHORISED-ACCESS CHECKS PASSED` |
+| 10 | `bash scripts/verify_access.sh` | 41 attempts to use what belongs to somebody else, with forged tokens too | `ALL 41 UNAUTHORISED-ACCESS CHECKS PASSED` |
 
 In step 7 the event of the demo has to be the one of §2, and Bruno must still be in the queue or choosing.
 

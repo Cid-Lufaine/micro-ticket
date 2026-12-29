@@ -118,6 +118,13 @@ async def test_reference_data(api):
     assert (await api.http.get(f"/v1/venues/{uuid.uuid4()}/plan")).status_code == 404
 
 
+async def test_an_artist_offers_and_administers_only_their_own_events(api):
+    artist = token("artist", str(uuid.uuid4()))
+    event = await api.create(prices=await api.prices(), headers=artist)
+    assert (await api.http.get(f"/v1/manager/events/{event['id']}", headers=api.manager)).status_code == 404
+    assert (await api.http.get(f"/v1/manager/events/{event['id']}", headers=artist)).status_code == 200
+
+
 async def test_only_managers_administer_and_foreign_events_are_404(api):
     r = await api.http.post("/v1/manager/events", json=api.body())
     assert r.status_code == 401
