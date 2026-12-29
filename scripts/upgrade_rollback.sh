@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Experiment E5 (SAD 4.7): updates a service from v1.0.0 to v1.1.0 with traffic and rolls it back, without cutting any
+# Experiment E5 (SAD 4.7): updates a service from v1.0.1 to v1.1.0 with traffic and rolls it back, without cutting any
 # request. About 5 min. Leaves the service at its current version.
 # Usage: bash scripts/upgrade_rollback.sh [catalog-service|reservation-service]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1 TARGET=http://api-gateway:8080 # inside: the per-IP limit of the edge would stop the generator
-from=1.0.0 to=1.1.0 service="${1:-catalog-service}" gen=ticketguard-loadgen
+from=1.0.1 to=1.1.0 service="${1:-catalog-service}" gen=ticketguard-loadgen
 case "$service" in
   catalog-service) stack=platform variable=CATALOG_VERSION ;;
   reservation-service) stack=event variable=RESERVATION_VERSION ;;
