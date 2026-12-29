@@ -1,5 +1,5 @@
 @echo off
-rem Development database viewer (Adminer on 127.0.0.1). Needs TicketGuard running (iniciar.cmd).
+rem Development database viewer (Adminer on 127.0.0.1). Needs TicketGuard running (start.cmd).
 setlocal EnableExtensions
 chcp 65001 >nul
 cd /d "%~dp0"

@@ -1,4 +1,4 @@
-# Stack event (SAD 2.4): pasarela, reservation ×2 y su base. Arrancar con ./deploy/up.sh event.
+# Event stack (SAD 2.4): gateway, reservation ×2, its worker and its database. Start with ./deploy/up.sh event.
 name: ticketguard-event
 
 x-service: &service
@@ -26,7 +26,7 @@ services:
       - --global.sendAnonymousUsage=false
       - --global.checkNewVersion=false
       - --log.format=json
-      # Log de acceso: solo estos campos, nunca Authorization ni la IP (SAD 4.6).
+      # Access log: only these fields, never Authorization nor the IP (SAD 4.6).
       - --accessLog=true
       - --accessLog.format=json
       - --accessLog.fields.defaultMode=drop
@@ -57,7 +57,7 @@ services:
     networks: [event_socket]
     mem_limit: 64m
 
-  # Cuerpos problem+json de 503 y 429 que produce el propio gateway.
+  # problem+json bodies of the 503 and 429 that the gateway itself produces.
   problem:
     <<: *service
     image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
@@ -146,7 +146,7 @@ networks:
   event: {name: ticketguard-event}
   link: {name: ticketguard-link, external: true}
   event_socket: {internal: true}
-  # TB3: red privada; ni siquiera event-gateway alcanza la base.
+  # TB3: private network; not even event-gateway reaches the database.
   reservation_data: {internal: true}
 
 volumes:

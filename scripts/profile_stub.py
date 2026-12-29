@@ -1,4 +1,4 @@
-"""Stub de profile-service: publica friendship.created y friendship.removed.
+"""profile-service stub: publishes friendship.created and friendship.removed.
 
   bash scripts/run.sh profile created --user <uuid> --friend <uuid> [--hours-ago 720]
 """
@@ -21,10 +21,10 @@ def main() -> None:
     parser.add_argument("--user", required=True)
     parser.add_argument("--friend", required=True)
     parser.add_argument("--hours-ago", type=float, default=720,
-                        help="antigüedad; debe superar 24 h antes de la apertura (R4)")
+                        help="age; must be over 24 h before the opening (R4)")
     args = parser.parse_args()
     if args.user == args.friend:
-        parser.error("--user y --friend deben ser distintos")
+        parser.error("--user and --friend must be different")
     since = datetime.now(UTC) - timedelta(hours=args.hours_ago)
     envelope = message(f"friendship.{args.action}", PRODUCER,
                        friendship(args.user, args.friend, since))

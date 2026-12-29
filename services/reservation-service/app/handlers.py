@@ -1,4 +1,4 @@
-"""Consumidores: corren en la transacción que registra el mensaje en processed_messages."""
+"""Consumers: they run in the transaction that records the message in processed_messages."""
 import json
 import uuid
 from datetime import datetime
@@ -21,25 +21,25 @@ def _id(value: str) -> str:
 def _date(value: str) -> datetime:
     parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
-        raise ValueError("fecha sin zona")
+        raise ValueError("date without a time zone")
     return parsed
 
 
 def _permanent(prepare):
-    """Un cuerpo fuera de contrato no mejora con reintentos: va a la DLQ."""
+    """A body outside the contract does not improve with retries: it goes to the DLQ."""
 
     async def handler(session, envelope) -> None:
         try:
             steps = prepare(envelope, envelope.data)
         except (KeyError, ValueError, TypeError, AttributeError) as exc:
-            raise PermanentError("datos inválidos") from exc
+            raise PermanentError("invalid data") from exc
         for sql, args in steps:
             await session.execute(text(sql), args)
 
     return handler
 
 
-# sale_opens_at: gana el mensaje más reciente, venga de published o de status_changed (ON_SALE).
+# sale_opens_at: the most recent message wins, from published or from status_changed (ON_SALE).
 _OPENS = ("sale_opens_at = CASE WHEN {when} excluded.opens_src >= events.opens_src "
           "THEN excluded.sale_opens_at ELSE events.sale_opens_at END, "
           "opens_src = CASE WHEN {when} excluded.opens_src >= events.opens_src "
@@ -53,7 +53,7 @@ def published(envelope, d):
               "number": int(s["number"]), "price_minor": int(z["price"]["amount_minor"])}
              for z in d["zones"] for r in z["rows"] for s in r["seats"]]
     if not seats:
-        raise ValueError("sin asientos")
+        raise ValueError("no seats")
     return [
         ("INSERT INTO events (event_id, owner_id, sale_opens_at, starts_at, published_at, opens_src, "
          "cancellation_window_hours) VALUES (:e, :owner, :opens, :starts, :at, :at, :window) "
@@ -68,7 +68,7 @@ def published(envelope, d):
         ("INSERT INTO zones (event_id, zone_id) SELECT CAST(:e AS uuid), z "
          "FROM unnest(CAST(:zones AS text[])) z ON CONFLICT DO NOTHING",
          {"e": event, "zones": zones}),
-        # Los asientos existentes no se tocan: repetir el mensaje no libera ni duplica nada.
+        # Existing seats are not touched: repeating the message frees and duplicates nothing.
         ("INSERT INTO seats (event_id, seat_id, zone_id, row_id, number, price_minor) "
          "SELECT CAST(:e AS uuid), seat_id, zone_id, row_id, number, price_minor "
          "FROM json_to_recordset(CAST(:seats AS json)) AS s(seat_id text, zone_id text, "
@@ -80,8 +80,8 @@ def published(envelope, d):
 
 def status_changed(envelope, d):
     if d["status"] not in STATUSES:
-        raise ValueError("estado desconocido")
-    # CANCELLED y CLOSED son finales. Las retenciones de un evento cancelado las cierra el barrido.
+        raise ValueError("unknown status")
+    # CANCELLED and CLOSED are final. The sweeper closes the holds of a cancelled event.
     return [(
         "INSERT INTO events (event_id, sale_status, sale_opens_at, status_at, opens_src) "
         "VALUES (:e, :status, :opens, :at, :at) ON CONFLICT (event_id) DO UPDATE SET "
@@ -124,7 +124,7 @@ def _friendship(active: bool):
     def prepare(envelope, d):
         a, b = sorted((uuid.UUID(d["user_id"]), uuid.UUID(d["friend_id"])))
         if a == b:
-            raise ValueError("amistad consigo mismo")
+            raise ValueError("friendship with oneself")
         return [(
             "INSERT INTO friend_links (user_id, friend_id, since, active, changed_at) "
             "VALUES (:a, :b, :since, :active, :at) ON CONFLICT (user_id, friend_id) DO UPDATE SET "
@@ -138,12 +138,12 @@ def _friendship(active: bool):
 
 def _pass(d) -> dict:
     if not isinstance(d["pass_id"], str) or not 22 <= len(d["pass_id"]) <= 64:
-        raise ValueError("pase inválido")
+        raise ValueError("invalid pass")
     return {"p": d["pass_id"], "e": _id(d["event_id"]), "u": _id(d["user_id"])}
 
 
 def granted(_envelope, d):
-    # DO NOTHING: si admission.ended se adelantó, el pase sigue terminado.
+    # DO NOTHING: if admission.ended came first, the pass stays ended.
     return [("INSERT INTO admissions (pass_id, event_id, user_id, status, inactive_expires_at) "
              "VALUES (:p, :e, :u, 'GRANTED', :until) ON CONFLICT (pass_id) DO NOTHING",
              _pass(d) | {"until": _date(d["inactive_expires_at"])})]
@@ -157,7 +157,7 @@ def ended(_envelope, d):
 
 
 def payment_completed(max_attempts: int):
-    """La misma ruta que la respuesta síncrona; el segundo aviso no tiene efecto (I4)."""
+    """The same path as the synchronous answer; the second notice has no effect (I4)."""
 
     async def handler(session, envelope) -> None:
         d = envelope.data
@@ -165,9 +165,9 @@ def payment_completed(max_attempts: int):
             order_id = uuid.UUID(d["order_id"])
             payment = Payment(uuid.UUID(d["payment_id"]), d["status"], d["failure_code"])
             if not payment.decided:
-                raise ValueError("estado desconocido")
+                raise ValueError("unknown status")
         except (KeyError, ValueError, TypeError, AttributeError) as exc:
-            raise PermanentError("datos inválidos") from exc
+            raise PermanentError("invalid data") from exc
         closing.count(await settle(session, order_id, payment, max_attempts=max_attempts))
 
     return handler

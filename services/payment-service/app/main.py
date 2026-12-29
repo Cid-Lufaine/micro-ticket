@@ -1,4 +1,4 @@
-"""payment-service: cobro simulado idempotente, consulta y reembolso."""
+"""payment-service: idempotent simulated charge, query and refund."""
 from pathlib import Path
 
 from ticketguard_common.app import create_app
@@ -17,7 +17,7 @@ from .topology import QUEUE
 MIGRATIONS = Path(__file__).parent / "migrations"
 
 settings = Settings()
-# Conexiones separadas: un pico de cobros no detiene el relay ni la resolución.
+# Separate connections: a peak of charges does not stop the relay nor the resolution.
 engine = make_engine(settings.database_url, pool_size=settings.db_pool_api)
 background = make_engine(settings.database_url, pool_size=settings.db_pool_background)
 background_sessions = make_sessions(background)

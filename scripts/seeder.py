@@ -2,7 +2,7 @@
 
   python seeder.py auto                       on stack start-up (`seeder` service): only if there is no data
   bash scripts/run.sh seeder event --opens-in 40 [--queue-in 0] [--city GDL]   a quick test event
-  bash scripts/nuevo-evento.sh <queue_sec> <sale_sec> [city]                  the same, with the queue set
+  bash scripts/new-event.sh <queue_sec> <sale_sec> [city]                  the same, with the queue set
 
 Everything goes through the real services: accounts in auth, names and friendships in profile (which publishes
 friendship.created), events created and published by the manager in catalog (which publishes event.published).
@@ -31,15 +31,15 @@ from ticketguard_common.auth import issue_service_token
 AUTH = os.environ.get("AUTH_URL", "http://auth-service:8000")
 DEMO = Path("/demo/demo.json")
 PASSWORD = "TicketGuard2026"
-QUEUE_DEFAULT_MIN = 15  # QUEUE_OPENS_BEFORE_SALE_MIN de queue-service
+QUEUE_DEFAULT_MIN = 15  # QUEUE_OPENS_BEFORE_SALE_MIN of queue-service
 DOMAIN = "ticketguard.test"
 GROUPS = [["Ana", "Bruno", "Carla", "Diego", "Elena", "Fabián"],
           ["Gabriela", "Hugo", "Irene", "Javier", "Karla", "Luis"]]
-MANAGER = {"name": "Marta (gerente)", "email": f"gerente@{DOMAIN}", "role": "manager", "verified": True}
-UNVERIFIED = {"name": "Samuel (sin verificar)", "email": f"sinverificar@{DOMAIN}", "role": "user",
+MANAGER = {"name": "Marta (manager)", "email": f"manager@{DOMAIN}", "role": "manager", "verified": True}
+UNVERIFIED = {"name": "Samuel (unverified)", "email": f"unverified@{DOMAIN}", "role": "user",
               "verified": False}
-# Parte de cada sala de la demo ya ocupada al empezar (IMP-47): no sale a la venta y el mapa la pinta ocupada.
-# Los eventos de prueba (seeder event, nuevo-evento.sh) salen completos: las pruebas e2e eligen asientos fijos.
+# Part of each demo venue already taken at the start (IMP-47): it does not go on sale and the map draws it taken.
+# The test events (seeder event, new-event.sh) are complete: the e2e tests choose fixed seats.
 OCCUPIED_SHARE = 0.2
 
 
@@ -57,7 +57,7 @@ def wait_for_auth(http: httpx.Client) -> None:
         except httpx.HTTPError:
             pass
         if time.monotonic() > deadline:
-            sys.exit("auth-service no respondió en 2 min")
+            sys.exit("auth-service did not answer in 2 min")
         time.sleep(2)
 
 
@@ -66,7 +66,7 @@ def login(http: httpx.Client, address: str) -> httpx.Response:
 
 
 def create(http: httpx.Client, person: dict) -> str:
-    """Crea la cuenta (o la reutiliza si quedó de un intento anterior) y devuelve su user_id."""
+    """Creates the account (or reuses it if an earlier try left it) and returns its user_id."""
     body = {"email": person["email"], "password": PASSWORD}
     if person["role"] == "user" and person["verified"]:
         r = http.post("/v1/auth/register", json=body)
@@ -81,7 +81,7 @@ def create(http: httpx.Client, person: dict) -> str:
         r = login(http, person["email"])
         if r.status_code == 200:
             return r.json()["user"]["user_id"]
-    sys.exit(f"No se pudo crear {person['email']}: {r.status_code} {r.text}")
+    sys.exit(f"{person['email']} could not be created: {r.status_code} {r.text}")
 
 
 def write(demo: dict) -> None:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hito H3 (unos 5 min: usa los 120 s reales). Necesita el seed y los dos stacks arriba.
+# Milestone H3 (about 5 min: it uses the real 120 s). Needs the seed and both stacks running.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
@@ -14,6 +14,6 @@ start_payment
 bash scripts/run.sh verify-h3 recover
 
 rows=$(compose event exec -T reservation-db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -At' < tests/invariants/holds.sql)
-[ -z "$rows" ] || { echo "FALLO: invariantes violadas:" >&2; echo "$rows" >&2; exit 1; }
-echo "OK  tests/invariants/holds.sql: ninguna violación"
-echo "H3 verificado"
+[ -z "$rows" ] || { echo "FAILED: invariants broken:" >&2; echo "$rows" >&2; exit 1; }
+echo "OK  tests/invariants/holds.sql: no violation"
+echo "H3 verified"

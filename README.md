@@ -2,13 +2,12 @@
 
 Microservices platform for selling concert tickets with an anti-resale policy: a virtual queue absorbs the
 opening rush, seats are held and paid all-or-nothing, and every service owns its data.
-Course project *Resource Reservation Platform* (`docs/enunciado-proyecto-01.pdf`); the architecture is in
+Course project *Resource Reservation Platform* (`docs/project-brief.pdf`); the architecture is in
 `docs/SAD-v1.5.pdf` (markdown copy: `docs/SAD.md`).
 
 > **Status: unified version.** The queue/sale section (queue, reservation, payment, psp-sim, auth) is joined with
 > the group's catalog-service and profile-service. What changed while joining them, and why, is in
-> [`docs/inventario-integracion.md`](docs/inventario-integracion.md). What is done and what is left, split between the two of us: [`docs/work-plan.md`](docs/work-plan.md). Part of the documentation and code comments
-> are still in Spanish and will be translated.
+> [`docs/integration-inventory.md`](docs/integration-inventory.md). What is done and what is left, split between the two of us: [`docs/work-plan.md`](docs/work-plan.md).
 
 ## Services
 
@@ -62,12 +61,12 @@ cd micro-ticket
 `.env` holds the passwords; it is never committed. It is created from `.env.example`, replacing every `change-me`
 with a random value:
 
-- **Windows:** `iniciar.cmd` does it on its first run (step 4).
+- **Windows:** `start.cmd` does it on its first run (step 4).
 - **Linux, Mac or Git Bash:** `bash deploy/make-env.sh`
 
 ### 4. Build and start every container
 
-- **Windows:** double-click **`iniciar.cmd`**. It starts Docker Desktop if needed, creates `.env`, builds the
+- **Windows:** double-click **`start.cmd`**. It starts Docker Desktop if needed, creates `.env`, builds the
   images, starts both stacks, waits for the test data and opens <https://localhost>.
 - **Linux, Mac or Git Bash:**
 
@@ -113,8 +112,8 @@ only lets friends of at least 24 h before the sale be chosen. **Every account us
 |---|---|
 | `ana@`, `bruno@`, `carla@`, `diego@`, `elena@`, `fabian@ticketguard.test` | Group 1: all friends with each other |
 | `gabriela@`, `hugo@`, `irene@`, `javier@`, `karla@`, `luis@ticketguard.test` | Group 2: all friends with each other |
-| `gerente@ticketguard.test` | `manager` role: owns the events and can administer them (`/v1/manager/events`) |
-| `sinverificar@ticketguard.test` | Unverified: cannot join a queue (R2) |
+| `manager@ticketguard.test` | `manager` role: owns the events and can administer them (`/v1/manager/events`) |
+| `unverified@ticketguard.test` | Unverified: cannot join a queue (R2) |
 
 | Event | Genre | City | Venue | Sale |
 |---|---|---|---|---|
@@ -123,11 +122,16 @@ only lets friends of at least 24 h before the sale be chosen. **Every account us
 | Symphony Orchestra | classical | Guadalajara | Diana Theater (900 seats) | opens 2 h after start-up |
 
 About 20 % of each venue starts as taken (`blocked_seats`). The queue opens 15 min before the sale. Quick test
-event, created in catalog in the city's theater: `bash scripts/nuevo-evento.sh <queue_in_sec> <sale_in_sec> [CDMX|MTY|GDL]`.
+event, created in catalog in the city's theater: `bash scripts/new-event.sh <queue_in_sec> <sale_in_sec> [CDMX|MTY|GDL]`.
 The seeder also writes `scripts/out/demo/demo.json` (accounts, friends, events) for the verifiers and e2e tests;
 the web client does not use it.
-No emails are sent: the password-reset link is written to the auth-service log. The PSP approves 70 % of charges;
+No emails are sent: the password-reset link is written to the auth-service log
+(`docker logs ticketguard-platform-auth-service-1 2>&1 | grep reset.html`). The PSP approves 70 % of charges;
 `bash scripts/run.sh psp --approval-rate 1` approves everything, `--reset` restores it.
+
+**First purchase.** Open <https://localhost>, log in as `ana@ticketguard.test`, choose *Rock Night*, join the queue (with few
+people the turn comes in seconds), choose up to 6 adjacent seats and a friend for each extra one, and pay. The ticket is in
+*My tickets*. To try several accounts at once use one browser tab for each: the session belongs to the tab.
 
 ### Inspecting the data (development only)
 
@@ -148,9 +152,9 @@ running databases by `bash scripts/data-model.sh` (run it again after a migratio
 
 | | Windows | Linux / Git Bash |
 |---|---|---|
-| Stop (keeps the data) | `detener.cmd` | `bash deploy/down.sh` |
-| Start again | `iniciar.cmd` | `bash deploy/up.sh` |
-| **Delete every account, purchase and event** and start from scratch | `reiniciar-datos.cmd` | `bash deploy/reset-data.sh` |
+| Stop (keeps the data) | `stop.cmd` | `bash deploy/down.sh` |
+| Start again | `start.cmd` | `bash deploy/up.sh` |
+| **Delete every account, purchase and event** and start from scratch | `reset-data.cmd` | `bash deploy/reset-data.sh` |
 
 ### 8. Back up and restore
 
@@ -176,7 +180,11 @@ bash deploy/restore.sh backups/<date>        # REPLACES all current data and sta
 - **A route answers `404 page not found` (plain text)** after editing `deploy/platform/api-gateway/routes.yaml`:
   on Windows, Traefik does not see changes to mounted files. `docker restart ticketguard-platform-api-gateway-1
   ticketguard-platform-api-gateway-2`, then check `docker logs ticketguard-platform-api-gateway-1` for rule errors.
-- **Ports 80/443 busy**: set `EDGE_HTTP_PORT` and `EDGE_HTTPS_PORT` in `.env` and start again.
+- **Ports 80/443 busy**: set `EDGE_HTTP_PORT` and `EDGE_HTTPS_PORT` in `.env` and start again; the shop is then at
+  `https://localhost:<port>`.
+- **PostgreSQL refuses the password after changing `.env`**: a database keeps the password it was created with. Put the old
+  one back or reset the data (step 7).
+- **`$'\r': command not found` in a `.sh`**: an editor saved it with Windows line endings. `sed -i 's/\r$//' <file>.sh`.
 - **A service is not healthy**: `docker logs ticketguard-platform-<service>-1`; Grafana → Logs shows every service.
 
 ## Operations guide
@@ -221,7 +229,7 @@ Follow this sequence when a route returns `503 service_unavailable`, latency spi
    - **Logs (Loki / Promtail):** open the **Logs** dashboard (`deploy/platform/grafana/dashboards/logs.json`) and
      filter by container/service or search by the `request_id` returned in every RFC 9457 error response (which
      propagates across services and RabbitMQ envelopes as `correlation_id`).
-   - **Metrics (Prometheus):** open **Apertura de venta** (`apertura.json`) to inspect p95 latency per route, 4xx/5xx
+   - **Metrics (Prometheus):** open **Sale opening** (`opening.json`) to inspect p95 latency per route, 4xx/5xx
      rates, admission rate, outbox lag, and DLQ depth.
    - Quick CLI tail for a single container:
      ```bash

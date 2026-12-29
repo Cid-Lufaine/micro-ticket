@@ -13,7 +13,7 @@ _EXTRAS = (
 
 
 def user_hash(user_id: str) -> str:
-    """Los logs nunca llevan el user_id en claro (SAD 4.6)."""
+    """Logs never carry the user_id in clear (SAD 4.6)."""
     return hashlib.sha256(str(user_id).encode()).hexdigest()[:16]
 
 
@@ -46,6 +46,6 @@ def configure_logging(service: str, level: str = "INFO") -> None:
     for name in ("uvicorn", "uvicorn.error"):
         logging.getLogger(name).handlers.clear()
         logging.getLogger(name).propagate = True
-    logging.getLogger("uvicorn.access").disabled = True  # lo sustituye el log del middleware
+    logging.getLogger("uvicorn.access").disabled = True  # replaced by the middleware log
     for noisy in ("aiormq", "aio_pika"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

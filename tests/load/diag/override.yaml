@@ -1,4 +1,4 @@
-# Solo para el diagnóstico: instrumentación de reservation y pg_stat_statements en su base.
+# Only for the diagnosis: instrumentation of reservation and pg_stat_statements in its database.
 services:
   reservation-service:
     command: [uvicorn, "diag.instrument:app", --host, 0.0.0.0, --port, "8000", --no-access-log]

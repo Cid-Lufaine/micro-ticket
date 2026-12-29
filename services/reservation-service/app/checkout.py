@@ -1,4 +1,4 @@
-"""Checkout (UC11) y consulta de la orden (UC12). Ninguna transacción queda abierta durante el cobro."""
+"""Checkout (UC11) and order query (UC12). No transaction stays open during the charge."""
 import logging
 import uuid
 from datetime import datetime, timedelta
@@ -18,7 +18,7 @@ from .settings import Settings
 from .settlement import settle
 
 log = logging.getLogger("ticketguard.checkout")
-POLL_SEC = 5  # S2: el cliente consulta la orden cada 5 s
+POLL_SEC = 5  # S2: the client asks for the order every 5 s
 
 
 class Answer(NamedTuple):
@@ -32,7 +32,7 @@ class Answer(NamedTuple):
 
 
 class _Answered(Exception):
-    """Hay respuesta sin cobrar: deshace la transacción (la clave nueva no se guarda)."""
+    """There is an answer without charging: undoes the transaction (the new key is not stored)."""
 
     def __init__(self, answer: Answer):
         self.answer = answer
@@ -70,8 +70,8 @@ class CheckoutService:
         try:
             payment = await self.client.charge(order_id, total, method)
         finally:
-            # Una llamada, un veredicto: sin resultado definitivo o con la pasarela caída es fallo;
-            # un rechazo es una respuesta normal.
+            # One call, one verdict: no final result or the provider down is a failure;
+            # a decline is a normal answer.
             if payment is not None and payment.decided and not payment.platform_failure:
                 permit.success()
             else:
@@ -79,8 +79,8 @@ class CheckoutService:
         try:
             return await self._finish(buyer, key, order_id, payment)
         except SQLAlchemyError as exc:
-            # El cobro pudo salir bien: lo resolverá payment.completed o el reconciliador.
-            log.warning("Resultado sin registrar: %s", type(exc).__name__,
+            # The charge may have succeeded: payment.completed or the reconciler will settle it.
+            log.warning("Result not recorded: %s", type(exc).__name__,
                         extra={"order_id": str(order_id)})
             return self._pending(order_id, deadline)
 
@@ -98,24 +98,24 @@ class CheckoutService:
             raise not_found()
         if str(hold.event_id) != header_event:
             raise event_mismatch()
-        if stored is not None:  # la petición original no ha respondido: estado actual
+        if stored is not None:  # the original request has not answered: current state
             raise _Answered((await self._answer(session, hold_id=hold_id))._replace(replayed=True))
         await session.execute(text(
             "SELECT 1 FROM admissions WHERE pass_id = :p FOR NO KEY UPDATE"), {"p": hold.pass_id})
-        # Consulta aparte: tras esperar el bloqueo hace falta una vista nueva.
+        # Separate query: after waiting for the lock a new view is needed.
         now = (await session.execute(text(
             "SELECT r.status, r.expires_at > clock_timestamp() AS valid, e.sale_status, "
             "EXISTS (SELECT 1 FROM orders WHERE reservation_id = r.id) AS ordered "
             "FROM reservations r JOIN events e USING (event_id) WHERE r.id = :id"), args)).one()
-        if now.ordered:  # otra clave: una retención se cobra una vez
+        if now.ordered:  # another key: a hold is charged once
             raise _Answered(await self._answer(session, hold_id=hold_id))
-        # PAUSED no afecta a una retención ya creada (R14).
+        # PAUSED does not affect a hold already created (R14).
         if now.status != "ACTIVE" or not now.valid or now.sale_status == "CANCELLED":
             raise _expired()
         return hold.total_minor
 
     def _permit(self) -> Permit:
-        """Antes de pasar a PAYING: con el breaker abierto la retención no cambia."""
+        """Before going to PAYING: with the breaker open the hold does not change."""
         try:
             return self.breaker.acquire()
         except BreakerOpen as exc:
@@ -124,14 +124,14 @@ class CheckoutService:
                                retry_after=exc.retry_after) from exc
 
     async def _open(self, session, hold_id, total) -> tuple[uuid.UUID, datetime]:
-        # La fecha límite pasa a ser la del pago: como mucho 120 s más que la original (R9).
+        # The deadline becomes that of the payment: at most 120 s more than the original (R9).
         row = (await session.execute(text(
             "UPDATE reservations SET status = 'PAYING', expires_at = clock_timestamp() + :extra "
             "WHERE id = :id AND status = 'ACTIVE' RETURNING event_id, buyer_id, expires_at"),
             {"id": hold_id, "extra": timedelta(
                 seconds=self.s.hold_paying_extension_sec - self.s.paying_margin_sec)})).first()
         if row is None:
-            raise closing.InvariantError("la retención cambió con el pase bloqueado")
+            raise closing.InvariantError("the hold changed while the pass was locked")
         order_id = uuid.uuid4()
         await session.execute(text(
             "INSERT INTO orders (id, reservation_id, event_id, buyer_id, status, total_minor, "
@@ -142,7 +142,7 @@ class CheckoutService:
         return order_id, row.expires_at
 
     async def _finish(self, buyer, key, order_id, payment: Payment | None) -> Answer:
-        """Resultado y respuesta idempotente en la misma transacción."""
+        """Result and idempotent answer in the same transaction."""
         messages, uncertain = [], None
         async with self.sessions.begin() as session:
             if payment is not None and payment.decided:
@@ -168,7 +168,7 @@ class CheckoutService:
                             "hold_expires_at": iso(deadline), "retry_after": POLL_SEC})
 
     async def _answer(self, session, *, order_id=None, hold_id=None) -> Answer:
-        """Respuesta según el estado guardado: 200 solo si la orden ya es PAID."""
+        """Answer according to the stored state: 200 only if the order is already PAID."""
         where = "o.id = :v" if order_id else "o.reservation_id = :v"
         o = (await session.execute(text(
             "SELECT o.id, o.status, r.expires_at, r.close_reason, coalesce(a.count, 0) AS attempts "
@@ -191,11 +191,11 @@ class CheckoutService:
             402, "payment_declined", "Payment declined",
             "The payment was declined; the seats were released.", attempts_left=left))
 
-    # --- Orden -------------------------------------------------------------------
+    # --- Order -------------------------------------------------------------------
 
     async def order(self, buyer: str, order_id: uuid.UUID, header_event: str) -> dict:
         async with self.sessions() as session:
-            # Una sola consulta: estado y tickets son de la misma vista.
+            # A single query: state and tickets belong to the same view.
             o = (await session.execute(text(
                 "SELECT o.*, (SELECT array_agg(t.id ORDER BY t.seat_id) FROM tickets t "
                 "WHERE t.order_id = o.id) AS ticket_ids "

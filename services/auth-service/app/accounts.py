@@ -1,4 +1,4 @@
-"""Cuentas: registro, inicio de sesión, renovación, recuperación y cambio de contraseña (UC03–UC05)."""
+"""Accounts: registration, login, renewal, recovery and password change (UC03–UC05)."""
 import asyncio
 import logging
 import uuid
@@ -21,7 +21,7 @@ from .tokens import Signer, digest, new_secret
 
 PRODUCER = "auth-service"
 log = logging.getLogger("ticketguard.auth")
-mail = logging.getLogger("ticketguard.mail")  # SAD 1.2: los correos se escriben en el log
+mail = logging.getLogger("ticketguard.mail")  # SAD 1.2: mails are written to the log
 
 ACCOUNT = "SELECT id, email, password_hash, role, verified_at, created_at FROM accounts "
 
@@ -58,7 +58,7 @@ class AccountService:
         self.reset_requests = Window("password_reset", s.reset_requests_max,
                                      s.reset_requests_window_sec)
 
-    # --- Registro (UC03) ---------------------------------------------------------
+    # --- Registration (UC03) ---------------------------------------------------------
 
     async def register(self, email: str, password: str, *, role: str = "user",
                        verified: bool = True) -> dict:
@@ -80,12 +80,12 @@ class AccountService:
                 raise ProblemError(409, "email_taken", "Email already registered") from exc
             raise
         metrics.REGISTRATIONS.inc()
-        if verified:  # la verificación se da por hecha (SAD 1.2); el correo queda en el log
-            mail.info("Correo simulado (verificación) para %s: cuenta verificada", email,
+        if verified:  # verification is taken as done (SAD 1.2); the mail stays in the log
+            mail.info("Simulated mail (verification) to %s: account verified", email,
                       extra={"user_hash": user_hash(str(account.id))})
         return present(account)
 
-    # --- Sesión (UC05) -----------------------------------------------------------
+    # --- Session (UC05) -----------------------------------------------------------
 
     async def _issue(self, session: AsyncSession, account, family: uuid.UUID | None = None) -> dict:
         refresh = new_secret()
@@ -128,10 +128,10 @@ class AccountService:
             if row is None or row.revoked_at or row.expired:
                 metrics.REFRESHES.labels("invalid").inc()
                 raise invalid_refresh()
-            if row.used_at:  # reutilización de un token ya rotado: se revoca toda la familia
+            if row.used_at:  # an already rotated token used again: the whole family is revoked
                 await self._revoke(session, "family_id = :f", f=row.family_id)
                 metrics.REFRESHES.labels("reused").inc()
-                log.warning("Refresh token reutilizado: familia revocada",
+                log.warning("Refresh token reused: family revoked",
                             extra={"user_hash": user_hash(str(row.account_id))})
                 reused = True
             else:
@@ -142,7 +142,7 @@ class AccountService:
                 account = (await session.execute(text(ACCOUNT + "WHERE id = :id"),
                                                  {"id": row.account_id})).one()
                 tokens = await self._issue(session, account, row.family_id)
-        if reused:  # fuera de la transacción: la revocación queda confirmada
+        if reused:  # outside the transaction: the revocation is committed
             raise invalid_refresh()
         metrics.REFRESHES.labels("ok").inc()
         return tokens
@@ -157,15 +157,15 @@ class AccountService:
 
     @staticmethod
     async def _revoke(session: AsyncSession, where: str, **args) -> None:
-        """`where` es siempre una constante de este módulo."""
+        """`where` is always a constant of this module."""
         await session.execute(text(
             f"UPDATE refresh_tokens SET revoked_at = clock_timestamp() "
             f"WHERE {where} AND revoked_at IS NULL"), args)
 
-    # --- Recuperación y cambio de contraseña (UC04) ------------------------------
+    # --- Password recovery and change (UC04) --------------------------------------
 
     async def request_reset(self, email: str) -> None:
-        """202 siempre: la respuesta no revela si el correo existe."""
+        """Always 202: the answer does not reveal whether the email exists."""
         email = normalize(email)
         self.reset_requests.hit(email)
         token = new_secret()
@@ -178,7 +178,7 @@ class AccountService:
                 "INSERT INTO password_resets (token_hash, account_id, expires_at) "
                 "VALUES (:h, :a, clock_timestamp() + :ttl)"),
                 {"h": digest(token), "a": account.id, "ttl": timedelta(seconds=self.s.reset_ttl_sec)})
-        mail.info("Correo simulado (recuperación) para %s: %s/reset.html?token=%s",
+        mail.info("Simulated mail (recovery) to %s: %s/reset.html?token=%s",
                   email, self.s.public_url, token, extra={"user_hash": user_hash(str(account.id))})
 
     async def confirm_reset(self, token: str, password: str) -> None:
@@ -188,7 +188,7 @@ class AccountService:
                 "UPDATE password_resets SET used_at = clock_timestamp() "
                 "WHERE token_hash = :h AND used_at IS NULL AND expires_at > clock_timestamp() "
                 "RETURNING account_id"), {"h": digest(token)})).scalar()
-            if account is None:  # vencido, usado o inventado: la misma respuesta
+            if account is None:  # expired, used or invented: the same answer
                 raise ProblemError(410, "token_expired", "Reset link expired",
                                    "The link is no longer valid; request a new one.")
             await self._set_password(session, account, password_hash)
@@ -206,14 +206,14 @@ class AccountService:
         await session.execute(text(
             "UPDATE accounts SET password_hash = :h, password_changed_at = clock_timestamp() "
             "WHERE id = :id"), {"h": password_hash, "id": account_id})
-        # Todas las sesiones terminan; los enlaces de recuperación pendientes también.
+        # Every session ends, and so do the pending recovery links.
         await self._revoke(session, "account_id = :a", a=account_id)
         await session.execute(text(
             "UPDATE password_resets SET used_at = clock_timestamp() "
             "WHERE account_id = :a AND used_at IS NULL"), {"a": account_id})
-        log.info("Contraseña cambiada", extra={"user_hash": user_hash(str(account_id))})
+        log.info("Password changed", extra={"user_hash": user_hash(str(account_id))})
 
-    # --- Limpieza ------------------------------------------------------------------
+    # --- Clean-up ------------------------------------------------------------------
 
     async def cleanup(self) -> None:
         async with self.sessions.begin() as session:

@@ -1,0 +1,336 @@
+# Decisions — Virtual queue and sale
+
+They resolve six contradictions or gaps of SAD v1.5 without adding synchronous calls, shared stores or real-time
+dependencies of the purchase path on queue-service.
+
+Principles applied:
+- **One owner per datum.** Each datum is written by a single service.
+- **No synchronous calls in the purchase path.** Events and local copies (as in ADR-10).
+- **Rules that do not depend on the order in which messages arrive.** The services agree through data that both
+  know (identifiers, deadlines).
+
+## D1. queue-service publishes `admission.granted` and `admission.ended`
+
+queue-service owns the pass; reservation-service keeps a read-only copy (table `admissions`) fed by those events.
+Corrects table 2.2 of the SAD.
+
+## D2. Outbox on a Redis Stream in queue-service
+
+The state change and the message are written in the same Lua script (atomic):
+
+```
+Lua:    HSET entry status=ADMITTED pass=...   +   XADD q:outbox {admission.granted ...}
+Relay:  XREADGROUP → publishes with publisher confirm → XACK + XDEL
+```
+
+With AOF, if the last second is lost, state and message are lost together. Consumers drop duplicates by `event_id`,
+and recording a pass is idempotent by `pass_id`.
+Rejected: PostgreSQL in queue-service (against ADR-03) and publishing after writing (double write).
+
+## D3. The cap counts active passes
+
+`active holds ≤ active passes ≤ cap`, because each pass allows at most one active hold (I3). queue-service needs no
+data from reservation. The place is freed when the pass ends (PAID, ATTEMPTS_EXHAUSTED, LEFT, INACTIVE,
+EVENT_CANCELLED).
+Cost: an inactive admitted user takes a place for up to 10 min (configurable).
+Changes the wording of R8 and aligns it with 4.4.
+
+## D4. End of the pass and inactivity timer
+
+**a) Third attempt.** reservation owns the counter: table `attempts` with key `(event_id, user_id, pass_id)`. On
+reaching 3 it rejects new holds with that pass in the same transaction and publishes `hold.closed` with `attempts=3`.
+queue-service ends the pass (DONE) and publishes `admission.ended (ATTEMPTS_EXHAUSTED)`. A new pass starts at zero
+without any reset message.
+
+**b) First hold.** New event `hold.created` (reservation → queue). Common deadline `inactive_expires_at` (already
+sent in `admission.granted`):
+- reservation rejects later holds (`403 admission_expired`);
+- queue-service expires the pass at `inactive_expires_at + margin` (30 s) only if it received no `hold.created`.
+
+If the broker is down longer than the margin, reservation respects the existing hold; only the counter of places is off
+by one until the hold ends (D6).
+
+## D5. One active entry per user and event
+
+R8: at most one WAITING or ADMITTED entry. From DONE, LEFT or EXPIRED, `POST /entries` creates a new entry (new
+`entry_id` and `pass_id`) at the end of the queue.
+
+## D6. `pass_id` in `hold.created` and `hold.closed`
+
+Both messages carry the `pass_id` with which the hold was made. queue-service **applies them only if that `pass_id` is
+the one of the entry's valid pass** (entry `ADMITTED` and same `pass_id`). Otherwise (entry waiting, ended, missing or
+with a later pass): ack, record in `processed_messages` and nothing else; neither the entry nor the counter of passes
+changes, and nothing is published.
+
+Without this datum, a late `hold.closed` of the previous pass could end the new pass of someone who joined the queue
+again (D5): e.g. the user leaves with an active hold, joins again, is admitted, and then the old hold expires. A late
+`hold.created` would stop the inactivity timer of the new pass, which would keep its place without a limit. SAD 3.4
+did not include `pass_id` in `hold.closed`.
+
+Consequence in D4b: a `hold.created` that arrives after the pass expired does not revive it. The hold that reservation
+already accepted goes on and does not count for the cap until it ends.
+
+## Minor adjustments
+
+- **Direct entry:** if nobody is waiting and there is rate and room, the join script admits at once with the worker's
+  own token bucket; a pass is always issued.
+- **Expiry sweep:** every ≤ 5 s (M8).
+
+## Contract changes
+
+| Change | Kind |
+|---|---|
+| queue-service publishes `admission.granted` and `admission.ended` | Correction SAD 2.2 |
+| Event `hold.created` (reservation → queue) | Additive, SAD 3.4 |
+| `pass_id` in `hold.created` and `hold.closed` (D6) | Additive, SAD 3.4 |
+| `ended_reason` in `QueueEntry` (IMP-8) | Additive, SAD 3.2 |
+| Error `403 admission_expired` in `POST /v1/holds` | Additive, SAD 3.2 |
+| Error `403 attempts_exhausted` in `POST /v1/holds` (IMP-6) | Additive, SAD 3.2 |
+| `attempts` indexed by `pass_id` | Internal to reservation |
+| `GET /psp/charges/{reference}` (IMP-21) | Additive, SAD 3.2 |
+| Timeout reservation → payment: 1.2 s (IMP-25) | Deviation, SAD 4.4 |
+| `reason=platform_failure` in `402 payment_declined` (IMP-19) | Additive, SAD 3.2 |
+| R8: cap on active passes; one active entry per user | Rule |
+| New entry allowed from a final state | State machine, SAD 2.3 |
+| `GET /v1/seat-map/{eventId}`: seats that are not free (IMP-46) | Additive, SAD 3.2 |
+| `friends_admitted`, `holder_ticket` and `has_purchased` in `QueueEntry` (IMP-48) | Additive, SAD 3.2 |
+| queue-service consumes `friendship.*` and `ticket.issued` (IMP-48) | Broker topology |
+| `GET /v1/beneficiaries/{eventId}` (IMP-49) | Additive, SAD 3.2 |
+| Integration (2026-12-28): catalog-service routes in the OpenAPI (`/v1/cities`, `/v1/venues`, `/v1/venues/{id}/plan`, `/v1/events/...`, `/v1/manager/events`) | Additive, SAD 3.2 |
+| Integration: profile-service routes in the OpenAPI (`/v1/profile/me`, `/v1/friends/...`) | Additive, SAD 3.2 |
+| Integration: error codes `invalid_cursor`, `venue_not_found`, `zone_not_found`, `seat_not_found`, `price_missing`, `venue_date_taken`, `event_published`, `profile_not_found`, `friend_limit_reached` | Additive, SAD 3.2 |
+| Integration: queues `catalog-service.events` (`availability.*`) and `profile-service.events` (`user.registered`), with retries and DLQ | Broker topology |
+| Integration: catalog-service is the real producer of `event.published` and `event.status_changed` (the message contracts do not change; the group version sent other fields and was adapted) | Producer change |
+| Integration: profile-service accepts the same email rule as auth-service (it rejected reserved domains such as `.test`) | Validation |
+| `genre` on catalog events (create, update, list filter `?genre=`), for the catalogue page; not added to `event.published` (2026-12-28) | Additive, SAD 3.2 |
+| M1 (2026-12-28): catalog manager API follows SAD 3.2 actions: `PATCH …/prices`, `POST …/pause`, `…/resume`, `…/cancel` (202). The integration's `PATCH /v1/manager/events/{id}` keeps only descriptive fields (genre, sale opening, cancellation window) | Correction to SAD 3.2 |
+| M1: `POST /v1/manager/events/{id}/publish` (DRAFT → ON_SALE). SAD 3.2 has DRAFT but no route to leave it | Additive, SAD gap |
+| M1: CLOSED is set by catalog when the event starts, never requested (SAD 1.x: "a manager cannot close a sale"; the integration allowed it) | Correction |
+| M1: message `event.prices_changed` (catalog → reservation): every zone's price after a change while PAUSED (R14). SAD 3.4 lets prices change but says no message carries them | Additive, SAD gap |
+| M1: `ticket.cancelled` data = SAD 3.4 fields (`ticket_id`, `order_id`, `reason`, `refund_amount_minor`) plus `event_id`, `holder_id`, `payer_id`, `seat_id`, `currency`, `cancelled_at`; reasons `HOLDER_CANCELLED`, `EVENT_CANCELLED` | SAD 3.4, completed |
+| M1: `POST /v1/tickets/{id}/cancel` (holder only; payer → 403 `not_ticket_holder`, anyone else → 404; 409 `cancellation_window_closed`); no Idempotency-Key, repeating it answers the cancelled ticket | SAD 3.2 |
+| M1: `GET /v1/manager/events/{id}/sales` in reservation (free/held/sold and revenue per zone), routed by `X-Event-ID` | SAD 3.2 |
+| M1: error codes `prices_locked` (replaces `event_published`), `pause_window_closed`, `cancellation_window_closed`, `not_ticket_holder`; `Ticket` gains `cancelled_at`, `cancellation_reason`, `refund` | Additive |
+| M3: `event.published` gains optional `cancellation_window_hours` (default 48) so reservation applies R12 without reading catalog; catalog lets it change only while DRAFT. A cancelled ticket frees its seat and its holder's claim; the reservation stays CONFIRMED and the order PAID (the sale happened); the refund is the seat's price | Additive |
+| M4: the sold tickets of a cancelled event are cancelled by the sweeper (batches, every ≤ 5 s), not in the message handler: a payment confirmed at the same moment is caught by the next pass | Internal to reservation |
+| M5: reservation consumes `event.prices_changed`. `reservation_seats.price_minor` keeps the price each seat was held at: it is what is charged and refunded, whatever the current price. A message ahead of its `event.published` is retried | Broker topology, additive migration 0005 |
+| M5: `GET /v1/events/{id}/plan` is cached 5 s instead of 300 s, because it carries prices | Correction |
+| M6: `GET /v1/events` filters `venue_class`, `from` and `to` (dates on `event_date`, both included) | SAD UC01 |
+| M6: in `/sales`, revenue is what was paid for the tickets still `ISSUED`; 422 `event_mismatch` if `X-Event-ID` differs | SAD 3.2, completed |
+| M13: `event_date` must be the day of `starts_at` at the venue (UTC-6 in the three cities), otherwise 422: R13 is enforced on it | Correction, R13 |
+| M13: `GET /v1/manager/events` is paginated (`limit`, `cursor`, `next_cursor`), 20 per page | Correction to SAD 3.2 |
+| M12: reservation repeats `availability.snapshot` for open events with a zone not announced for 10 s, and catalog answers `stale: true` when `as_of` (of the oldest zone) is over 30 s old. Without the repetition a quiet event would look like a failure | SAD S4, completed; additive migration 0006 |
+| M12: `availability.*` gain optional `unavailable` (seats held or sold); `GET /v1/events/{id}/zones/{z}/seatmap` returns it with `as_of` and `stale`, public and without calling reservation | Additive, SAD UC02 |
+| M12: sent availability messages are deleted from the outbox after 1 h, and their ids from catalog's `processed_messages` after 1 day (the version already discards repeats) | Internal |
+| M14: per-IP limit in the edge Traefik on `/v1`: 100/s, burst 200 (`EDGE_RATE_PER_SEC`, `EDGE_RATE_BURST`; 0 disables it, as the load tests do). On Docker Desktop every client of the host shares one address, so it acts as a total there. The 429 is a `problem+json`, except on `/v1/auth`, where auth-service's own 429 must pass unchanged and the edge's is plain text. Replaces the "no per-IP limit" of IMP-39 | SAD 2.2, 4.4 |
+| M15: `deploy/backup.sh` (`pg_dump` of the five databases) and `deploy/restore.sh`. Redis and RabbitMQ are not backed up: on restore the queue is emptied and rebuilt by sending again `event.published`, `event.status_changed`, `friendship.*` and `ticket.issued` from the outboxes, so rows of those types must never be purged. Tested on 2026-12-29 on an empty copy of the platform (72 s, then a purchase) and over a running one (50 s) | SAD 4.3, completed |
+| M16: `reservation-worker`, same image with `ROLE=worker`, runs the consumer, the outbox relay and the background loops; the two `reservation-service` instances (`ROLE=api`) only answer HTTP. One replica: without it nobody new can hold (admissions wait) but the API stays up. The API pool has no previous ping | SAD 2.4, changed; measured in `results.md` §5.1 |
+| M11 (Mario, 2026-12-29): every service verifies the RS256 signature, the issuer and the expiry of the user token with auth-service's public keys (`JWKS_URL`). They are cached in memory, read again every 5 min and when a token brings an unknown key, at most once every 5 s. This is a second synchronous call between services, but outside the request path: with auth-service down, sales go on with the keys already read; only a service that has just started without them answers 503. auth-service joins the `link` network. Load tests and stubs sign with the real key, read from auth-db by `scripts/signing-key.sh` with access to Docker: the services have no test mode | SAD 4.5 and 2.4, changed |
+| M9 (Mario, 2026-12-29): an instance that is leaving answers 503 in `/health/ready` while `/tmp/draining` exists, so the gateway drops it before it stops. A service accepts a schema newer than its own and never downgrades it: migrations only add. `CATALOG_VERSION` / `RESERVATION_VERSION` choose the image; default 1.1.0 | SAD 4.7, completed |
+| M9: `CatalogEvent.city_name`, optional: the name of the city, stored with the event; the migration fills it in for the existing ones, and the city of the venue is used if it is empty | SAD 4.7; contract, additive |
+
+## Implementation decisions
+
+Taken in Phase 0. They do not change business rules.
+
+- **IMP-2. `seats_unavailable`.** The SAD also uses `insufficient_inventory` (S3, step 2) for the same case. The only
+  code is `409 seats_unavailable` (SAD 3.2).
+- **IMP-3. reservation's database on a private network.** The table of SAD 2.4 places it in `event`; TB3 asks for one
+  network per service and its store. `reservation_data` is used: not even event-gateway reaches the database.
+- **IMP-4. Signed service token.** HS256 with a shared secret (`SERVICE_TOKEN_SECRET`), `aud` and `scope`. The user
+  token was read without verifying its signature until M11 (2026-12-29).
+- **IMP-5. Docker socket proxy.** Traefik discovers containers through a read-only proxy, one per stack, instead of
+  mounting `docker.sock`. Adds a 64 MB limit per stack.
+- **IMP-6. Error codes not defined in the SAD.** `bad_request`, `missing_header`, `unauthorized`, `forbidden`,
+  `account_not_verified`, `insufficient_scope`, `not_found`, `method_not_allowed`, `validation_error`, `http_error` and
+  `internal_error`, besides `admission_expired` (D4b). A pass with 3 attempts answers `403 attempts_exhausted`, which
+  wins over `invalid_admission_pass` even if `admission.ended` has already arrived. The full catalogue is `ErrorCode` in
+  the OpenAPI; a test prevents using codes that are not in it.
+
+The numbering corresponds to points 2 to 6 of the review of Phase 0 (point 1 is D6).
+
+Taken in Phase 1 (full design in `docs/design-1-queue.md`):
+
+- **IMP-7. What counts for `3 × capacity`.** The active entries: WAITING + ADMITTED.
+- **IMP-8. `ended_reason` in `QueueEntry`.** Additive field with the reason of the final state, so that the client can
+  say "event cancelled" (S6, step 2). With `CANCELLED`: WAITING→LEFT and ADMITTED→DONE. With `CLOSED`: WAITING→LEFT
+  (`EVENT_CLOSED`) and the passes end by themselves.
+- **IMP-9. Strict rate.** A token bucket alone allows `rate + burst` in one second, which breaks M15. A 1 s sliding
+  window is added, common to the worker and to direct entry.
+- **IMP-10. `hold.closed` also stops the inactivity timer.** It proves that there was a hold even if it arrives before
+  its `hold.created`.
+- **IMP-11. Start of the worker.** It expires no passes during the margin (30 s) after taking the lock, so that the
+  overdue `hold.created` are consumed first.
+- **IMP-12. Opening of the admission.** Both things are needed: `ON_SALE` received and `sale_opens_at` reached. While
+  `PAUSED` joining is possible, but nobody is admitted; inactivity keeps running, because the deadline is shared with
+  reservation (D4b).
+- **IMP-13. Static files with nginx.** The SAD assigns static files to Traefik (section 2.2 and table 2.4), but Traefik v3
+  is only a proxy and cannot serve them. `web-client` (nginx) serves them behind Traefik.
+
+Taken in Phase 2 (full design in `docs/design-2-reservation.md`):
+
+- **IMP-14. Unknown pass.** reservation cannot tell an invented pass from one whose `admission.granted` has not arrived:
+  with a valid format it answers `admission_not_ready` (retry in 1 s) and with an invalid one, `invalid_admission_pass`.
+  The client must limit the retries.
+- **IMP-15. Which answers are repeated.** The idempotency key (per user) only stores the 200 and 201. An error undoes the
+  transaction, key included: it had no effect and is evaluated again.
+- **IMP-16. Availability.** The hold does not write `availability.changed` to the outbox: it notes the zone in
+  `availability_changes` in its transaction, and a publisher (every 1 s) moves the noted zones to the outbox with the next
+  version. It keeps atomicity and does not serialise the holds of a zone.
+- **IMP-17. Invalid seats and beneficiaries.** 0 or more than 6 seats, repeated or missing ones answer
+  `seats_not_contiguous` in step 5. Two seats for the same person: `invalid_beneficiary` with
+  `reason=duplicate_beneficiary`.
+- **IMP-18. CANCELLED.** The sweeper cancels the ACTIVE holds of the event (`EVENT_CANCELLED`, no attempt counted).
+
+Taken in Phase 3 (full design in `docs/design-3-payment.md`):
+
+- **IMP-19. A platform failure does not count.** S2 6b counts an attempt if the payment "does not exist"; R10 says that
+  platform failures do not count. R10 wins: missing charge, `psp_timeout` and deadline passed close with
+  `PLATFORM_FAILURE` and no attempt. If the answer is synchronous: `402 payment_declined` with `reason=platform_failure`.
+- **IMP-20. Every success without a sale is refunded.** The SAD asks for it in EXPIRED_UNPAID; it also applies to
+  PAYMENT_FAILED (a charge taken as missing that appears later).
+- **IMP-21. `GET /psp/charges/{reference}`.** Additive. Without it, a charge without an answer could never be resolved.
+- **IMP-22. Payment deadline.** On moving to PAYING, `expires_at` is now + 120 s, less a 2 s margin so that the closing
+  falls within M12. It never exceeds the original date by more than 120 s.
+- **IMP-23. Which checkout answers are repeated.** 200, 202 and the errors with an effect (402, 409 after the charge),
+  besides IMP-15. If the original request left no answer, the current state of the order is returned. Another key on the
+  same hold does not charge again: it returns the state of its order.
+- **IMP-24. Event cancelled during the payment.** PAYING→CANCELLED and order EXPIRED_UNPAID; a later success is refunded.
+- **IMP-25. Deviation from SAD 4.4: 1.2 s per attempt.** reservation → payment uses 1.2 s instead of 1.4 s. With payment
+  not answering, the SAD adds up to 4.8 s (3 × 1.4 + 0.2 + 0.4) and the measured 202 took 4.9 s, almost at the client's
+  5 s limit. Now the worst case is 4.2 s. It is still above the 1.0 s of payment → psp-sim, which manages to answer PENDING.
+
+Taken in Phase 4 (screens in `docs/design-4-client.md`):
+
+- **IMP-26. Limit per account.** By the `Authorization` header (SAD 4.5). Intended total: 10/s with a burst of 20 on the
+  `/v1` routes and 1/s with a burst of 10 on `POST /v1/holds`. The counter belongs to each api-gateway instance and Traefik
+  alternates between them, so each one is configured at half (5/s and 10; 1 every 2 s and 5). If the number of replicas
+  changes it must be adjusted; with a single healthy instance the effective limit is half.
+  Any `/v1` route may answer `429 too_many_requests`.
+- **IMP-27. `problem`.** Traefik generates no bodies of its own: an nginx without logic per stack gives the problem+json of
+  503 and 429. Only what a gateway produces is replaced (429, 502, 504 and no healthy backend); the services' own 503
+  (`payment_unavailable`, `queue_full`...) pass untouched. Adds a 64 MB limit per stack.
+- **IMP-28. Static seat map.** *Replaced by the integration (2026-12-28): the plan comes from catalog-service and the
+  friends from profile-service.* The plan, the friends and the tokens came from `demo.json` (simulating catalog, profile
+  and auth). Since Phase 6 auth-service issues the tokens (IMP-44). Since 2026-12-09 the state of each seat comes from
+  `GET /v1/seat-map/{eventId}` (IMP-46); the last word is still the answer of the hold.
+- **IMP-29. Observability.** Prometheus and Grafana (only on 127.0.0.1, anonymous read access).
+
+Taken in Phase 5:
+
+- **IMP-30. Loki and Promtail.** Promtail reads the logs of both stacks through its own read-only proxy (IMP-5), not
+  through `docker.sock`. Labels: stack, service, container and level; `request_id` is searched in the text (cardinality).
+  7 days. Check: `bash scripts/verify_logs.sh`. psp-sim simulates an external system and does not receive the
+  `X-Request-ID`. Adds 64 MB (proxy) to the 640 MB planned in the SAD.
+- **IMP-31. Access log.** api-gateway and event-gateway write it in JSON: time, method, path, router, status, duration and
+  `X-Request-ID`; no `Authorization` and no IP. The edge Traefik does not. Deviation from SAD 4.6: Traefik does not create a
+  missing identifier; the service creates it and the gateway records it from the answer (`downstream_`). The web client
+  always sends it. Adds one line per poll: at 1,000 polls/s, promtail reads about 1,000 more lines/s.
+- **IMP-32. Deviation from table 2.4 of the SAD: two queue-service instances** (256 MB each, instead of one). One process
+  saturates a core at about 390 polls/s; two replicas, at about 700 (poll p95 92 and 133 ms in two runs; join p95 219 ms in
+  the second, above the 200 ms of M14). The admission lock, the outbox and the consumer already allowed several instances.
+  Replicas and not Uvicorn processes: Prometheus reads each one through DNS. api-gateway discovers them through the socket
+  proxy, like event-gateway (IMP-5), and answers 503 if none is left.
+- **IMP-33. Gateways at 512 MB** (traefik, api-gateway and event-gateway; the SAD plans 128 MB). Adjusted after a smoke test
+  (SAD 1.5): with 128 MB the kernel kills Traefik at about 340 polls/s. Checked on 2026-12-03: at 698 polls/s Traefik
+  reaches 316 MB without restarts. Under the full load (E2, 10,000 waiting) it is not enough: the kernel killed it twice
+  because of memory and the api-gateways reached the limit. With 1 GB (runs `mem-full` and `r2-full`) it also filled up;
+  without 5xx from the queue (`w4-full`) it reached 698 MB.
+- **IMP-34. Target of M2 in the demo: 600 ms.** p95 of `POST /v1/holds` ≤ 600 ms with up to 50 admitted holds/s, 409
+  included (the demo column of SAD 1.6; the 800 ms belong to the real context). Measured only in E2
+  (`tests/load/analyze.py`); the burst of 200 at once of E1 is extra data. Results in `docs/results.md`.
+
+Taken in Phase 6 (auth-service, design in `docs/design-6-auth.md`):
+
+- **IMP-35. Signing key in auth_db.** RS256 with a 2048-bit RSA key that auth-service generates the first time (advisory
+  lock so that two starts do not create two) and stores in `signing_keys`; the `kid` goes in the header and the public key
+  in `/.well-known/jwks.json`. There is no key rotation: the JWKS publishes the only key; rotating it is outside the scope
+  of the demo.
+- **IMP-36. Claims and answer of the login.** `iss=ticketguard-auth`, `sub` = `user_id`, `role`, `verified`, `iat`, `exp`
+  (15 min) and `jti`. Login, registration with session and refresh also return `user` (id, email, role, verified) so that
+  the client does not decode the token. Since M11 the other services verify the signature.
+- **IMP-37. Opaque refresh token with rotation.** 256 random bits; the database only has its SHA-256. Each use marks it used
+  and issues another of the same family valid for 7 days (the session expires after 7 days without use). Reusing an old
+  one revokes the whole family (probable theft). `POST /v1/auth/logout` (additive to the SAD) revokes the family and
+  always answers 204.
+- **IMP-38. Argon2id with OWASP's minimums.** m = 19 MiB, t = 2, p = 1; hash in a thread and at most 8 at once per instance
+  (about 150 MB in the worst case, within 384 MB). An unknown email also computes a hash so that timing does not reveal
+  which accounts exist. Hashes with old parameters are recomputed on login.
+  With glibc's dynamic mmap threshold the 19 MiB buffers were retained and the process reached the 384 MB limit at 20
+  logins/s (the kernel killed it); the image sets `MALLOC_MMAP_THRESHOLD_=1048576` and `MALLOC_ARENA_MAX=2`, and the peak
+  goes down to about 200 MB.
+- **IMP-39. Limits of auth in memory and per email.** Login: 5 failures in 15 min and 30 attempts per minute per email;
+  recovery: 3 per hour. Answers 429 `too_many_requests` with `Retry-After`. With a single instance the counter in memory is
+  enough; with several it would have to go to Redis. The per-IP limit was added in the edge by M14; api-gateway does not
+  apply its `Authorization` limit to `/v1/auth`.
+- **IMP-40. Internal registration for the seeder.** `POST /internal/v1/accounts` (HS256 service token, `aud=auth-service`,
+  `scope=accounts:seed`) creates accounts with role `manager` or unverified; public registration always creates a verified
+  `user` (SAD 1.2: the email is taken as verified). The route is not published in the gateway.
+- **IMP-41. Changing or recovering the password closes every session.** Revokes every refresh token and the pending recovery
+  links. The current access token stays valid for up to 15 min (there is no revocation list). The client that made the
+  change logs in again without asking for anything.
+- **IMP-42. Mails in the log.** Verification and recovery are written to auth-service's `ticketguard.mail` logger; the
+  recovery link is valid for 30 min and a single use. The answer to `password-reset` is 202 whether or not the account
+  exists.
+- **IMP-43. `user.registered`.** Published through the outbox (SQL, like payment). Since the integration profile-service
+  consumes it.
+- **IMP-44. Client with a real session.** The session lives in `sessionStorage` (one per tab, to try several accounts at
+  once); the access token is renewed 60 s before it expires, and an unexpected 401 causes one refresh and a single retry. If
+  the refresh fails, it goes back to `login.html?next=...` (only paths of the same site).
+- **IMP-45. Opening of the queue per event.** `event.published` accepts an optional field `queue_opens_at` (not after
+  `sale_opens_at`). queue-service stores the difference as the event's lead time; without the field it uses
+  `QUEUE_OPENS_BEFORE_SALE_MIN`. If the queue would open after the sale, the message goes to the DLQ. It is an optional
+  field, so the contract stays at v1. To create test events: `bash scripts/new-event.sh <queue_sec> <sale_sec>`.
+
+Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
+
+- **IMP-46. Seat map with taken seats.** Choosing seats without knowing which are taken caused many
+  `409 seats_unavailable`. reservation-service exposes `GET /v1/seat-map/{eventId}` (with `X-Event-ID`, like its other
+  routes): the list of `seat_id` held or sold, and `as_of`. It is informative; the assignment is still the hold's
+  `UPDATE ... WHERE status='FREE'`. Each instance keeps the answer per event for `SEAT_MAP_CACHE_SEC` (1 s) so that polling
+  does not reach the database; the client asks for it on opening the map and every 5 s (gateway limit per account: 5/s), and
+  if a chosen seat appears taken it drops the selection and says so.
+- **IMP-47. Shaped venues and initial occupation (demo only).** There are three kinds of venue: square theater (900 seats),
+  fan-shaped auditorium (about 2 thousand) and elliptical stadium (about 5 thousand). The `x, y` coordinates of each seat and
+  the plan (`plan`: stage, field and point they face) belong to the catalogue; `event.published` does not carry them. In the
+  three demo events 20% of the seats are already taken: they do not go on sale (they are not in `event.published`). The test
+  events (`seeder event`, `new-event.sh`) are complete, because the e2e tests choose fixed seats.
+- **IMP-48. Notices about friends in the queue.** Whoever waits in the queue learns that a friend is already choosing seats
+  (they can buy the ticket: the user stays in the queue) and that a friend bought them a ticket (they can leave or stay to
+  buy for other friends). So as not to load reservation's database with the polling of the queue (the SAD leaves that
+  polling to queue-service), queue-service consumes `friendship.created`, `friendship.removed` and `ticket.issued` (without
+  changing their schemas) and stores in Redis the friends of each user with the date of the friendship, the ticket of each
+  holder and who has already bought.
+  `GET /v1/queues/{eventId}/entries/{entryId}` adds, only if they apply: `friends_admitted` (friends with a valid pass whose
+  friendship counts, R4), `holder_ticket` and `has_purchased` (I3: they can no longer hold). A friendship message older than
+  the last one applied to the pair is ignored. The ticket notice arrives when it is issued, that is, after the payment; while
+  the friend's hold is active the queue does not know (the map does, IMP-49).
+- **IMP-49. Beneficiaries in the map.** reservation-service exposes `GET /v1/beneficiaries/{eventId}`: the user and their
+  friends with `available` and the reason if not (`has_seat`: they already have a seat held or sold, I2;
+  `friendship_too_recent`, R4), plus `can_buy` (false after confirming their purchase, I3). The list of the map shows everyone
+  and disables whoever cannot be bought for, without forcing the user to be included; this avoids
+  `409 beneficiary_already_has_ticket`. Only admitted users ask for it (within the cap of passes), every 5 s.
+  I3 stays: one purchase per account and event. Whoever received their ticket from a friend did not buy, so they can make
+  their own purchase for others; whoever already bought can queue again (D5), but not hold again.
+
+## Known limitations
+
+- **LIM-1. Late `hold.created`.** If the broker is down longer than the margin of D4b (30 s), queue-service expires a pass
+  whose hold was already accepted and gives the place to someone else. While that hold is active (10 min, or 12 with
+  payment) there may be more active holds than the cap. There is no overselling: the cap protects the load, not the
+  inventory. `late_hold_created_total` (queue-service) counts the cases. The same excess happens if someone leaves the queue
+  with an active hold (D6); that case is not counted.
+- **LIM-2. psp-sim in memory.** If it restarts it forgets the charges: a PENDING one is taken as not made (`psp_timeout`).
+- **LIM-3. Breaker with little traffic.** With payment stopped, each checkout takes up to 4.2 s; in series there are never 5
+  failures in 10 s and the breaker does not open. It follows from counting per checkout (SAD S2) and only shows without
+  concurrency.
+- **LIM-4. Detection of an outage.** After a sudden crash of reservation, until Docker or the health check detects it a
+  request may take 1 s to receive the 503; if the process hangs without dying, it waits until the health check removes it
+  (about 7 s; the client gives up at 5 s). Afterwards the answer is immediate.
+- **LIM-5. Open events in the queue.** The admission worker goes through every event of `q:events` 10 times per second: 48
+  test events left open cost 25% of a core. Events are closed on moving to CLOSED.
+- **LIM-6. Capacity of redis-queue.** About 392 B per entry (24 h) and 120 B per processed message (7 days); with 192 MB and
+  `noeviction`, once full, joining the queue answers 503. The load runs use their own Redis volume.
+- **LIM-7. 404 after restarting the edge.** A keep-alive connection opened while Traefik starts, before it loads its routes,
+  receives `404 page not found` until it is closed. Reproduced without load on 2026-12-03: 34 of 60 connections stayed in 404
+  and a new connection worked. In the full E2 there were 42,127 polls with 404 (analysis window).

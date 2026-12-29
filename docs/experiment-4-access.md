@@ -30,7 +30,7 @@ bash scripts/verify_access.sh
 
 ### Live Test Setup Created by the Script
 - **Regular users:** `ana@ticketguard.test` and `bruno@ticketguard.test` (Group 1, mutual friends for 30 days via `profile-demo-seed`), `gabriela@ticketguard.test` (Group 2, unrelated third party), plus a disposable user `access-usr-<hex>@ticketguard.test`.
-- **Managers:** `gerente@ticketguard.test` (Manager 1, creates and publishes a fresh theater event via `POST /v1/manager/events` and `POST /v1/manager/events/{id}/publish`) and an isolated `access-mgr-<hex>@ticketguard.test` (Manager 2).
+- **Managers:** `manager@ticketguard.test` (Manager 1, creates and publishes a fresh theater event via `POST /v1/manager/events` and `POST /v1/manager/events/{id}/publish`) and an isolated `access-mgr-<hex>@ticketguard.test` (Manager 2).
 - **Resources created:**
   - An active hold (`hold1`) owned by Ana (`Z1-R01-S01`).
   - A confirmed paid order (`order_id`) bought by Ana with two tickets: `ana_ticket` (`holder=Ana, payer=Ana`) and `bruno_ticket` (`holder=Bruno, payer=Ana`).

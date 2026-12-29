@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# CPU por contenedor desde los cgroups (docker stats solo da una muestra cada 2 s).
-# Uso: cpu_sampler.sh start <segundos entre muestras> | stop <archivo>
-# Cada línea: hora nombre usage_usec throttled_usec memoria. "vm" es toda la máquina virtual de Docker. Sin acceso a docker.sock.
+# CPU per container from the cgroups (docker stats only gives a sample every 2 s).
+# Usage: cpu_sampler.sh start <seconds between samples> | stop <file>
+# Each line: time name usage_usec throttled_usec memory. "vm" is Docker's whole virtual machine. No access to docker.sock.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 name=ticketguard-cpu-sampler

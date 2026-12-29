@@ -1,4 +1,4 @@
-"""Operaciones atómicas de la fila sobre redis-queue: un script Lua por transición."""
+"""Atomic operations of the queue on redis-queue: one Lua script per transition."""
 import json
 import secrets
 import uuid
@@ -15,8 +15,8 @@ from .settings import Settings
 LUA = Path(__file__).parent / "lua"
 LOCK_KEY = "q:admission:lock"
 EVENTS_KEY = "q:events"
-BATCH = 200  # entradas por tick; cubre la tasa máxima (1000/s) con su ráfaga de 0,2 s
-FRIENDSHIP_MIN_AGE_MS = 24 * 3_600_000  # R4: solo cuentan las amistades de 24 h antes de la venta
+BATCH = 200  # entries per tick; covers the maximum rate (1000/s) with its 0.2 s burst
+FRIENDSHIP_MIN_AGE_MS = 24 * 3_600_000  # R4: only friendships 24 h older than the sale count
 
 
 def new_pass() -> str:
@@ -29,7 +29,7 @@ def _ms(seconds: float) -> int:
 
 @dataclass(frozen=True)
 class Social:
-    """Avisos de la fila (IMP-48): amigos en fase de compra, ticket recibido y compra hecha."""
+    """Notices of the queue (IMP-48): friends in the buying phase, ticket received and purchase made."""
     friends_admitted: list[str] = field(default_factory=list)
     holder_ticket: dict | None = None
     purchased: bool = False
@@ -40,7 +40,7 @@ class Entry:
     fields: dict[str, str]
     position: int | None
     rate: int
-    social: Social | None = field(default=None, compare=False)  # complemento: no es estado de la fila
+    social: Social | None = field(default=None, compare=False)  # extra: not part of the state of the queue
 
     @property
     def status(self) -> str:
@@ -55,7 +55,7 @@ def _entry(rank, rate, fields) -> Entry:
 
 
 class QueueStore:
-    """Requiere un cliente Redis con decode_responses=True."""
+    """Needs a Redis client with decode_responses=True."""
 
     def __init__(self, redis: Redis, settings: Settings):
         self.redis, self.s = redis, settings
@@ -98,7 +98,7 @@ class QueueStore:
             pipe.hget(f"q:{event}:tickets", user)
             pipe.sismember(f"q:{event}:buyers", user)
             rank, (rate, sale_at), fields, friends, ticket, bought = await pipe.execute()
-        # Solo se mira la entrada del propio usuario: una ajena no se distingue de una inexistente.
+        # Only the user's own entry is looked at: someone else's looks the same as a missing one.
         if fields.get("entry_id") != entry_id:
             return None
         entry = _entry(rank, rate, fields)
@@ -116,7 +116,7 @@ class QueueStore:
 
     async def published(self, dedup_key: str, event: str, capacity: int, sale_at_ms: int,
                         occurred_us: int, opens_before_ms: int | None = None) -> str:
-        """opens_before_ms sale de queue_opens_at; sin él se usa QUEUE_OPENS_BEFORE_SALE_MIN."""
+        """opens_before_ms comes from queue_opens_at; without it QUEUE_OPENS_BEFORE_SALE_MIN is used."""
         if opens_before_ms is None:
             opens_before_ms = self.s.queue_opens_before_sale_min * 60_000
         return await self._published(keys=[dedup_key], args=[

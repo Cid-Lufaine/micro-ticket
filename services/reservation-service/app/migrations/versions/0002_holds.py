@@ -1,4 +1,4 @@
-"""Retención de asientos (Fase 2)."""
+"""Seat holds (Phase 2)."""
 from alembic import op
 
 revision = "0002"

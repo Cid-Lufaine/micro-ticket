@@ -1,7 +1,7 @@
 # Compliance review
 
 Date: 2026-12-28, on commit `85d77a7`. Compares the repository with the course brief
-(`docs/enunciado-proyecto-01.pdf`) and the SAD (`docs/SAD.md`).
+(`docs/project-brief.pdf`) and the SAD (`docs/SAD.md`).
 
 This file is a snapshot: it says what was found and how. **Whether each point is already fixed, and who owns it, is
 in the status board of [`work-plan.md`](work-plan.md#1-status-board).**
@@ -18,7 +18,7 @@ requirement yet: refunds, part of event management, several screens and some man
 | Area | Evidence |
 |---|---|
 | At least three business services, deployed separately | Six, each with its own store; only reservation → payment → psp-sim is synchronous |
-| No overbooking, no repeated effects | Atomic `UPDATE`, idempotency keys; `tests/invariants/holds.sql` returns 0 rows on the running database; E1 and E3 in `resultados-fase-5.md` |
+| No overbooking, no repeated effects | Atomic `UPDATE`, idempotency keys; `tests/invariants/holds.sql` returns 0 rows on the running database; E1 and E3 in `results.md` |
 | Uncertain payment | Reconciler; resolved in 117 s at most (limit 120 s) |
 | Basic access control | `user` token on `/v1/manager` → 403; unknown ticket → 404; no token → 401; `/internal` not published |
 | Operations | Health checks, automatic restart, metrics, logs, correlation id, retries and DLQ |
@@ -36,7 +36,7 @@ requirement yet: refunds, part of event management, several screens and some man
 | G6 | Manager, profile and friends screens; ticket cancel button | Do not exist | K3, K4, K5, M8 |
 | G7 | Brief experiment: update and rollback (E5) | Not done; the repository has no version tag | M9 |
 | G8 | Brief experiment: unauthorised access (E4) | Not written up | K7 |
-| G9 | Performance targets M2, M3, M14, M16, M17 | Not met in `resultados-fase-5.md`, measured before catalog and profile joined | M10, M16 |
+| G9 | Performance targets M2, M3, M14, M16, M17 | Not met in `results.md`, measured before catalog and profile joined | M10, M16 |
 | G10 | Targets M1, M4, M7 (catalogue latency and errors, availability age; E7) | Never measured | M10 |
 | G11 | Operations guide; SAD matching what was built | Pending | K8, D1 |
 

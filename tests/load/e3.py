@@ -1,7 +1,7 @@
-"""E3 b y d: carga mientras falla un servicio (lo mata run.sh).
+"""E3 b and d: load while a service fails (run.sh kills it).
 
-600 cuentas ya admitidas retienen a 15/s; ante un error repiten con la misma clave. A la vez, cuentas
-nuevas intentan unirse a la fila.
+600 accounts already admitted hold at 15/s; on an error they repeat with the same key. At the same time, new
+accounts try to join the queue.
 """
 import uuid
 
@@ -33,7 +33,7 @@ class Buyer(Base):
             gevent.sleep(0.5)
         if not state["started"]:
             state["started"] = True
-            open(f"{OUT}/cargando", "w").close()  # señal para run.sh
+            open(f"{OUT}/loading", "w").close()  # signal for run.sh
         gevent.sleep(3 + i / 15)
         key, first = str(uuid.uuid4()), None
         for attempt in range(30):
@@ -43,14 +43,14 @@ class Buyer(Base):
                 break
             gevent.sleep(2.2)
         if first is None:
-            record("sin_reserva", 0, 0, status, data.get("code", ""))
+            record("no_hold", 0, 0, status, data.get("code", ""))
         else:
             for _ in range(30):
                 gevent.sleep(2.2)
-                again = a.hold([SEATS[i]], key=key, name="repetir")
+                again = a.hold([SEATS[i]], key=key, name="repeat")
                 if again[0] not in (0, 503):
                     break
-            record("misma_reserva", 0, 0, int(again[1].get("id") == first))
+            record("same_hold", 0, 0, int(again[1].get("id") == first))
         state["done"] += 1
         if state["done"] >= N:
             gevent.spawn_later(1, self.environment.runner.quit)
@@ -64,5 +64,5 @@ class Newcomer(Base):
     @task
     def arrive(self):
         a = Account(self.client)
-        if state["started"] and a.join("unirse nuevo")[0] in (200, 202):
+        if state["started"] and a.join("join new")[0] in (200, 202):
             a.leave()

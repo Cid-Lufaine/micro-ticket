@@ -1,4 +1,4 @@
-"""Base de mensajería."""
+"""Messaging base."""
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB

@@ -1,5 +1,5 @@
--- ARGV: evento, estado de venta, apertura_ms, occurred_at_us
--- Puede llegar antes que event.published: se guarda y surte efecto cuando se conoce la capacidad.
+-- ARGV: event, sale status, opening_ms, occurred_at_us
+-- It may arrive before event.published: it is stored and takes effect once the capacity is known.
 local m = meta()
 if terminal(m) then return 'TERMINAL' end
 if m.status_at and tonumber(ARGV[4]) < tonumber(m.status_at) then return 'STALE' end

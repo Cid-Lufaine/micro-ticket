@@ -1,5 +1,5 @@
-"""Checkout, confirmación, reconciliación y compensación contra servicios reales: PostgreSQL,
-payment-service, psp-sim y RabbitMQ. Los fallos se inyectan con /psp/admin/faults."""
+"""Checkout, confirmation, reconciliation and compensation against real services: PostgreSQL,
+payment-service, psp-sim and RabbitMQ. Failures are injected with /psp/admin/faults."""
 import asyncio
 import os
 import time
@@ -20,7 +20,7 @@ from ticketguard_common.messaging.envelope import Envelope
 from ticketguard_common.messaging.sql import SqlProcessor
 
 S = [f"Z1-R1-S{n:02}" for n in range(1, 26)]
-DEAD = "http://127.0.0.1:9"  # conexión rechazada
+DEAD = "http://127.0.0.1:9"  # connection refused
 FAST = {"payment_timeout_sec": 0.3, "payment_retry_delays_sec": (0.05, 0.05)}
 PAID = ("CONFIRMED", "PAID", "PAID", None, 0)
 EXPIRED = ("EXPIRED", "PLATFORM_FAILURE", "EXPIRED_UNPAID")
@@ -38,7 +38,7 @@ async def success(e, order_id, payment=None):
 
 
 async def uncertain(make, black_hole, seats=S[:1], **overrides):
-    """Orden en PAYMENT_UNCERTAIN con payment sin responder."""
+    """Order in PAYMENT_UNCERTAIN with payment not answering."""
     e = await make(payment_url=black_hole, **FAST, **overrides)
     user, _, _, hold = await e.held(seats)
     r = await e.pay(user, hold)
@@ -48,7 +48,7 @@ async def uncertain(make, black_hole, seats=S[:1], **overrides):
 
 # --- S1 -----------------------------------------------------------------------
 
-async def test_s1_pago_aprobado(make, psp):
+async def test_s1_payment_approved(make, psp):
     e = await make()
     user, pass_id, people, hold = await e.held(S[:3], friends=2)
     r = await e.pay(user, hold)
@@ -60,7 +60,7 @@ async def test_s1_pago_aprobado(make, psp):
     assert got["status"] == "PAID" and len(got["ticket_ids"]) == 3 and "retry_after" not in got
     assert (await e.get(user, hold)).json()["order_id"] == order
     assert (await e.payment(order)).status == "SUCCEEDED"
-    # Un ticket por beneficiario, y los claims se conservan (I2).
+    # One ticket per beneficiary, and the claims are kept (I2).
     for seat, person in zip(S[:3], people, strict=True):
         [t] = (await e.tickets(person, role="holder")).json()["items"]
         assert (t["seat_id"], t["holder_id"], t["payer_id"], t["status"]) == (
@@ -76,7 +76,7 @@ async def test_s1_pago_aprobado(make, psp):
     assert (await e.outbox("availability.changed"))[-1]["sold"] == 3
 
 
-async def test_recurso_ajeno_404_y_evento_distinto_422(make, psp):
+async def test_foreign_resource_404_and_different_event_422(make, psp):
     e = await make()
     user, _, people, hold = await e.held(S[:2], friends=1)
     stranger = uid()
@@ -91,18 +91,18 @@ async def test_recurso_ajeno_404_y_evento_distinto_422(make, psp):
     assert (await e.status_of(hold))[0] == "ACTIVE"
     order = (await e.pay(user, hold)).json()["order_id"]
     assert problem(await e.order(stranger, order)) == "not_found"
-    assert problem(await e.order(people[1], order)) == "not_found"  # beneficiario, no comprador
+    assert problem(await e.order(people[1], order)) == "not_found"  # beneficiary, not buyer
     assert problem(await e.order(user, order, event=uid())) == "event_mismatch"
     ticket = (await e.tickets(people[1], role="holder")).json()["items"][0]["id"]
     c = e.clients[0]
-    for who in (user, people[1]):  # pagador y titular
+    for who in (user, people[1]):  # payer and holder
         assert (await c.get(f"/v1/tickets/{ticket}", headers=e.headers(who))).status_code == 200
     assert problem(await c.get(f"/v1/tickets/{ticket}", headers=e.headers(stranger))) == "not_found"
     r = await c.get(f"/v1/tickets/{ticket}", headers=e.headers(user, event=uid()))
     assert problem(r) == "event_mismatch"
 
 
-async def test_mis_tickets_paginados(make, psp):
+async def test_my_tickets_paginated(make, psp):
     e = await make()
     user, _, _, hold = await e.held(S[:5], friends=4)
     await e.pay(user, hold)
@@ -119,9 +119,9 @@ async def test_mis_tickets_paginados(make, psp):
     assert problem(await e.tickets(user, role="other")) == "validation_error"
 
 
-# --- Idempotencia -------------------------------------------------------------
+# --- Idempotency -------------------------------------------------------------
 
-async def test_misma_clave_repite_la_respuesta_y_no_cobra_dos_veces(make, psp):
+async def test_same_key_repeats_the_answer_and_does_not_charge_twice(make, psp):
     e = await make()
     user, _, _, hold = await e.held(S[:1])
     key = uid()
@@ -130,13 +130,13 @@ async def test_misma_clave_repite_la_respuesta_y_no_cobra_dos_veces(make, psp):
     assert again.json() == first.json() and again.status_code == 200
     assert again.headers["idempotent-replayed"] == "true"
     assert "idempotent-replayed" not in first.headers
-    r = await e.pay(user, hold, key, method={"type": "simulated_card", "token": "otro"})
+    r = await e.pay(user, hold, key, method={"type": "simulated_card", "token": "other"})
     assert problem(r) == "idempotency_key_reuse"
-    # Otra clave sobre la misma retención: la misma orden.
+    # Another key on the same hold: the same order.
     assert (await e.pay(user, hold)).json() == first.json()
 
 
-async def test_20_checkouts_simultaneos_crean_una_orden_y_un_ticket(make, psp):
+async def test_20_simultaneous_checkouts_create_one_order_and_one_ticket(make, psp):
     await psp(delay_min_ms=300, delay_max_ms=300)
     e = await make()
     user, _, _, hold = await e.held(S[:1])
@@ -150,7 +150,7 @@ async def test_20_checkouts_simultaneos_crean_una_orden_y_un_ticket(make, psp):
     assert (await e.pay(user, hold)).status_code == 200
 
 
-async def test_el_rechazo_tambien_se_repite(make, psp):
+async def test_the_decline_is_repeated_too(make, psp):
     await psp(approval_rate=0)
     e = await make()
     user, _, _, hold = await e.held(S[:1])
@@ -164,7 +164,7 @@ async def test_el_rechazo_tambien_se_repite(make, psp):
 
 # --- S5 -----------------------------------------------------------------------
 
-async def test_s5_tres_rechazos_agotan_el_pase(make, psp):
+async def test_s5_three_declines_use_up_the_pass(make, psp):
     await psp(approval_rate=0)
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
@@ -184,9 +184,9 @@ async def test_s5_tres_rechazos_agotan_el_pase(make, psp):
     assert await e.outbox("ticket.issued") == []
 
 
-# --- Antes de cobrar ------------------------------------------------------------
+# --- Before charging --------------------------------------------------------------
 
-async def test_retencion_vencida_o_cancelada(make, psp):
+async def test_expired_or_cancelled_hold(make, psp):
     e = await make()
     user, _, _, hold = await e.held(S[:1])
     await e.expire(hold)
@@ -199,14 +199,14 @@ async def test_retencion_vencida_o_cancelada(make, psp):
     assert await e.rows("SELECT 1 FROM orders WHERE event_id = :e") == []
 
 
-async def test_en_pausa_se_puede_pagar_lo_retenido(make, psp):
+async def test_what_is_held_can_be_paid_while_paused(make, psp):
     e = await make()
     user, _, _, hold = await e.held(S[:1])
     await e.status("PAUSED")
     assert (await e.pay(user, hold)).status_code == 200
 
 
-async def test_pagando_no_se_cancela_ni_la_barre_la_expiracion_de_holds(make, black_hole):
+async def test_while_paying_it_is_neither_cancelled_nor_swept(make, black_hole):
     e, user, hold, order = await uncertain(make, black_hole)
     assert problem(await e.cancel(user, hold)) == "invalid_transition"
     await e.expire(hold)
@@ -216,7 +216,7 @@ async def test_pagando_no_se_cancela_ni_la_barre_la_expiracion_de_holds(make, bl
     assert await e.status_of(hold) == PAID
 
 
-async def test_el_plazo_de_pago_es_de_120_s(make, black_hole):
+async def test_the_payment_deadline_is_120_s(make, black_hole):
     e, user, hold, _ = await uncertain(make, black_hole)
     [(left,)] = await e.rows("SELECT extract(epoch FROM expires_at - clock_timestamp()) "
                              "FROM reservations WHERE id = :h", h=hold)
@@ -225,7 +225,7 @@ async def test_el_plazo_de_pago_es_de_120_s(make, black_hole):
     await e.reconciler.expire()
 
 
-async def test_carrera_entre_checkout_cancelacion_y_expiracion(make, psp):
+async def test_race_between_checkout_cancellation_and_expiry(make, psp):
     e = await make()
     for _ in range(15):
         user, _, _, hold = await e.held(S[:1])
@@ -242,10 +242,10 @@ async def test_carrera_entre_checkout_cancelacion_y_expiracion(make, psp):
             break
 
 
-# --- I4 e I5: carreras de la confirmación ------------------------------------------
+# --- I4 and I5: races of the confirmation -------------------------------------------
 
-async def test_gana_el_evento_y_la_respuesta_sincrona_informa_paid(make, black_hole):
-    """payment.completed llega mientras la llamada síncrona sigue sin respuesta."""
+async def test_the_event_wins_and_the_synchronous_answer_says_paid(make, black_hole):
+    """payment.completed arrives while the synchronous call still has no answer."""
     e = await make(payment_url=black_hole, payment_timeout_sec=0.8, payment_retry_delays_sec=())
     user, _, _, hold = await e.held(S[:1])
     paying = asyncio.create_task(e.pay(user, hold))
@@ -259,7 +259,7 @@ async def test_gana_el_evento_y_la_respuesta_sincrona_informa_paid(make, black_h
     assert len(await e.outbox("ticket.issued")) == 1
 
 
-async def test_confirmaciones_simultaneas_emiten_un_solo_ticket(make, black_hole):
+async def test_simultaneous_confirmations_issue_one_ticket(make, black_hole):
     e, _, hold, order = await uncertain(make, black_hole)
     payment = uuid.uuid4()
     got = await asyncio.gather(*(success(e, order, payment) for _ in range(5)),
@@ -269,7 +269,7 @@ async def test_confirmaciones_simultaneas_emiten_un_solo_ticket(make, black_hole
     assert len(await e.outbox("ticket.issued")) == len(await e.outbox("hold.closed")) == 1
 
 
-async def test_el_mismo_mensaje_dos_veces_se_descarta(make, black_hole):
+async def test_the_same_message_twice_is_dropped(make, black_hole):
     e, _, hold, order = await uncertain(make, black_hole)
     message = uuid.uuid4()
     assert await e.completed(order, message=message)
@@ -277,7 +277,7 @@ async def test_el_mismo_mensaje_dos_veces_se_descarta(make, black_hole):
     assert await e.status_of(hold) == PAID
 
 
-async def test_exito_contra_vencimiento_gana_uno_y_el_otro_compensa(make, black_hole):
+async def test_success_against_expiry_one_wins_and_the_other_compensates(make, black_hole):
     e = await make(payment_url=black_hole, payment_timeout_sec=0.05, payment_retry_delays_sec=(),
                    breaker_failures=1000)
     seen = Counter()
@@ -287,28 +287,28 @@ async def test_exito_contra_vencimiento_gana_uno_y_el_otro_compensa(make, black_
         await e.expire(hold)
         steps = [success(e, order), e.reconciler.expire()]
         await asyncio.gather(*(steps if i % 2 else steps[::-1]))
-        await e.reconciler.expire()  # por si el barrido saltó la fila bloqueada
+        await e.reconciler.expire()  # in case the sweep skipped the locked row
         status = await e.status_of(hold)
         assert status in (PAID, (*EXPIRED, "REQUESTED", 0))
         seen[status[0]] += 1
-        # Pagos inventados: nadie debe pedir su reembolso al payment real.
+        # Invented payments: nobody may ask the real payment for their refund.
         await e.rows("UPDATE orders SET refund_status = 'DONE' WHERE refund_status = 'REQUESTED'")
     print(seen)
 
 
-async def test_fallo_contra_exito_tardio(make, black_hole):
+async def test_failure_against_late_success(make, black_hole):
     e, _, hold, order = await uncertain(make, black_hole)
     await e.completed(order, "FAILED", "declined")
     await e.completed(order, "FAILED", "declined")
-    assert (await e.status_of(hold))[4] == 1  # un solo intento
+    assert (await e.status_of(hold))[4] == 1  # a single attempt
     await e.completed(order)
     assert (await e.status_of(hold)) == (
         "PAYMENT_DECLINED", "PAYMENT_DECLINED", "PAYMENT_FAILED", "REQUESTED", 1)
     await e.rows("UPDATE orders SET refund_status = 'DONE' WHERE id = :o", o=order)
 
 
-async def test_si_la_confirmacion_falla_no_se_muestra_exito(make, psp):
-    """El cobro sale bien pero la transacción no puede confirmar (lock_timeout): 202, no 200."""
+async def test_if_the_confirmation_fails_no_success_is_shown(make, psp):
+    """The charge succeeds but the transaction cannot commit (lock_timeout): 202, not 200."""
     await psp(delay_min_ms=400, delay_max_ms=400)
     e = await make()
     user, pass_id, _, hold = await e.held(S[:1])
@@ -327,13 +327,13 @@ async def test_si_la_confirmacion_falla_no_se_muestra_exito(make, psp):
     await e.due(order)
     await e.reconciler.check()
     assert await e.status_of(hold) == PAID
-    r = await e.pay(user, hold, key)  # la petición original no dejó respuesta: estado actual
+    r = await e.pay(user, hold, key)  # the original request left no answer: current state
     assert r.status_code == 200 and r.headers["idempotent-replayed"] == "true"
 
 
-async def test_orden_desconocida_y_cuerpo_invalido(make):
+async def test_unknown_order_and_invalid_body(make):
     e = await make()
-    assert await e.completed(uid())  # de otro stack: se registra y nada más
+    assert await e.completed(uid())  # from another stack: recorded and nothing else
     for data in ({}, {"payment_id": "x", "order_id": "y", "status": "SUCCEEDED",
                       "failure_code": None},
                  {"payment_id": uid(), "order_id": uid(), "status": "PENDING",
@@ -346,7 +346,7 @@ async def test_orden_desconocida_y_cuerpo_invalido(make):
 
 # --- S2 -----------------------------------------------------------------------
 
-async def test_s2_psp_lento_queda_incierta_y_el_reconciliador_la_paga(make, psp):
+async def test_s2_slow_psp_stays_uncertain_and_the_reconciler_pays_it(make, psp):
     await psp(mode="slow", delay_min_ms=1500, delay_max_ms=1500)
     e = await make()
     user, _, _, hold = await e.held(S[:1])
@@ -370,7 +370,7 @@ async def test_s2_psp_lento_queda_incierta_y_el_reconciliador_la_paga(make, psp)
     assert await e.status_of(hold) == PAID
 
 
-async def test_s2_psp_lento_y_rechazo_cuenta_como_intento(make, psp):
+async def test_s2_slow_psp_and_decline_counts_as_an_attempt(make, psp):
     await psp(mode="slow", delay_min_ms=1500, delay_max_ms=1500, approval_rate=0)
     e = await make()
     user, _, _, hold = await e.held(S[:1])
@@ -383,15 +383,15 @@ async def test_s2_psp_lento_y_rechazo_cuenta_como_intento(make, psp):
         "PAYMENT_DECLINED", "PAYMENT_DECLINED", "PAYMENT_FAILED", None, 1)
 
 
-async def test_s2_exito_tardio_por_rabbitmq_se_reembolsa(make, psp):
-    """Vence el plazo, llega payment.completed por el broker real y payment reembolsa."""
+async def test_s2_late_success_through_rabbitmq_is_refunded(make, psp):
+    """The deadline passes, payment.completed arrives through the real broker and payment refunds."""
     await psp(mode="slow", delay_min_ms=3000, delay_max_ms=3000)
     e = await make()
     user, _, _, hold = await e.held(S[:1])
     order = (await e.pay(user, hold)).json()["order_id"]
     await e.expire(hold)
     await e.reconciler.expire()
-    assert await e.status_of(hold) == (*EXPIRED, None, 0)  # R10: no cuenta
+    assert await e.status_of(hold) == (*EXPIRED, None, 0)  # R10: it does not count
     assert not await e.seats("HELD")
     [closed] = await e.outbox("hold.closed")
     assert (closed["reason"], closed["counts_as_attempt"]) == ("PLATFORM_FAILURE", False)
@@ -403,7 +403,7 @@ async def test_s2_exito_tardio_por_rabbitmq_se_reembolsa(make, psp):
     try:
         deadline = time.monotonic() + 15
         while (await e.status_of(hold))[3] is None:
-            assert time.monotonic() < deadline, "payment.completed no llegó"
+            assert time.monotonic() < deadline, "payment.completed did not arrive"
             await asyncio.sleep(0.1)
     finally:
         consumer.cancel()
@@ -411,58 +411,58 @@ async def test_s2_exito_tardio_por_rabbitmq_se_reembolsa(make, psp):
     await asyncio.gather(e.reconciler.refund(), e.reconciler.refund())
     assert (await e.payment(order)).status == "REFUNDED"
     assert await e.status_of(hold) == (*EXPIRED, "DONE", 0)
-    await e.completed(order, payment=str((await e.payment(order)).id))  # otra vez: nada
+    await e.completed(order, payment=str((await e.payment(order)).id))  # again: nothing
     assert await e.status_of(hold) == (*EXPIRED, "DONE", 0)
     assert await e.outbox("ticket.issued") == []
 
 
-async def test_el_reembolso_se_reintenta_si_payment_no_responde(make, psp):
+async def test_the_refund_is_retried_if_payment_does_not_answer(make, psp):
     e = await make()
     user, _, _, hold = await e.held(S[:1])
     e2 = await make(payment_url=DEAD, payment_retry_delays_sec=())
     order = (await e.pay(user, hold, client=e2.clients[0])).json()["order_id"]
     await e.expire(hold)
     await e.reconciler.expire()
-    real = await e.payments.charge(uuid.UUID(order), 1000, METHOD)  # el cobro llegó tarde
+    real = await e.payments.charge(uuid.UUID(order), 1000, METHOD)  # the charge arrived late
     await e.completed(order, payment=str(real.id))
     down = e.reconciler
     down.client = type(e.payments)(e.settings.model_copy(update={"payment_url": DEAD}))
     await down.refund()
     await down.client.close()
     assert (await e.status_of(hold))[3] == "REQUESTED"
-    assert await e.reconciler.refund() == 0  # espera antes de reintentar
+    assert await e.reconciler.refund() == 0  # waits before retrying
     await e.rows("UPDATE orders SET refund_next_at = clock_timestamp() WHERE id = :o", o=order)
     await e.reconciler.refund()
     assert (await e.status_of(hold))[3] == "DONE"
     assert (await e.payment(order)).status == "REFUNDED"
 
 
-async def test_payment_caido_el_cobro_no_existe_y_no_cuenta_intento(make, psp):
+async def test_payment_down_no_charge_exists_and_no_attempt_counts(make, psp):
     e = await make(payment_url=DEAD, payment_retry_delays_sec=(0.01, 0.01))
     user, pass_id, _, hold = await e.held(S[:1])
     r = await e.pay(user, hold)
     assert r.status_code == 202
     order = r.json()["order_id"]
-    assert await e.reconciler.check() == 0  # la primera consulta es a los 10 s
+    assert await e.reconciler.check() == 0  # the first query is after 10 s
     await e.due(order)
-    await e.reconciler.check()  # payment responde 404
+    await e.reconciler.check()  # payment answers 404
     assert await e.status_of(hold) == (
         "PAYMENT_DECLINED", "PLATFORM_FAILURE", "PAYMENT_FAILED", None, 0)
     assert (await e.order(user, order)).json()["status"] == "PAYMENT_FAILED"
     assert (await e.hold(user, pass_id, S[:1])).json()["attempts_left"] == 3
 
 
-@pytest.mark.parametrize("via", ["reconciliador", "evento"])
+@pytest.mark.parametrize("via", ["reconciler", "event"])
 @pytest.mark.parametrize("code,attempts", [("declined", 1), ("psp_timeout", 0)])
-async def test_imp19_solo_declined_cuenta_como_intento(make, psp, via, code, attempts):
-    """El failure_code lo produce payment-service real; la respuesta síncrona se perdió."""
+async def test_imp19_only_declined_counts_as_an_attempt(make, psp, via, code, attempts):
+    """The failure_code comes from the real payment-service; the synchronous answer was lost."""
     e = await make(payment_url=DEAD, payment_retry_delays_sec=())
     user, _, _, hold = await e.held(S[:1])
     order = (await e.pay(user, hold)).json()["order_id"]
     await psp(**({"approval_rate": 0} if code == "declined" else {"mode": "down"}))
     real = await e.payments.charge(uuid.UUID(order), 1000, METHOD)
     assert (real.status, real.failure_code) == ("FAILED", code)
-    if via == "evento":
+    if via == "event":
         await e.completed(order, "FAILED", code, payment=str(real.id))
     else:
         await e.due(order)
@@ -474,8 +474,8 @@ async def test_imp19_solo_declined_cuenta_como_intento(make, psp, via, code, att
     assert (closed["counts_as_attempt"], closed["attempts"]) == (bool(attempts), attempts)
 
 
-async def test_orden_huerfana_de_una_instancia_caida(make, psp):
-    """Cobro hecho, instancia muerta antes de registrar: la orden sigue PENDING_PAYMENT."""
+async def test_orphan_order_of_a_dead_instance(make, psp):
+    """Charge made, instance dead before recording it: the order stays PENDING_PAYMENT."""
     e = await make(payment_url=DEAD, payment_retry_delays_sec=())
     user, _, _, hold = await e.held(S[:1])
     order = (await e.pay(user, hold)).json()["order_id"]
@@ -484,11 +484,11 @@ async def test_orden_huerfana_de_una_instancia_caida(make, psp):
                  "WHERE id = :o", o=order)
     await e.due(order)
     got = await asyncio.gather(e.reconciler.check(), e.reconciler.check())
-    assert sum(got) == 1  # una sola instancia la toma
+    assert sum(got) == 1  # a single instance takes it
     assert await e.status_of(hold) == PAID
 
 
-async def test_psp_caido_libera_sin_contar_intento(make, psp):
+async def test_psp_down_frees_without_counting_an_attempt(make, psp):
     await psp(mode="down")
     e = await make()
     user, _, _, hold = await e.held(S[:1])
@@ -500,7 +500,7 @@ async def test_psp_caido_libera_sin_contar_intento(make, psp):
     assert not await e.seats("HELD")
 
 
-async def test_evento_cancelado_mientras_se_paga(make, psp, black_hole):
+async def test_event_cancelled_during_the_payment(make, psp, black_hole):
     e, user, hold, order = await uncertain(make, black_hole)
     await e.status("CANCELLED")
     await e.sweeper.step()
@@ -512,9 +512,9 @@ async def test_evento_cancelado_mientras_se_paga(make, psp, black_hole):
 
 # --- Circuit breaker ----------------------------------------------------------------
 
-async def test_el_breaker_abre_responde_al_instante_y_conserva_la_retencion(make, psp):
+async def test_the_breaker_opens_answers_at_once_and_keeps_the_hold(make, psp):
     e = await make(payment_url=DEAD, payment_retry_delays_sec=(), breaker_open_sec=0.6)
-    one = e.clients[0]  # el breaker es de cada instancia
+    one = e.clients[0]  # each instance has its own breaker
     holds = []
     for i in range(6):
         user, _, _, hold = await e.held(S[i:i + 1])
@@ -527,7 +527,7 @@ async def test_el_breaker_abre_responde_al_instante_y_conserva_la_retencion(make
     assert r.status_code == 503 and problem(r) == "payment_unavailable"
     assert int(r.headers["retry-after"]) >= 1 and time.monotonic() - start < 0.5
     assert (await e.status_of(hold))[:3] == ("ACTIVE", None, None)
-    # Tras el plazo, la sonda: sigue caído y se reabre. La misma clave vuelve a evaluarse (IMP-15).
+    # After the wait, the probe: still down, so it opens again. The same key is evaluated again (IMP-15).
     await asyncio.sleep(0.7)
     assert (await e.pay(user, hold, key, client=one)).status_code == 202
     user, _, _, hold2 = await e.held(S[6:7])
@@ -537,7 +537,7 @@ async def test_el_breaker_abre_responde_al_instante_y_conserva_la_retencion(make
     await e.reconciler.expire()
 
 
-async def test_la_sonda_cierra_el_breaker_y_un_rechazo_no_es_fallo(make, psp):
+async def test_the_probe_closes_the_breaker_and_a_decline_is_not_a_failure(make, psp):
     e = await make(breaker_failures=2, breaker_open_sec=0.5)
     one = e.clients[0]
     await psp(mode="down")
@@ -548,7 +548,7 @@ async def test_la_sonda_cierra_el_breaker_y_un_rechazo_no_es_fallo(make, psp):
     assert problem(await e.pay(user, hold, client=one)) == "payment_unavailable"
     await psp(mode="normal", approval_rate=0, delay_min_ms=0, delay_max_ms=0)
     await asyncio.sleep(0.6)
-    assert (await e.pay(user, hold, client=one)).status_code == 402  # sonda: rechazo = respuesta
+    assert (await e.pay(user, hold, client=one)).status_code == 402  # probe: a decline is an answer
     for i in range(4):
         user, _, _, hold = await e.held(S[:1])
         assert (await e.pay(user, hold, client=one)).status_code == 402
@@ -557,7 +557,7 @@ async def test_la_sonda_cierra_el_breaker_y_un_rechazo_no_es_fallo(make, psp):
     assert (await e.pay(user, hold, client=one)).status_code == 200
 
 
-async def test_un_error_de_validacion_no_gasta_la_sonda(make, psp):
+async def test_a_validation_error_does_not_use_the_probe(make, psp):
     e = await make(breaker_failures=1, breaker_open_sec=0.3)
     one = e.clients[0]
     await psp(mode="down")

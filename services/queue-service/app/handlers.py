@@ -1,4 +1,4 @@
-"""Consumidores. Cada script Lua registra el mensaje y aplica su efecto en la misma ejecución."""
+"""Consumers. Each Lua script records the message and applies its effect in the same run."""
 import logging
 import uuid
 from datetime import datetime
@@ -21,7 +21,7 @@ def _us(value: datetime) -> int:
 def _date_ms(value: str) -> int:
     parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
-        raise ValueError("fecha sin zona")
+        raise ValueError("date without a time zone")
     return _us(parsed) // 1000
 
 
@@ -31,13 +31,13 @@ def _id(value: str) -> str:
 
 def make_handlers(store: QueueStore) -> dict:
     def permanent(prepare):
-        """Un cuerpo fuera de contrato no mejora con reintentos: va a la DLQ."""
+        """A body outside the contract does not improve with retries: it goes to the DLQ."""
 
         async def handler(_redis, envelope: Envelope, key: str) -> str:
             try:
                 call = prepare(envelope, envelope.data, key)
             except (KeyError, ValueError, TypeError, AttributeError) as exc:
-                raise PermanentError("datos inválidos") from exc
+                raise PermanentError("invalid data") from exc
             return await call
 
         return handler
@@ -45,19 +45,19 @@ def make_handlers(store: QueueStore) -> dict:
     def published(envelope, d, key):
         capacity = sum(len(row["seats"]) for zone in d["zones"] for row in zone["rows"])
         if capacity < 1:
-            raise ValueError("sin asientos")
+            raise ValueError("no seats")
         sale_ms = _date_ms(d["sale_opens_at"])
         opens_before_ms = None
         if d.get("queue_opens_at") is not None:
             opens_before_ms = sale_ms - _date_ms(d["queue_opens_at"])
             if opens_before_ms < 0:
-                raise ValueError("la fila abriría después de la venta")
+                raise ValueError("the queue would open after the sale")
         return store.published(key, _id(d["event_id"]), capacity, sale_ms, _us(envelope.occurred_at),
                                opens_before_ms)
 
     def status_changed(envelope, d, key):
         if d["status"] not in STATUSES:
-            raise ValueError("estado desconocido")
+            raise ValueError("unknown status")
         return store.status_changed(key, _id(d["event_id"]), d["status"],
                                     _date_ms(d["sale_opens_at"]), _us(envelope.occurred_at))
 
@@ -68,7 +68,7 @@ def make_handlers(store: QueueStore) -> dict:
             result = await store.hold(key, event, user, pass_id, "created")
             if result == "LATE":
                 metrics.LATE_HOLD_CREATED.labels(event).inc()
-                log.warning("hold.created tardío: la retención no cuenta para el tope")
+                log.warning("late hold.created: the hold does not count for the cap")
             return result
 
         return apply()
@@ -81,7 +81,7 @@ def make_handlers(store: QueueStore) -> dict:
         def prepare(envelope, d, key):
             low, high = sorted((_id(d["user_id"]), _id(d["friend_id"])))
             if low == high:
-                raise ValueError("amistad consigo mismo")
+                raise ValueError("friendship with oneself")
             return store.friendship(key, low, high, _date_ms(d["since"]), active, _us(envelope.occurred_at))
 
         return prepare
@@ -93,7 +93,7 @@ def make_handlers(store: QueueStore) -> dict:
     return {"event.published": permanent(published),
             "event.status_changed": permanent(status_changed),
             "hold.created": permanent(hold_created), "hold.closed": permanent(hold_closed),
-            # IMP-48: solo para los avisos de la fila.
+            # IMP-48: only for the notices of the queue.
             "friendship.created": permanent(friendship(True)),
             "friendship.removed": permanent(friendship(False)),
             "ticket.issued": permanent(ticket_issued)}

@@ -1,5 +1,5 @@
--- KEYS[1] = lock. ARGV: evento, token, ttl_ms, inactividad_ms, margen_ms, vencer (0|1), lote,
--- correlation_id, pases...
+-- KEYS[1] = lock. ARGV: event, token, ttl_ms, inactivity_ms, margin_ms, expire (0|1), batch,
+-- correlation_id, passes...
 if redis.call('GET', KEYS[1]) ~= ARGV[2] then return {'LOST'} end
 redis.call('PEXPIRE', KEYS[1], ARGV[3])
 local batch, correlation = tonumber(ARGV[7]), ARGV[8]
@@ -13,7 +13,7 @@ if ARGV[6] == '1' then
 end
 local st = state(m)
 if terminal(m) then
-  -- Por lotes: una fila de 60 000 no puede bloquear Redis.
+  -- In batches: a queue of 60,000 must not block Redis.
   local cancelled = m.sale_status == 'CANCELLED'
   for _, user in ipairs(redis.call('ZRANGE', WAITING, 0, batch - 1)) do
     finish(user, 'LEFT', cancelled and 'EVENT_CANCELLED' or 'EVENT_CLOSED', correlation)

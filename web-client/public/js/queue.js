@@ -3,12 +3,12 @@ import {
 } from './core.js';
 
 const ENDED = {
-  PAID: 'Ya completaste tu compra en este turno.',
-  ATTEMPTS_EXHAUSTED: 'Agotaste los 3 intentos de este turno.',
-  LEFT: 'Saliste de la fila.',
-  INACTIVE: 'Tu turno venció por inactividad.',
-  EVENT_CANCELLED: 'El evento fue cancelado.',
-  EVENT_CLOSED: 'La venta de este evento terminó.',
+  PAID: 'You already completed your purchase in this turn.',
+  ATTEMPTS_EXHAUSTED: 'You used the 3 attempts of this turn.',
+  LEFT: 'You left the queue.',
+  INACTIVE: 'Your turn expired because of inactivity.',
+  EVENT_CANCELLED: 'The event was cancelled.',
+  EVENT_CLOSED: 'The sale of this event ended.',
 };
 const CLOSED = new Set(['EVENT_CANCELLED', 'EVENT_CLOSED']);
 
@@ -22,29 +22,29 @@ function names(ids) {
   return list.length > 1 ? `${list.slice(0, -1).join(', ')} y ${list.at(-1)}` : list[0];
 }
 
-/** Avisos de la fila (IMP-48): un amigo está comprando, te compraron un boleto o ya compraste. */
+/** Notices of the queue (IMP-48): a friend is buying, someone bought you a ticket or you already bought. */
 function social(entry) {
   const ticket = entry.holder_ticket;
   const gift = ticket && ticket.payer_id !== ctx.user.user_id ? ticket : null;
   let text = '';
   let ask = false;
   if (entry.has_purchased) {
-    text = 'Ya hiciste tu compra en este evento. Solo se permite una compra por cuenta, así que cuando llegue tu '
-      + 'turno no podrás comprar otra vez. Puedes salir de la fila.';
+    text = 'You already made your purchase in this event. Only one purchase per account is allowed, so when your '
+      + 'turn comes you will not be able to buy again. You can leave the queue.';
   } else if (gift) {
     const seat = seatLabel(seatIndex(ctx.event), gift.seat_id);
     const who = personName(ctx.user, gift.payer_id);
     if (session.keepAfterTicket === gift.ticket_id) {
-      text = `Ya tienes boleto (${seat}, de ${who}). Sigues en la fila para comprar a tus otros amigos.`;
+      text = `You already have a ticket (${seat}, from ${who}). You are still in the queue to buy for your other friends.`;
     } else {
-      text = `¡${who} te compró un boleto! ${seat}. Ya no puedes comprar uno para ti, pero puedes seguir en la `
-        + 'fila para comprar boletos a tus otros amigos.';
+      text = `${who} bought you a ticket! ${seat}. You can no longer buy one for yourself, but you can stay in the `
+        + 'queue to buy tickets for your other friends.';
       ask = true;
     }
   } else if (entry.friends_admitted?.length) {
     const many = entry.friends_admitted.length > 1;
-    text = `${names(entry.friends_admitted)} ${many ? 'ya están' : 'ya está'} eligiendo asientos y `
-      + `${many ? 'pueden' : 'puede'} comprarte tu boleto. Tú conservas tu lugar en la fila.`;
+    text = `${names(entry.friends_admitted)} ${many ? 'are' : 'is'} already choosing seats and `
+      + 'can buy your ticket. You keep your place in the queue.';
   }
   $('social-text').textContent = text;
   show('social', Boolean(text));
@@ -55,19 +55,19 @@ function social(entry) {
 function showEnded(reason) {
   show('waiting', false);
   show('ended');
-  $('reason').textContent = ENDED[reason] || 'Tu turno terminó.';
+  $('reason').textContent = ENDED[reason] || 'Your turn has ended.';
   show('again', !CLOSED.has(reason) && reason !== 'PAID');
   show('mine', reason === 'PAID');
 }
 
-/** Devuelve los segundos hasta la siguiente consulta, o null si no hay que consultar más. */
+/** Returns the seconds until the next poll, or null if no more polls are needed. */
 function apply(entry) {
   save({ entryId: entry.entry_id });
   if (entry.status === 'ADMITTED') {
-    // Pase ya terminado para reservation: queue-service lo sabrá en breve.
+    // The pass has already ended for reservation: queue-service will know shortly.
     if (entry.admission_pass === session.deadPass) {
       $('position').textContent = '—';
-      $('status').textContent = 'Cerrando tu turno anterior…';
+      $('status').textContent = 'Closing your previous turn…';
       return 2;
     }
     save({ pass: entry.admission_pass, deadPass: null });
@@ -77,7 +77,7 @@ function apply(entry) {
   if (entry.status === 'WAITING') {
     $('position').textContent = entry.position ?? '…';
     $('status').textContent = Date.parse(ctx.event.sale_opens_at) > Date.now()
-      ? 'La venta aún no abre; conservas tu lugar.' : 'La fila está avanzando; conservas tu lugar.';
+      ? 'The sale is not open yet; you keep your place.' : 'The queue is moving; you keep your place.';
     social(entry);
     return entry.poll_after ?? 2;
   }
@@ -88,7 +88,7 @@ function apply(entry) {
 
 async function wait(seconds) {
   for (let s = seconds; s > 0 && !left; s -= 1) {
-    $('next').textContent = `Próxima consulta en ${s} s`;
+    $('next').textContent = `Next check in ${s} s`;
     await sleep(1000);
   }
   $('next').textContent = 'Consultando…';
@@ -116,7 +116,7 @@ async function run() {
   try {
     let entry = session.entryId
       ? (await ctx.api('GET', `${base}/${session.entryId}`)).data
-      : (await ctx.api('POST', base)).data; // la misma entrada si ya había una activa (D5)
+      : (await ctx.api('POST', base)).data; // the same entry if there was an active one (D5)
     for (;;) {
       const seconds = apply(entry);
       if (seconds === null) return;

@@ -1,7 +1,7 @@
-// Formularios de cuenta: envío con el botón deshabilitado y errores en el aviso.
+// Account forms: sent with the button disabled, and errors shown in the notice.
 import { $, ApiError, explain, notice } from './core.js';
 
-/** Solo rutas de este sitio: evita redirigir a otro dominio con ?next=. */
+/** Only paths of this site: avoids redirecting to another domain with ?next=. */
 export function nextPage(fallback = '/') {
   const next = new URLSearchParams(location.search).get('next') || '';
   return next.startsWith('/') && !next.startsWith('//') ? next : fallback;
@@ -17,7 +17,7 @@ export function onSubmit(handler) {
       await handler();
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
-      const wait = err.status === 429 && err.retryAfter ? ` Espera ${err.retryAfter} s.` : '';
+      const wait = err.status === 429 && err.retryAfter ? ` Wait ${err.retryAfter} s.` : '';
       notice(explain(err) + wait, 'error');
     } finally {
       button.disabled = false;
@@ -27,6 +27,6 @@ export function onSubmit(handler) {
 
 export function samePasswords() {
   if ($('password').value === $('confirm').value) return true;
-  notice('Las contraseñas no coinciden.', 'error');
+  notice('The passwords do not match.', 'error');
   return false;
 }

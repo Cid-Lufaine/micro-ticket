@@ -7,5 +7,5 @@ onSubmit(async () => {
   const email = $('email').value;
   await authRequest('register', { email, password: $('password').value });
   await login(email, $('password').value);
-  go(nextPage(), { text: 'Cuenta creada. Ya puedes hacer fila.', kind: 'info' });
+  go(nextPage(), { text: 'Account created. You can join the queue now.', kind: 'info' });
 });

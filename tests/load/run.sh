@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Experimentos de la Fase 5 (stacks arriba y seed de 5 000). Resultados en tests/load/results/<fecha>-<nombre>/.
-#   run.sh e1 [repeticiones]            E1 a, b, c (con d) y e; SCENARIOS="a b" para elegir; FROM_REP=n reanuda
-#   run.sh e2 <nombre> [r] [cap|nocap]  r: instancias de reservation; nocap: admisión sin tope y a 80/s
-#     USERS=n: n × 10 en espera. FROM y TO: ventana del análisis. VARIANT: compose de prueba.
+# Experiments of Phase 5 (stacks running and a 5,000-user seed). Results in tests/load/results/<date>-<name>/.
+#   run.sh e1 [repetitions]             E1 a, b, c (with d) and e; SCENARIOS="a b" to choose; FROM_REP=n resumes
+#   run.sh e2 <name> [r] [cap|nocap]    r: reservation instances; nocap: admission without a cap and at 80/s
+#     USERS=n: n × 10 waiting. FROM and TO: window of the analysis. VARIANT: test compose file.
 #   run.sh e2full | e3b | e3d | e6 | e20 (M20: 20 logins/s, USERS × 0,5)
-# E3 a: scripts/verify_h3.sh (psp-sim lento y payment detenido, con los 120 s reales).
+# E3 a: scripts/verify_h3.sh (slow psp-sim and payment stopped, with the real 120 s).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1 LOAD_CPUS="${LOAD_CPUS:-4}"
 export EDGE_RATE_PER_SEC=0 # every simulated user comes from the generator's address: no per-IP limit (M14)
 source scripts/signing-key.sh # tokens of the simulated users
-VARIANT="${VARIANT:-}" # tests/load/variants/<variante>.{platform,event}.yaml, solo para probar (E2)
+VARIANT="${VARIANT:-}" # tests/load/variants/<variant>.{platform,event}.yaml, only for tests (E2)
 ISOLATED=1
 compose() {
   local extra=()
@@ -24,7 +24,7 @@ compose() {
 }
 tool() { compose platform --profile tools run --rm -T --no-deps load "$@" </dev/null; }
 sql() { compose event exec -T reservation-db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -At'; }
-# Un Redis aparte: los eventos abiertos de otras pruebas gastan CPU del worker y sus datos llenan la memoria.
+# A separate Redis: the open events of other tests use the worker's CPU and their data fills the memory.
 fresh() {
   compose platform up -d --wait --wait-timeout 120 redis-queue
   docker inspect ticketguard-platform-redis-queue-1 --format '{{json .Mounts}}' | grep redis_load >/dev/null || exit 1
@@ -42,13 +42,13 @@ restore() {
   bash scripts/run.sh psp --reset >/dev/null || true
   rmdir tests/load/results/.lock
 }
-# Dos corridas a la vez se estorban.
+# Two runs at once disturb each other.
 mkdir -p tests/load/results
-mkdir tests/load/results/.lock || { echo "Ya hay una corrida (o quedó tests/load/results/.lock)" >&2; exit 1; }
+mkdir tests/load/results/.lock || { echo "A run is in progress (or tests/load/results/.lock was left behind)" >&2; exit 1; }
 trap restore EXIT
 trap 'exit 130' INT TERM
 
-begin() { # nombre, clase, [--closed]
+begin() { # name, class, [--closed]
   fresh
   out="tests/load/results/$(date +%Y%m%d-%H%M%S)-$1"
   in="/load/${out#tests/load/}"
@@ -56,19 +56,19 @@ begin() { # nombre, clase, [--closed]
   event=$(tool python prepare.py "${@:2}" | tail -1 | tr -d '\r')
   compose platform --profile tools run -d --no-deps --name ticketguard-loadwatch load \
     python watch.py "$event" "$in/admissions.jsonl" >/dev/null
-  sleep 5 # evento recibido por queue y reservation
+  sleep 5 # event received by queue and reservation
 }
-start() { # -e VAR=valor ..., y después los argumentos de locust
+start() { # -e VAR=value ..., and then the arguments of locust
   local env=()
   while [ "${1:-}" = -e ]; do env+=(-e "$2"); shift 2; done
   compose platform --profile tools run -d --no-deps --name ticketguard-loadgen -e OUT="$in" "${env[@]}" load \
     locust --headless --only-summary --exit-code-on-error 0 --stop-timeout 10 "$@" >/dev/null
   bash tests/load/lib/cpu_sampler.sh start 0.5
 }
-finish() { # [desde hasta]: ventana del análisis en segundos
+finish() { # [from to]: window of the analysis in seconds
   local code bad
   code=$(docker wait ticketguard-loadgen)
-  [ -z "${HOOK:-}" ] || bash "$HOOK" "$out" || true # medidas al terminar la carga
+  [ -z "${HOOK:-}" ] || bash "$HOOK" "$out" || true # measurements when the load ends
   bash tests/load/lib/cpu_sampler.sh stop "$out/cpu.txt"
   docker logs ticketguard-loadgen >"$out/locust.log" 2>&1
   docker rm -f ticketguard-loadgen >/dev/null
@@ -80,10 +80,10 @@ finish() { # [desde hasta]: ventana del análisis en segundos
   docker ps -aq --filter name=ticketguard- | xargs docker inspect --format '{{.RestartCount}} {{.Name}}' | grep -v '^0 ' | tee "$out/restarts.txt" || true
   sql <tests/invariants/holds.sql >"$out/invariants.txt"
   bad=$(wc -l <"$out/invariants.txt")
-  if [ "$bad" = 0 ]; then echo "OK  invariantes: ninguna violación"
-  else echo "FALLO: $bad invariantes violadas"; head -5 "$out/invariants.txt"; fi
+  if [ "$bad" = 0 ]; then echo "OK  invariants: no violation"
+  else echo "FAILED: $bad invariants broken"; head -5 "$out/invariants.txt"; fi
   tool python prepare.py status "$event" CANCELLED
-  echo "locust terminó con $code; resultados en $out"
+  echo "locust ended with $code; results in $out"
 }
 
 compose platform --profile tools build -q load >&2
@@ -92,7 +92,7 @@ case "${1:-}" in
   e1)
     for rep in $(seq "${FROM_REP:-1}" "${2:-10}"); do
       for s in ${SCENARIOS:-a b c e}; do
-        echo "== E1 $s, repetición $rep"
+        echo "== E1 $s, repetition $rep"
         class=B n=200
         [ "$s" != c ] || n=40
         [ "$s" != e ] || { class=C; n=1500; }
@@ -108,12 +108,12 @@ case "${1:-}" in
     compose platform up -d --force-recreate --wait --wait-timeout 120 queue-service api-gateway traefik
     compose event up -d --wait --wait-timeout 120 event-gateway
     compose event up -d --wait --wait-timeout 120 --scale reservation-service="${3:-2}" reservation-service
-    sleep 35 # health checks de los gateways y arranque del worker (IMP-11)
+    sleep 35 # health checks of the gateways and start of the worker (IMP-11)
     begin "e2-$2" B
     start -e LOCUST_PROCS=4 -f e2.py --processes 4 -u "${USERS:-1000}" -r 8.4 -t "${DURATION:-260}s"
     finish "${FROM:-135}" "${TO:-250}" ;;
   e20)
-    # M20: no necesita evento ni Redis aparte.
+    # M20: needs neither an event nor a separate Redis.
     out="tests/load/results/$(date +%Y%m%d-%H%M%S)-e20"
     in="/load/${out#tests/load/}"
     mkdir -p "$out"
@@ -124,7 +124,7 @@ case "${1:-}" in
     docker rm -f ticketguard-loadgen >/dev/null
     tool python analyze.py "$in" "${FROM:-10}" "${TO:-130}"
     docker ps -aq --filter name=ticketguard- | xargs docker inspect --format '{{.RestartCount}} {{.Name}}' | grep -v '^0 ' | tee "$out/restarts.txt" || true
-    echo "resultados en $out" ;;
+    echo "results in $out" ;;
   e2full)
     begin e2full C --closed
     start -f e2full.py -u 100 -r 100 -t 60s
@@ -132,12 +132,12 @@ case "${1:-}" in
   e3b|e3d)
     begin "$1" B
     start -f e3.py -u 605 -r 605 -t 6m
-    until [ -e "$out/cargando" ]; do
+    until [ -e "$out/loading" ]; do
       [ "$(docker inspect ticketguard-loadgen --format '{{.State.Running}}')" = true ] || exit 1
       sleep 0.5
     done
     sleep 10
-    if [ "$1" = e3d ]; then mapfile -t target < <(compose platform ps -q queue-service) # todas las instancias
+    if [ "$1" = e3d ]; then mapfile -t target < <(compose platform ps -q queue-service) # every instance
     else target=(ticketguard-event-reservation-service-1); fi
     echo "$(date +%s.%N) kill -9 ${target[*]}" | tee "$out/fault.txt"
     docker kill "${target[@]}" >/dev/null

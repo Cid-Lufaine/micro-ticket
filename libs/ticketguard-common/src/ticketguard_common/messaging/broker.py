@@ -1,4 +1,4 @@
-"""Topología de RabbitMQ (nombres) y publicación con publisher confirms."""
+"""RabbitMQ topology (names) and publishing with publisher confirms."""
 import asyncio
 from collections.abc import Sequence
 
@@ -22,7 +22,7 @@ def dlq(queue: str) -> str:
 
 
 async def get_exchange(channel: AbstractChannel) -> AbstractExchange:
-    """Pasivo: exchange, colas, enlaces y DLQ los crea el broker desde definitions.json."""
+    """Passive: the broker creates the exchange, queues, bindings and DLQs from definitions.json."""
     return await channel.get_exchange(EXCHANGE, ensure=True)
 
 
@@ -34,7 +34,7 @@ def to_message(envelope: Envelope) -> Message:
 
 
 class Publisher:
-    """Reconecta bajo demanda. `ensure()` falla rápido si el broker no está."""
+    """Reconnects on demand. `ensure()` fails fast if the broker is not there."""
 
     def __init__(self, url: str):
         self._url = url
@@ -51,7 +51,7 @@ class Publisher:
         self._exchange = await get_exchange(channel)
 
     async def publish(self, envelopes: Sequence[Envelope], *, mandatory: bool = False) -> None:
-        """Vuelve solo cuando el broker confirmó todos. mandatory exige alguna cola enlazada."""
+        """Returns only when the broker has confirmed all of them. mandatory requires a bound queue."""
         await self.ensure()
         try:
             async with asyncio.timeout(PUBLISH_TIMEOUT_SEC):
@@ -68,5 +68,5 @@ class Publisher:
             try:
                 async with asyncio.timeout(2):
                     await connection.close()
-            except Exception:  # la conexión ya estaba rota
+            except Exception:  # the connection was already broken
                 pass

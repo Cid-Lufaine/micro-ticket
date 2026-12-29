@@ -1,4 +1,4 @@
-"""Adaptador de la pasarela (TB4). Distingue "no se cobró" de "no se sabe"."""
+"""Adapter of the payment provider (TB4). Tells "not charged" from "not known"."""
 import asyncio
 import time
 import uuid
@@ -12,8 +12,8 @@ from . import metrics
 class Result(StrEnum):
     APPROVED = "approved"
     DECLINED = "declined"
-    NOT_CHARGED = "not_charged"  # nunca llegó a la pasarela
-    UNKNOWN = "unknown"          # pudo cobrarse: solo la pasarela lo sabe
+    NOT_CHARGED = "not_charged"  # never reached the provider
+    UNKNOWN = "unknown"          # may have been charged: only the provider knows
 
 
 class Psp:
@@ -25,9 +25,9 @@ class Psp:
         await self._http.aclose()
 
     async def charge(self, payment_id: uuid.UUID, amount: int, token: str) -> Result:
-        """Un intento, sin reintentos (SAD 4.4)."""
+        """One attempt, no retries (SAD 4.4)."""
         start = time.perf_counter()
-        # 503 y conexión rechazada: la pasarela no registró el cobro.
+        # 503 and connection refused: the provider did not record the charge.
         result = await self._call("POST", "/psp/charges", {503: Result.NOT_CHARGED},
                                   Result.NOT_CHARGED, json={
                                       "reference": str(payment_id), "token": token,
@@ -36,7 +36,7 @@ class Psp:
         return result
 
     async def find(self, payment_id: uuid.UUID) -> Result:
-        """Aquí una pasarela caída no dice nada del cobro; solo un 404."""
+        """Here a provider that is down says nothing about the charge; only a 404 does."""
         return await self._call("GET", f"/psp/charges/{payment_id}", {404: Result.NOT_CHARGED},
                                 Result.UNKNOWN)
 

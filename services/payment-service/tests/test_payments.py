@@ -1,4 +1,4 @@
-"""Cobro, consulta, resolución y reembolso contra PostgreSQL y psp-sim reales."""
+"""Charge, query, resolution and refund against real PostgreSQL and psp-sim."""
 import asyncio
 import json
 import os
@@ -119,7 +119,7 @@ async def psp():
         await faults(**normal)
 
 
-async def test_aprobado_rechazado_y_consulta(make, psp):
+async def test_approved_declined_and_query(make, psp):
     api = await make()
     order = uid()
     r = await api.charge(order)
@@ -138,7 +138,7 @@ async def test_aprobado_rechazado_y_consulta(make, psp):
     assert (await api.find(uid())).status_code == 404
 
 
-async def test_clave_unica_por_orden(make, psp):
+async def test_one_key_per_order(make, psp):
     await psp(delay_min_ms=200, delay_max_ms=200)
     api, order = await make(), uid()
     got = await asyncio.gather(*(api.charge(order) for _ in range(20)))
@@ -148,18 +148,18 @@ async def test_clave_unica_por_orden(make, psp):
     assert len(await api.events(order)) == 1
     again = await api.charge(order)
     assert again.status_code == 200 and again.json()["status"] == "SUCCEEDED"
-    for r in (await api.charge(order, amount=2000), await api.charge(order, tok="otro")):
+    for r in (await api.charge(order, amount=2000), await api.charge(order, tok="other")):
         assert r.status_code == 422 and r.json()["code"] == "idempotency_key_reuse"
     r = await api.charge(uid(), key=uid())
     assert r.status_code == 422 and r.json()["code"] == "validation_error"
 
 
-async def test_token_de_servicio(make, psp):
+async def test_service_token(make, psp):
     api = await make()
     for headers, status, code in (
             ({"Authorization": "Bearer x"}, 401, "unauthorized"),
             (token(secret="z" * 40), 401, "unauthorized"),
-            (token(audience="otro"), 401, "unauthorized"),
+            (token(audience="other"), 401, "unauthorized"),
             (token(scope="payments:read"), 403, "insufficient_scope")):
         r = await api.charge(uid(), headers=headers)
         assert (r.status_code, r.json()["code"]) == (status, code)
@@ -167,16 +167,16 @@ async def test_token_de_servicio(make, psp):
     assert r.status_code == 400 and r.json()["code"] == "missing_header"
 
 
-async def test_pasarela_lenta_queda_pending_y_se_resuelve(make, psp):
+async def test_slow_provider_stays_pending_and_is_resolved(make, psp):
     await psp(mode="slow", delay_min_ms=1600, delay_max_ms=1600)
     api, order = await make(), uid()
     start = time.monotonic()
     r = await api.charge(order)
-    assert time.monotonic() - start < 1.2  # cabe en el timeout de reservation
+    assert time.monotonic() - start < 1.2  # fits in reservation's timeout
     assert r.status_code == 201 and r.json()["status"] == "PENDING"
     await api.resolve_now(order)
-    assert (await api.find(order)).json()["status"] == "PENDING"  # sigue procesando
-    assert (await api.charge(order)).json()["status"] == "PENDING"  # la repetición no cobra
+    assert (await api.find(order)).json()["status"] == "PENDING"  # still processing
+    assert (await api.charge(order)).json()["status"] == "PENDING"  # the repetition does not charge
     assert (await api.refund(r.json()["id"])).json()["code"] == "invalid_transition"
     await asyncio.sleep(1)
     await api.resolve_now(order)
@@ -185,7 +185,7 @@ async def test_pasarela_lenta_queda_pending_y_se_resuelve(make, psp):
     assert len(await api.events(order)) == 1
 
 
-async def test_pasarela_caida_es_fallo_definitivo_sin_cobro(make, psp):
+async def test_provider_down_is_a_final_failure_without_a_charge(make, psp):
     await psp(mode="down")
     api, order = await make(), uid()
     r = await api.charge(order)
@@ -197,8 +197,8 @@ async def test_pasarela_caida_es_fallo_definitivo_sin_cobro(make, psp):
     assert (await api.charge(uid())).json()["failure_code"] == "psp_timeout"
 
 
-async def test_caida_antes_de_llamar_a_la_pasarela(make, psp):
-    """PENDING sin cobro en la pasarela: el 404 solo es definitivo pasado un margen."""
+async def test_crash_before_calling_the_provider(make, psp):
+    """PENDING without a charge at the provider: the 404 is final only after a margin."""
     api, order = await make(), uid()
     await api.rows("INSERT INTO payments (id, order_id, request_hash, amount_minor, "
                    "correlation_id, next_check_at) VALUES (gen_random_uuid(), :o, 'h', 1, 'c', "
@@ -207,7 +207,7 @@ async def test_caida_antes_de_llamar_a_la_pasarela(make, psp):
     assert (await api.find(order)).json()["status"] == "PENDING"
     await api.rows("UPDATE payments SET created_at = now() - interval '1 min' "
                    "WHERE order_id = :o", o=order)
-    await psp(mode="down")  # una pasarela caída no dice que no hubo cobro
+    await psp(mode="down")  # a provider that is down does not say there was no charge
     await api.resolve_now(order)
     assert (await api.find(order)).json()["status"] == "PENDING"
     await psp(mode="normal")
@@ -216,7 +216,7 @@ async def test_caida_antes_de_llamar_a_la_pasarela(make, psp):
     assert len(await api.events(order)) == 1
 
 
-async def test_reembolso_idempotente(make, psp):
+async def test_idempotent_refund(make, psp):
     api, order = await make(), uid()
     payment = (await api.charge(order)).json()["id"]
     got = await asyncio.gather(*(api.refund(payment) for _ in range(5)))
@@ -234,7 +234,7 @@ def charge(reference):
     return {"reference": reference, "amount": {"amount_minor": 1, "currency": "MXN"}, "token": "t"}
 
 
-async def test_psp_aprueba_el_70_por_ciento(psp):
+async def test_psp_approves_70_percent(psp):
     await psp(approval_rate=0.7)
     sem = asyncio.Semaphore(50)
 
@@ -246,7 +246,7 @@ async def test_psp_aprueba_el_70_por_ciento(psp):
     assert 0.66 < got["approved"] / 2000 < 0.74
 
 
-async def test_psp_retardo_por_defecto_y_repeticion(psp):
+async def test_psp_default_delay_and_repetition(psp):
     r = await psp(mode="slow")
     assert (r.json()["delay_min_ms"], r.json()["delay_max_ms"]) == (3000, 6000)
     r = await psp(mode="normal")
@@ -259,7 +259,7 @@ async def test_psp_retardo_por_defecto_y_repeticion(psp):
     assert (await psp.http.get(f"/psp/charges/{reference}")).json() == first
 
 
-async def test_psp_fallos_invalidos(psp):
+async def test_psp_invalid_faults(psp):
     for bad in ({"mode": "x"}, {"approval_rate": 2}, {"delay_min_ms": 5},
                 {"delay_min_ms": 5, "delay_max_ms": 1}):
         assert (await psp(**bad)).status_code == 422

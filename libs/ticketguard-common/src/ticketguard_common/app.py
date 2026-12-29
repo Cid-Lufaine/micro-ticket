@@ -1,4 +1,4 @@
-"""Fábrica de aplicaciones: middleware, errores, /health, /metrics y tareas de fondo."""
+"""Application factory: middleware, errors, /health, /metrics and background tasks."""
 import asyncio
 import logging
 import socket
@@ -25,7 +25,7 @@ _QUIET = {"/health/live", "/health/ready", "/metrics"}
 
 
 class RequestMiddleware:
-    """X-Request-ID, X-Served-By, log y métrica por petición, y 500 en problem+json."""
+    """X-Request-ID, X-Served-By, one log line and one metric per request, and 500 as problem+json."""
 
     def __init__(self, app, service: str):
         self.app, self.service, self.host = app, service, socket.gethostname()
@@ -49,13 +49,13 @@ class RequestMiddleware:
         try:
             await self.app(scope, receive, wrapped)
         except Exception:
-            log.exception("Error no controlado")
+            log.exception("Unhandled error")
             if started:
                 raise
             error = ProblemError(500, "internal_error", "Internal error")
             await problem_response(error)(scope, receive, wrapped)
         finally:
-            # La plantilla de la ruta, no la URL: evita cardinalidad infinita.
+            # The route template, not the URL: avoids unbounded cardinality.
             route = getattr(scope.get("route"), "path", "unmatched")
             elapsed = time.perf_counter() - start
             HTTP_DURATION.labels(self.service, scope["method"], route, str(status)).observe(elapsed)
@@ -66,7 +66,7 @@ class RequestMiddleware:
 
 
 async def supervise(task: AsyncFn) -> None:
-    """Una tarea de fondo que falla se reinicia; nunca muere en silencio."""
+    """A background task that fails is restarted; it never dies silently."""
     while True:
         try:
             await task()
@@ -74,7 +74,7 @@ async def supervise(task: AsyncFn) -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            log.warning("Tarea %s caída, se reinicia en 1 s: %s: %s",
+            log.warning("Task %s failed, restarting in 1 s: %s: %s",
                         getattr(task, "__qualname__", task), type(exc).__name__, exc)
             await asyncio.sleep(1)
 
@@ -112,7 +112,7 @@ def create_app(service: str, *, log_level: str = "INFO", checks: Sequence[AsyncF
                 for check in checks:
                     await check()
         except Exception as exc:
-            log.warning("No está listo: %s: %s", type(exc).__name__, exc)
+            log.warning("Not ready: %s: %s", type(exc).__name__, exc)
             raise service_unavailable(retry_after=5) from exc
         return {"status": "ok"}
 

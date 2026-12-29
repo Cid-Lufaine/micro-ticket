@@ -1,5 +1,5 @@
--- ARGV: evento, titular, pagador, ticket_id, seat_id
--- Para avisar en la fila: quién recibió un ticket (y de quién) y quién ya compró en el evento (I3).
+-- ARGV: event, holder, payer, ticket_id, seat_id
+-- For the notices in the queue: who received a ticket (and from whom) and who already bought in the event (I3).
 redis.call('HSET', P .. 'tickets', ARGV[2],
   cjson.encode({ticket_id = ARGV[4], seat_id = ARGV[5], payer_id = ARGV[3]}))
 redis.call('SADD', P .. 'buyers', ARGV[3])

@@ -1,7 +1,7 @@
-"""M20: p95 de POST /v1/auth/login ≤ 500 ms a 20 inicios de sesión/s (Argon2id real, por Traefik).
+"""M20: p95 of POST /v1/auth/login ≤ 500 ms at 20 logins/s (real Argon2id, through Traefik).
 
-Antes de la carga registra ACCOUNTS cuentas nuevas (no se miden). Después, USERS usuarios a 0,5 logins/s
-cada uno: 40 × 0,5 = 20/s. Cada cuenta inicia sesión unas 6 veces por minuto, bajo el límite de 30 (IMP-39).
+Before the load it registers ACCOUNTS new accounts (not measured). Then USERS users at 0.5 logins/s
+each: 40 × 0.5 = 20/s. Each account logs in about 6 times per minute, under the limit of 30 (IMP-39).
 """
 import csv
 import itertools
@@ -18,9 +18,9 @@ from locust import FastHttpUser, constant_throughput, events, task
 OUT = os.environ.get("OUT", "/load/results/manual")
 HOST = os.environ.get("TARGET", "https://traefik")
 ACCOUNTS = int(os.environ.get("ACCOUNTS", "200"))
-PASSWORD = "contraseña-de-carga"
+PASSWORD = "load-test-password"
 RUN = os.environ.get("RUN", str(int(time.time())))
-EMAILS = [f"carga-{RUN}-{i:04}@ticketguard.test" for i in range(ACCOUNTS)]
+EMAILS = [f"load-{RUN}-{i:04}@ticketguard.test" for i in range(ACCOUNTS)]
 READY = Event()
 turn = itertools.count()
 os.makedirs(OUT, exist_ok=True)
@@ -38,11 +38,11 @@ def _register(**_):
         r = requests.post(f"{HOST}/v1/auth/register", json={"email": address, "password": PASSWORD},
                           verify=False, timeout=30)
         if r.status_code not in (201, 409):
-            raise RuntimeError(f"registro {r.status_code} {r.text[:200]}")
+            raise RuntimeError(f"registration {r.status_code} {r.text[:200]}")
 
     def run():
         Pool(8).map(one, EMAILS)
-        print(f"{len(EMAILS)} cuentas registradas", flush=True)
+        print(f"{len(EMAILS)} accounts registered", flush=True)
         READY.set()
 
     gevent.spawn(run)

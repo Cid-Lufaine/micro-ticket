@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketguard.example/schemas/events/envelope.v1.schema.json",
-  "title": "Sobre común (SAD 3.4)",
-  "description": "event_id identifica el MENSAJE (clave de processed_messages); data.event_id es el concierto. Campos desconocidos se ignoran.",
+  "title": "Common envelope (SAD 3.4)",
+  "description": "event_id identifies the MESSAGE (key of processed_messages); data.event_id is the concert. Unknown fields are ignored.",
   "type": "object",
   "required": [
     "event_id",

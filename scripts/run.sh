@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Uso: bash scripts/run.sh <seed|seeder|catalog|profile|token|test|psp|verify-h1|verify-h2|verify-h3> [argumentos]
+# Usage: bash scripts/run.sh <seed|seeder|catalog|profile|token|test|psp|verify-h1|verify-h2|verify-h3> [arguments]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export MSYS_NO_PATHCONV=1 # Git Bash: no convertir rutas del contenedor
+export MSYS_NO_PATHCONV=1 # Git Bash: do not convert the paths of the container
 
 case "${1:-}" in
   seed) cmd=(python seed.py) ;;
@@ -15,7 +15,7 @@ case "${1:-}" in
   verify-h2) cmd=(python verify_h2.py) ;;
   verify-h3) cmd=(python verify_h3.py) ;;
   test) cmd=(python -m pytest -q -p no:cacheprovider -o asyncio_mode=auto tests) ;;
-  *) echo "Uso: $0 <seed|seeder|catalog|profile|token|test|psp|verify-h1|verify-h2|verify-h3> [argumentos]" >&2; exit 2 ;;
+  *) echo "Usage: $0 <seed|seeder|catalog|profile|token|test|psp|verify-h1|verify-h2|verify-h3> [arguments]" >&2; exit 2 ;;
 esac
 shift
 source scripts/signing-key.sh

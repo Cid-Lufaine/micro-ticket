@@ -2,13 +2,13 @@
   "uid": "ticketguard-logs", "title": "Logs", "schemaVersion": 39, "version": 1, "editable": false,
   "time": {"from": "now-1h", "to": "now"}, "refresh": "",
   "templating": {"list": [
-    {"name": "service", "label": "Servicio", "type": "query", "datasource": {"type": "loki", "uid": "loki"},
+    {"name": "service", "label": "Service", "type": "query", "datasource": {"type": "loki", "uid": "loki"},
      "query": {"label": "service", "stream": "", "type": 1}, "refresh": 2, "includeAll": true, "multi": true,
      "allValue": ".+", "current": {"text": "All", "value": "$__all"}},
     {"name": "text", "label": "Contiene (p. ej. request_id)", "type": "textbox", "query": "", "current": {"text": "", "value": ""}}
   ]},
   "panels": [
-    {"id": 1, "title": "Líneas por servicio y nivel", "type": "timeseries", "gridPos": {"h": 7, "w": 24, "x": 0, "y": 0},
+    {"id": 1, "title": "Lines by service and level", "type": "timeseries", "gridPos": {"h": 7, "w": 24, "x": 0, "y": 0},
      "datasource": {"type": "loki", "uid": "loki"},
      "targets": [{"refId": "A", "expr": "sum by (service, level) (count_over_time({service=~\"$service\"} |= `$text` [$__auto]))", "legendFormat": "{{service}} {{level}}"}]},
     {"id": 2, "title": "Logs", "type": "logs", "gridPos": {"h": 20, "w": 24, "x": 0, "y": 7},

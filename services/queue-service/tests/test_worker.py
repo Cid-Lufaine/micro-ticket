@@ -1,4 +1,4 @@
-"""Worker de admisión y manejadores contra Redis real."""
+"""Admission worker and handlers against real Redis."""
 import asyncio
 import uuid
 
@@ -16,18 +16,18 @@ from ticketguard_common.messaging.redis_stream import RedisProcessor
 DATE = "2026-01-01T00:00:00Z"
 
 
-async def test_solo_un_worker_activo_y_relevo(make):
+async def test_only_one_active_worker_and_takeover(make):
     q = make(admission_lock_ttl_sec=0.3)
     await q.publish()
     one, two = AdmissionWorker(q.store), AdmissionWorker(q.store)
     assert await one.step() and not await two.step()
-    assert (await q.store.tick(two.token, q.event)) == ["LOST"]  # fencing dentro del script
-    await asyncio.sleep(0.35)  # el primero se queda colgado
+    assert (await q.store.tick(two.token, q.event)) == ["LOST"]  # fencing inside the script
+    await asyncio.sleep(0.35)  # the first one hangs
     assert await two.step() and not await one.step()
     assert await q.redis.get(LOCK_KEY) == two.token
 
 
-async def test_bucle_respeta_tasa_con_dos_instancias_y_libera_el_lock(make):
+async def test_loop_respects_the_rate_with_two_instances_and_frees_the_lock(make):
     q = make(admission_rate_per_sec=20, admission_tick_sec=0.02)
     await q.publish()
     users = [(await q.join())[0] for _ in range(40)]
@@ -44,7 +44,7 @@ async def test_bucle_respeta_tasa_con_dos_instancias_y_libera_el_lock(make):
     assert not await q.redis.exists(LOCK_KEY)
 
 
-async def test_metricas(make):
+async def test_metrics(make):
     q = make(admission_cap_active_passes=3)
     await q.publish()
     for _ in range(5):
@@ -63,7 +63,7 @@ async def test_metricas(make):
     assert (q.event,) not in metrics.QUEUE_LENGTH._metrics
 
 
-async def test_no_vence_pases_durante_el_margen_tras_arrancar(make):
+async def test_expires_no_passes_during_the_margin_after_starting(make):
     q = make(inactivity_limit_sec=0.05, inactivity_grace_sec=0.3)
     await q.selling()
     user, _, _ = await q.join()
@@ -77,10 +77,10 @@ async def test_no_vence_pases_durante_el_margen_tras_arrancar(make):
 
 
 def env(kind, **data):
-    return Envelope(type=kind, producer="prueba", data=data)
+    return Envelope(type=kind, producer="test", data=data)
 
 
-async def test_manejadores_de_extremo_a_extremo(make):
+async def test_handlers_end_to_end(make):
     q = make()
     handlers, processor = make_handlers(q.store), RedisProcessor("c", q.redis)
     assert set(handlers) == set(TYPES)
@@ -98,13 +98,13 @@ async def test_manejadores_de_extremo_a_extremo(make):
     await send(env("hold.created", **ids))
     assert (await q.entry(user))["first_hold_seen"] == "1"
     stale = env("hold.closed", **ids | {"pass_id": "x" * 22}, reason="PAID", attempts=0)
-    assert await send(stale) and not await send(stale)  # D6: registrado y sin efecto
+    assert await send(stale) and not await send(stale)  # D6: recorded and without effect
     assert (await q.entry(user))["status"] == "ADMITTED"
     await send(env("hold.closed", **ids, reason="PAID", attempts=0))
     assert (await q.entry(user))["status"] == "DONE"
 
 
-async def test_queue_opens_at_fija_la_apertura_de_la_fila(make):
+async def test_queue_opens_at_sets_the_opening_of_the_queue(make):
     q = make(queue_opens_before_sale_min=15)
     handlers, processor = make_handlers(q.store), RedisProcessor("c", q.redis)
     zones = [{"rows": [{"seats": [1]}]}]
@@ -112,7 +112,7 @@ async def test_queue_opens_at_fija_la_apertura_de_la_fila(make):
                     queue_opens_at=DATE, zones=zones)
     assert await processor.process(published, handlers["event.published"])
     assert (await q.redis.hgetall(q.key("meta")))["opens_before"] == str(3_600_000)
-    # Sin el campo se conserva el margen configurado.
+    # Without the field the configured margin is kept.
     await processor.process(env("event.published", event_id=q.event, sale_opens_at=DATE, zones=zones),
                             handlers["event.published"])
     assert (await q.redis.hgetall(q.key("meta")))["opens_before"] == str(15 * 60_000)
@@ -128,7 +128,7 @@ async def test_queue_opens_at_fija_la_apertura_de_la_fila(make):
     ("hold.created", {"user_id": 5, "pass_id": "x"}),
     ("hold.closed", {"user_id": str(uuid.uuid4()), "pass_id": "x", "reason": "PAID"}),
 ])
-async def test_datos_invalidos_van_a_la_dlq_sin_registrarse(make, kind, data):
+async def test_invalid_data_goes_to_the_dlq_unrecorded(make, kind, data):
     q = make()
     message = env(kind, **{"event_id": q.event} | data)
     with pytest.raises(PermanentError):
@@ -136,8 +136,8 @@ async def test_datos_invalidos_van_a_la_dlq_sin_registrarse(make, kind, data):
     assert not await q.redis.keys("*")
 
 
-async def test_hold_created_tardio_se_cuenta_y_no_revive_el_pase(make):
-    """D4b: también si el usuario ya volvió a la fila (D5). Salir de la fila no es llegar tarde."""
+async def test_late_hold_created_is_counted_and_does_not_revive_the_pass(make):
+    """D4b: also if the user already went back to the queue (D5). Leaving the queue is not being late."""
     q = make(inactivity_limit_sec=0.01, inactivity_grace_sec=0)
     await q.selling()
     handlers = make_handlers(q.store)
@@ -158,7 +158,7 @@ async def test_hold_created_tardio_se_cuenta_y_no_revive_el_pase(make):
     await q.tick()
     assert (await q.entry(slow))["status"] == "EXPIRED"
     message = uuid.uuid4()
-    for _ in range(2):  # el duplicado no se cuenta
+    for _ in range(2):  # the duplicate is not counted
         await created(slow, e1.fields["pass_id"], message)
     assert late() == 1 and (await q.entry(slow))["status"] == "EXPIRED"
     assert await q.active() == 0

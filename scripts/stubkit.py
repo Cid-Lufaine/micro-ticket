@@ -1,4 +1,4 @@
-"""Utilidades de los stubs: identificadores deterministas, validación contra contratos y publicación."""
+"""Utilities of the stubs: deterministic identifiers, validation against contracts and publishing."""
 import hashlib
 import json
 import os
@@ -19,7 +19,7 @@ BATCH = 500
 
 
 def stable_id(name: str) -> str:
-    """UUID v4 reproducible: el seed genera siempre los mismos usuarios y eventos."""
+    """Reproducible UUID v4: the seed always generates the same users and events."""
     digest = hashlib.sha256(f"ticketguard:{name}".encode()).digest()
     return str(uuid.UUID(bytes=digest[:16], version=4))
 
@@ -38,7 +38,7 @@ def _validators() -> dict[str, Draft202012Validator]:
 
 
 def message(kind: str, producer: str, data: dict) -> Envelope:
-    """Construye el sobre y lo valida: un stub nunca publica algo fuera de contrato."""
+    """Builds the envelope and validates it: a stub never publishes anything outside the contract."""
     envelope = Envelope(type=kind, producer=producer, data=data)
     _validators()[kind].validate(json.loads(envelope.model_dump_json()))
     return envelope

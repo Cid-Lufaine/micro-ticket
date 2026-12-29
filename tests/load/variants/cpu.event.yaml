@@ -1,4 +1,4 @@
-# Solo para el perfilado: tests/load/diag/cpu.py y sentencias de la base. No queda en el servicio.
+# Only for profiling: tests/load/diag/cpu.py and statements of the database. It does not stay in the service.
 services:
   reservation-service:
     command: [uvicorn, "diag.cpu:app", --host, 0.0.0.0, --port, "8000", --no-access-log, --loop, asyncio]

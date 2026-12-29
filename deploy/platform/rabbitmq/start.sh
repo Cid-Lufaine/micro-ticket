@@ -1,6 +1,6 @@
 #!/bin/sh
-# Con load_definitions RabbitMQ no crea el usuario por defecto: se genera aquí desde el entorno,
-# para no versionar credenciales. Después continúa el arranque normal de la imagen.
+# With load_definitions RabbitMQ does not create the default user: it is generated here from the environment,
+# so that no credentials are versioned. Then the image's normal start goes on.
 set -eu
 : "${BROKER_USER:?}" "${BROKER_PASSWORD:?}"
 dir=/etc/rabbitmq/definitions.d

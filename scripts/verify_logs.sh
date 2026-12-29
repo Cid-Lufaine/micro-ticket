@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SAD 4.6: un X-Request-ID se sigue en Loki desde api-gateway hasta payment y (por mensajes) queue. Consulta por Grafana.
+# SAD 4.6: an X-Request-ID is followed in Loki from api-gateway to payment and (by messages) queue. Asked through Grafana.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
@@ -13,8 +13,8 @@ for _ in $(seq 20); do
     --data-urlencode "query=sum by (service) (count_over_time({stack=~\".+\"} |= \`$id\` [5m]))" || true)
   missing=""
   for s in api-gateway event-gateway reservation-service payment-service queue-service; do [[ $got == *"\"$s\""* ]] || missing="$missing $s"; done
-  [ -z "$missing" ] && { echo "OK  $id aparece en api-gateway, event-gateway, reservation, payment y queue"; exit 0; }
+  [ -z "$missing" ] && { echo "OK  $id appears in api-gateway, event-gateway, reservation, payment and queue"; exit 0; }
   sleep 1
 done
-echo "FALLO: $id no aparece en:$missing. Respuesta: $got" >&2
+echo "FAILED: $id does not appear in:$missing. Answer: $got" >&2
 exit 1

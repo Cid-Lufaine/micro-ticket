@@ -1,7 +1,7 @@
-"""Fallos de psp-sim para probar a mano el rechazo y el pago incierto.
+"""Failures of psp-sim to try the decline and the uncertain payment by hand.
 
   bash scripts/run.sh psp --approval-rate 1
-  bash scripts/run.sh psp --delay-ms 8000        # orden incierta que termina en PAID
+  bash scripts/run.sh psp --delay-ms 8000        # uncertain order that ends PAID
   bash scripts/run.sh psp --mode down
   bash scripts/run.sh psp --reset                # 70 %, 100–500 ms
 """

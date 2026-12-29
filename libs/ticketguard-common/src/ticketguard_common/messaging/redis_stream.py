@@ -1,4 +1,4 @@
-"""Outbox en Redis Stream (D2) y deduplicación en Redis para queue-service."""
+"""Outbox in a Redis Stream (D2) and deduplication in Redis for queue-service."""
 import socket
 import time
 from collections.abc import Awaitable, Callable
@@ -13,9 +13,9 @@ from .relay import BaseRelay
 OUTBOX_KEY = "q:outbox"
 PROCESSED_TTL_SEC = 7 * 24 * 3600
 
-# Usar dentro del script Lua que cambia el estado: XADD en la misma ejecución atómica.
+# Use inside the Lua script that changes the state: XADD in the same atomic run.
 LUA_OUTBOX_ADD = "redis.call('XADD', KEYS[{key}], '*', 'envelope', ARGV[{arg}])"
-# Primera línea del script de un consumidor: descarta duplicados en la misma ejecución atómica.
+# First line of a consumer's script: drops duplicates in the same atomic run.
 LUA_DEDUP = (
     "if not redis.call('SET', KEYS[{key}], '1', 'NX', 'EX', " + str(PROCESSED_TTL_SEC) + ") "
     "then return 'DUPLICATE' end")
@@ -24,9 +24,9 @@ RedisHandler = Callable[[Redis, Envelope, str], Awaitable[None]]
 
 
 class RedisProcessor:
-    """El manejador recibe la clave de deduplicación y DEBE marcarla en su script con LUA_DEDUP.
+    """The handler receives the deduplication key and MUST mark it in its script with LUA_DEDUP.
 
-    La comprobación previa solo ahorra trabajo; la garantía la da el script."""
+    The check before it only saves work; the guarantee comes from the script."""
 
     def __init__(self, consumer: str, redis: Redis):
         self.consumer, self.redis = consumer, redis
@@ -43,7 +43,7 @@ class RedisProcessor:
 
 
 class RedisOutboxRelay(BaseRelay):
-    """Requiere un cliente Redis con decode_responses=True."""
+    """Needs a Redis client with decode_responses=True."""
 
     def __init__(self, service: str, redis: Redis, publisher: Publisher, *,
                  key: str = OUTBOX_KEY, reclaim_idle_ms: int = 5000, **kwargs):
@@ -52,7 +52,7 @@ class RedisOutboxRelay(BaseRelay):
         self.group, self.consumer = "relay", socket.gethostname()
 
     async def _read(self) -> list:
-        # Primero lo entregado y no confirmado (relay o broker caído), luego lo nuevo.
+        # First what was delivered and not confirmed (relay or broker down), then the new ones.
         claimed = (await self.redis.xautoclaim(
             self.key, self.group, self.consumer, self.reclaim_idle_ms, count=self.batch))[1]
         if claimed:

@@ -5,8 +5,8 @@ import {
 import { geometry, overview, zoneLayout } from './venue.js';
 
 const MAX = 6;
-const UNIT = 1.65; // rem por unidad del plano (separación entre asientos)
-const SEAT = 1.45; // rem, diámetro del asiento
+const UNIT = 1.65; // rem per unit of the plan (distance between seats)
+const SEAT = 1.45; // rem, diameter of the seat
 const PASS_ENDED = new Set(['invalid_admission_pass', 'admission_expired', 'attempts_exhausted']);
 const PEOPLE_CHANGED = new Set(['beneficiary_already_has_ticket', 'invalid_beneficiary', 'already_has_ticket']);
 
@@ -14,27 +14,27 @@ const ctx = await start();
 const { event, user } = ctx;
 const seats = seatIndex(event);
 const base = `/v1/queues/${event.event_id}/entries`;
-// Ocupados: los que el catálogo no puso a la venta (IMP-47) y los retenidos o vendidos según el mapa de
-// asientos (IMP-46), que se consulta cada pocos segundos. La retención sigue siendo lo definitivo.
+// Taken: the ones the catalogue did not put on sale (IMP-47) and the ones held or sold according to the seat
+// map (IMP-46), polled every few seconds. The hold still has the last word.
 const offSale = event.off_sale || [];
 const REFRESH_MS = 5000;
 let taken = new Set(offSale);
 let zone = event.zones[0];
 const geo = geometry(event);
 const venue = overview(event, geo, (i) => pickZone(event.zones[i]));
-let chosen = []; // seat_id, en orden de número
+let chosen = []; // seat_id, in order of number
 const people = new Map(); // seat_id → user_id
-// Beneficiarios (IMP-49): null hasta la primera respuesta; luego user_id → motivo ('' = se puede elegir).
+// Beneficiaries (IMP-49): null until the first answer; then user_id → reason ('' = can be chosen).
 let eligibility = null;
-let canBuy = true; // I3: una compra por cuenta y evento
+let canBuy = true; // I3: one purchase per account and event
 const REASON = {
-  has_seat: 'ya tiene boleto', friendship_too_recent: 'amistad de menos de 24 h', not_friend: 'no figura como amigo',
+  has_seat: 'already has a ticket', friendship_too_recent: 'friends for less than 24 h', not_friend: 'not listed as a friend',
 };
 let busy = false;
 
 if (!session.pass) location.replace('/queue.html');
 
-// --- Selección ------------------------------------------------------------------
+// --- Selection ------------------------------------------------------------------
 
 function toggle(id) {
   if (busy) return;
@@ -44,7 +44,7 @@ function toggle(id) {
   notice('');
   if (chosen.includes(id)) {
     if (seat.number !== first && seat.number !== last) {
-      notice('Para conservar un bloque contiguo, quita primero un asiento de los extremos.');
+      notice('To keep the seats together, remove one from the ends first.');
       return;
     }
     chosen = chosen.filter((s) => s !== id);
@@ -53,11 +53,11 @@ function toggle(id) {
     const sameRow = chosen.length && seats.get(chosen[0]).row === seat.row;
     const adjacent = sameRow && (seat.number === first - 1 || seat.number === last + 1);
     if (adjacent && chosen.length === MAX) {
-      notice(`Puedes elegir como máximo ${MAX} asientos.`);
+      notice(`You can choose at most ${MAX} seats.`);
       return;
     }
     if (chosen.length && !adjacent) {
-      notice('Los asientos deben ser contiguos y de la misma fila: empezaste una selección nueva.');
+      notice('The seats must be adjacent and in the same row: you started a new selection.');
       chosen = [];
       people.clear();
     }
@@ -82,14 +82,14 @@ function seatButton(s) {
   return button;
 }
 
-/** Aplica una nueva lista de ocupados; si alguno estaba elegido, se avisa y se suelta la selección. */
+/** Applies a new list of taken seats; if one of them was chosen, says so and drops the selection. */
 function applyTaken(next) {
   taken = next;
   const lost = chosen.filter((id) => taken.has(id));
   if (lost.length) {
     chosen = [];
     people.clear();
-    notice(`Alguien acaba de ocupar ${lost.map((id) => seatLabel(seats, id)).join('; ')}. Elige otros asientos.`,
+    notice(`Someone has just taken ${lost.map((id) => seatLabel(seats, id)).join('; ')}. Choose other seats.`,
       'error');
   }
   for (const b of $('rows').querySelectorAll('.seat')) paintSeat(b);
@@ -97,16 +97,16 @@ function applyTaken(next) {
 }
 
 async function refreshSeats() {
-  if (busy) return; // durante la retención los propios asientos aparecerían ocupados
+  if (busy) return; // during the hold our own seats would look taken
   try {
     const { data } = await ctx.api('GET', `/v1/seat-map/${event.event_id}`);
     if (!busy) applyTaken(new Set([...offSale, ...data.unavailable]));
   } catch {
-    // Informativo: se reintenta en la siguiente vuelta.
+    // Informative: tried again in the next round.
   }
 }
 
-/** Tú y tus amigos, en el orden del perfil (más los que conozca reservation). */
+/** You and your friends, in the order of the profile (plus the ones reservation knows). */
 function candidates() {
   const ids = [user.user_id, ...user.friends];
   for (const id of eligibility?.keys() ?? []) if (!ids.includes(id)) ids.push(id);
@@ -123,11 +123,11 @@ function peopleInfo() {
   let text = '';
   box.classList.toggle('error', !canBuy);
   if (!canBuy) {
-    text = 'Ya hiciste tu compra en este evento. Solo se permite una compra por cuenta.';
+    text = 'You already made your purchase in this event. Only one purchase per account is allowed.';
   } else if (candidates().every((p) => blocked(p))) {
-    text = 'Todas las personas de tu lista ya tienen boleto o aún no pueden recibirlo.';
+    text = 'Everyone in your list already has a ticket or cannot receive one yet.';
   } else if (blocked(user.user_id) === 'has_seat') {
-    text = 'Ya tienes boleto para este evento: puedes elegir asientos para tus amigos.';
+    text = 'You already have a ticket for this event: you can choose seats for your friends.';
   }
   box.textContent = text;
   show('people-info', Boolean(text));
@@ -142,11 +142,11 @@ async function refreshPeople() {
     canBuy = data.can_buy;
     const lost = [...people].filter(([, p]) => p && blocked(p));
     for (const [seat] of lost) people.set(seat, '');
-    if (lost.length) notice('Alguien de tu selección ya tiene boleto: elige a otra persona.', 'error');
+    if (lost.length) notice('Someone in your selection already has a ticket: choose another person.', 'error');
     peopleInfo();
     render();
   } catch {
-    // Informativo: la retención vuelve a comprobarlo.
+    // Informative: the hold checks it again.
   }
 }
 
@@ -164,7 +164,7 @@ function pickZone(z) {
 }
 
 function renderMap() {
-  // Con muchas zonas (estadio) la pestaña muestra solo el código; el nombre completo va en aria-label.
+  // With many zones (stadium) the tab shows only the code; the full name goes in aria-label.
   const compact = event.zones.length > 8;
   $('zones').replaceChildren(...event.zones.map((z) => {
     const b = el('button', { type: 'button', textContent: compact ? z.zone_id : z.name, title: z.name });
@@ -174,7 +174,7 @@ function renderMap() {
     return b;
   }));
   const count = zone.rows.reduce((sum, r) => sum + r.seats.length, 0);
-  $('zone-info').textContent = `${zone.name} · ${money(zone.price)} por asiento · ${count} asientos`;
+  $('zone-info').textContent = `${zone.name} · ${money(zone.price)} per seat · ${count} seats`;
   const plan = zoneLayout(zone, geo);
   const at = (node, o) => {
     node.style.left = `${o.x * UNIT}rem`;
@@ -188,7 +188,7 @@ function renderMap() {
     ...plan.labels.map((l) => at(el('span', { className: 'row-name', textContent: l.text }), l)),
     ...plan.seats.map((s) => at(seatButton(s.seat), s)),
   );
-  $('stage').textContent = geo.plan.field ? 'CAMPO' : 'ESCENARIO';
+  $('stage').textContent = geo.plan.field ? 'CAMPO' : 'STAGE';
   $('stage').style.width = rows.style.width;
 }
 
@@ -196,17 +196,17 @@ function render() {
   for (const b of $('rows').querySelectorAll('.seat')) {
     const on = chosen.includes(b.id);
     b.setAttribute('aria-pressed', on);
-    b.setAttribute('aria-label', `${b.title}: ${b.disabled ? 'no libre' : on ? 'elegido' : 'libre'}`);
+    b.setAttribute('aria-label', `${b.title}: ${b.disabled ? 'not free' : on ? 'chosen' : 'free'}`);
   }
   venue.paint(event.zones.indexOf(zone), chosen, taken);
   $('count').textContent = `${chosen.length}/${MAX}`;
   $('list').replaceChildren(...chosen.map((id) => {
     const select = el('select', { name: id });
-    select.setAttribute('aria-label', `Persona para ${seatLabel(seats, id)}`);
-    select.append(el('option', { value: '', textContent: 'Elige a una persona…' }),
+    select.setAttribute('aria-label', `Person for ${seatLabel(seats, id)}`);
+    select.append(el('option', { value: '', textContent: 'Choose a person…' }),
       ...candidates().map((p) => {
         const why = blocked(p);
-        const note = why === 'has_seat' && p === user.user_id ? 'ya tienes boleto' : REASON[why];
+        const note = why === 'has_seat' && p === user.user_id ? 'you already have a ticket' : REASON[why];
         return el('option', {
           value: p, textContent: personName(user, p) + (why ? ` — ${note}` : ''),
           disabled: Boolean(why) || [...people].some(([s, q]) => s !== id && q === p),
@@ -221,11 +221,11 @@ function render() {
   const total = chosen.reduce((sum, id) => sum + seats.get(id).zone.price.amount_minor, 0);
   $('total').textContent = money({ amount_minor: total, currency: 'MXN' });
   $('hold').disabled = busy || !canBuy || !chosen.length || chosen.some((id) => !people.get(id));
-  $('hold').textContent = busy ? 'Reteniendo…' : 'Retener asientos';
+  $('hold').textContent = busy ? 'Holding…' : 'Hold seats';
   $('attempts').textContent = session.attemptsLeft ?? 3;
 }
 
-// --- Retención -------------------------------------------------------------------
+// --- Hold -----------------------------------------------------------------------
 
 async function hold() {
   const body = {
@@ -251,14 +251,14 @@ async function hold() {
     openHold(r.data);
   } catch (e) {
     if (!(e instanceof ApiError)) throw e;
-    if (e.status === 0) { // respuesta perdida (S3): ¿se creó?
+    if (e.status === 0) { // lost answer (S3): was it created?
       const found = await activeHold(ctx).catch(() => null);
       if (found) { endOperation('hold'); openHold(found); return; }
     }
     busy = false;
     if (e.retryable) {
       render();
-      $('hold').disabled = true; // se repite desde el aviso, con la misma clave
+      $('hold').disabled = true; // repeated from the notice, with the same key
       retryNotice(e, () => { render(); if (!$('hold').disabled) hold(); });
       return;
     }
@@ -270,16 +270,16 @@ async function hold() {
       chosen = [];
       people.clear();
       for (const b of $('rows').querySelectorAll('.seat')) paintSeat(b);
-      refreshSeats(); // el resto de lo ocupado desde la última consulta
+      refreshSeats(); // whatever else was taken since the last poll
     }
     if (PEOPLE_CHANGED.has(e.code)) refreshPeople();
     render();
     notice(explain(e), 'error');
-    if (e.code === 'already_has_ticket') $('notice').append(' ', el('a', { href: '/tickets.html', textContent: 'Ver mis tickets' }));
+    if (e.code === 'already_has_ticket') $('notice').append(' ', el('a', { href: '/tickets.html', textContent: 'See my tickets' }));
   }
 }
 
-// --- Turno -----------------------------------------------------------------------
+// --- Turn -----------------------------------------------------------------------
 
 async function watchPass() {
   let stop = null;
@@ -305,17 +305,17 @@ $('event').textContent = event.name;
 $('venue').append(venue.node);
 $('hold').onclick = hold;
 $('leave').onclick = async () => {
-  if (!confirm('Si sales pierdes tu turno. ¿Salir?')) return;
+  if (!confirm('If you leave you lose your turn. Leave?')) return;
   try {
     await ctx.api('DELETE', `${base}/${session.entryId}`);
   } catch (e) {
     if (e.status !== 404) { notice(explain(e), 'error'); return; }
   }
-  passEnded('Saliste de la fila.', 'info');
+  passEnded('You left the queue.', 'info');
 };
 renderMap();
 render();
 watchPass();
-const current = await persist(() => activeHold(ctx)); // tras refrescar o volver atrás
+const current = await persist(() => activeHold(ctx)); // after refreshing or going back
 if (current) openHold(current, true);
 else watchSeats();

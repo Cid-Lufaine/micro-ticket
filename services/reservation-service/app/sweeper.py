@@ -1,4 +1,4 @@
-"""Barrido de retenciones vencidas o de eventos cancelados (UC21, M8). Corre en todas las instancias."""
+"""Sweep of holds that expired or whose event was cancelled (UC21, M8). Runs in the worker."""
 import asyncio
 import logging
 
@@ -11,16 +11,16 @@ from .tickets import cancel_tickets
 
 log = logging.getLogger("ticketguard.sweeper")
 BATCH = 100
-PURGE_EVERY = 720  # pasadas: una por hora
-# SKIP LOCKED: si la reserva o su pase están en uso, se reintenta en la siguiente pasada.
-# El plazo de PAYING lo vigila el reconciliador.
+PURGE_EVERY = 720  # passes: once per hour
+# SKIP LOCKED: if the reservation or its pass is in use, it is tried again in the next pass.
+# The reconciler watches the deadline of PAYING.
 DUE = text(
     "SELECT r.id, r.status, e.sale_status = 'CANCELLED' AS cancelled FROM reservations r "
     "JOIN admissions a ON a.pass_id = r.pass_id JOIN events e ON e.event_id = r.event_id "
     "WHERE (r.status = 'ACTIVE' AND r.expires_at <= clock_timestamp()) "
     "OR (r.status IN ('ACTIVE','PAYING') AND e.sale_status = 'CANCELLED') "
     "ORDER BY r.expires_at LIMIT :n FOR NO KEY UPDATE OF r, a SKIP LOCKED")
-# (estado, evento cancelado) → estado final y motivo. Un cobro que termine después se reembolsa.
+# (state, event cancelled) → final state and reason. A charge that ends later is refunded.
 CLOSE = {("ACTIVE", True): ("CANCELLED", "EVENT_CANCELLED"),
          ("ACTIVE", False): ("EXPIRED", "EXPIRED"),
          ("PAYING", True): ("CANCELLED", "EVENT_CANCELLED")}
@@ -61,7 +61,7 @@ class Sweeper:
                         order_status="EXPIRED_UNPAID", max_attempts=self.s.max_failed_attempts)
         closing.count(messages)
         if messages:
-            log.info("%d retenciones terminadas", len(messages))
+            log.info("%d holds ended", len(messages))
         return len(due)
 
     async def cancel_sold(self) -> int:

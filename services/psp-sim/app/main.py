@@ -1,4 +1,4 @@
-"""psp-sim: pasarela simulada con fallos inyectables (SAD 3.2, R11). Estado solo en memoria."""
+"""psp-sim: simulated payment provider with injectable failures (SAD 3.2, R11). State only in memory."""
 import asyncio
 import random
 import uuid
@@ -13,7 +13,7 @@ from ticketguard_common.app import create_app
 from ticketguard_common.errors import ProblemError, not_found, service_unavailable
 from ticketguard_common.settings import CommonSettings
 
-KEEP = 100_000  # cobros recordados
+KEEP = 100_000  # charges remembered
 
 
 class Settings(CommonSettings):
@@ -35,7 +35,7 @@ class Faults(BaseModel):
     def _range(self):
         low, high = self.delay_min_ms, self.delay_max_ms
         if (low is None) != (high is None) or (low is not None and low > high):
-            raise ValueError("delay_min_ms y delay_max_ms van juntos, en orden")
+            raise ValueError("delay_min_ms and delay_max_ms go together, in order")
         return self
 
 
@@ -52,7 +52,7 @@ class ChargeRequest(BaseModel):
 
 @dataclass
 class Charge:
-    """Avanza aunque el cliente cuelgue: el resultado existe a partir de `due`."""
+    """Goes on even if the client hangs up: the result exists from `due` onwards."""
 
     charge_id: str
     reference: str
@@ -85,11 +85,11 @@ def require_up() -> None:
 
 @app.post("/psp/charges")
 async def charge(body: ChargeRequest):
-    require_up()  # antes de registrar: un 503 garantiza que no hubo cobro
+    require_up()  # before recording: a 503 guarantees that there was no charge
     reference = str(body.reference)
     found = charges.get(reference)
     if found is None:
-        # Retardo y resultado se fijan al llegar: cambiar los fallos no altera cobros en curso.
+        # Delay and result are fixed on arrival: changing the failures does not alter charges in progress.
         delay = random.uniform(faults["delay_min_ms"], faults["delay_max_ms"]) / 1000
         result = "approved" if random.random() < faults["approval_rate"] else "declined"
         found = charges[reference] = Charge(
@@ -116,7 +116,7 @@ async def read(reference: uuid.UUID, response: Response):
 
 @app.post("/psp/admin/faults")
 async def set_faults(body: Faults):
-    """Solo cambia lo enviado. Un modo sin rango de retardo restablece el rango propio del modo."""
+    """Changes only what is sent. A mode without a delay range restores the mode's own range."""
     if body.mode is not None:
         faults["delay_min_ms"], faults["delay_max_ms"] = DELAYS[body.mode]
     faults.update(body.model_dump(exclude_none=True))

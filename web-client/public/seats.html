@@ -1,44 +1,44 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Elige tus asientos — TicketGuard</title>
+<title>Choose your seats — TicketGuard</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/css/app.css">
 <script type="module" src="/js/seats.js"></script>
 </head>
 <body>
-<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">Mis tickets</a><span id="who" class="soft"></span></header>
+<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">My tickets</a><span id="who" class="soft"></span></header>
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <h1 id="event"></h1>
-<p id="inactive" hidden>Retén tus asientos antes de <strong id="timer"></strong> o perderás tu turno.</p>
+<p id="inactive" hidden>Hold your seats before <strong id="timer"></strong> or you will lose your turn.</p>
 <div class="seats">
   <section class="card">
     <div id="venue" class="venue-box"></div>
-    <p class="soft small-print">Toca una zona del plano o elige una abajo.</p>
+    <p class="soft small-print">Tap a zone of the plan or choose one below.</p>
     <div id="zones" class="tabs"></div>
     <p id="zone-info" class="zone-info"></p>
-    <div class="map"><div id="stage" class="stage">ESCENARIO</div><div id="rows" class="plano"></div></div>
+    <div class="map"><div id="stage" class="stage">STAGE</div><div id="rows" class="plano"></div></div>
     <p class="legend">
-      <span><i class="swatch free" aria-hidden="true">12</i>Disponible: puedes elegirlo</span>
-      <span><i class="swatch chosen" aria-hidden="true">12</i>Tu selección</span>
-      <span><i class="swatch taken" aria-hidden="true">×</i>Ocupado: no se puede elegir</span>
+      <span><i class="swatch free" aria-hidden="true">12</i>Available: you can choose it</span>
+      <span><i class="swatch chosen" aria-hidden="true">12</i>Your selection</span>
+      <span><i class="swatch taken" aria-hidden="true">×</i>Taken: cannot be chosen</span>
     </p>
-    <p class="soft">Los ocupados se actualizan cada pocos segundos. Al retener se confirma que siguen libres.</p>
+    <p class="soft">Taken seats are updated every few seconds. Holding confirms that yours are still free.</p>
   </section>
   <aside class="card">
-    <h2>Tu selección (<span id="count">0/6</span>)</h2>
+    <h2>Your selection (<span id="count">0/6</span>)</h2>
     <p id="people-info" class="people-info" role="status" aria-live="polite" hidden></p>
-    <p id="empty" class="soft">Elige de 1 a 6 asientos contiguos de una fila.</p>
+    <p id="empty" class="soft">Choose 1 to 6 adjacent seats in a row.</p>
     <ul id="list" class="plain"></ul>
     <p class="total"><span>Total</span><span id="total"></span></p>
-    <p class="soft">Intentos restantes: <span id="attempts"></span> de 3</p>
+    <p class="soft">Attempts left: <span id="attempts"></span> of 3</p>
     <div class="actions">
-      <button id="hold" class="primary" disabled>Retener asientos</button>
-      <button id="leave">Salir</button>
+      <button id="hold" class="primary" disabled>Hold seats</button>
+      <button id="leave">Leave</button>
     </div>
   </aside>
 </div>

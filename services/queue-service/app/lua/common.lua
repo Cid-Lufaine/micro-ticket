@@ -1,11 +1,11 @@
--- Prefijo de todos los scripts. ARGV[1] = evento. Las claves se derivan aquí: redis-queue es una
--- sola instancia (ADR-03), no un clúster.
--- Un script de Redis no se deshace si falla a medias: las validaciones van antes de escribir.
+-- Prefix of every script. ARGV[1] = event. The keys are derived here: redis-queue is a
+-- single instance (ADR-03), not a cluster.
+-- A Redis script is not undone if it fails halfway: validations go before any write.
 local event = ARGV[1]
 local P = 'q:' .. event .. ':'
 local META, WAITING, ADMITTED = P .. 'meta', P .. 'waiting', P .. 'admitted'
 local INACTIVE, RECENT = P .. 'inactive', P .. 'recent'
--- Recuerda los pases vencidos por inactividad aunque el usuario haya vuelto a la fila (D5).
+-- Remembers the passes expired by inactivity even if the user went back to the queue (D5).
 local function expired_key(pass) return P .. 'expired:' .. pass end
 local EVENTS, OUTBOX = 'q:events', 'q:outbox'
 local BURST_SEC, ENTRY_TTL_SEC = 0.2, 86400
@@ -32,7 +32,7 @@ local function iso(ms)
     math.floor(sod / 3600), math.floor(sod / 60) % 60, sod % 60, ms % 1000)
 end
 
--- Cada pase se concede una vez y termina una vez: el id del mensaje se deriva del pase (128 bits).
+-- Each pass is granted once and ends once: the message id is derived from the pass (128 bits).
 local function emit(kind, user, pass, extra, correlation)
   local h = redis.sha1hex(kind .. ':' .. event .. ':' .. user .. ':' .. pass)
   local id = h:sub(1, 8) .. '-' .. h:sub(9, 12) .. '-4' .. h:sub(14, 16) .. '-a' .. h:sub(18, 20)
@@ -54,7 +54,7 @@ local function terminal(m)
   return m.sale_status == 'CANCELLED' or m.sale_status == 'CLOSED'
 end
 
--- El estado se calcula: no hay temporizadores que puedan perderse.
+-- The state is computed: there are no timers that could be lost.
 local function state(m)
   if not m.capacity then return 'UNKNOWN' end
   if terminal(m) then return 'CLOSED' end
@@ -69,8 +69,8 @@ local function recent()
   return redis.call('ZCARD', RECENT)
 end
 
--- Admite del frente: min(tokens, tasa - admitidos en el último segundo, tope - pases activos) (D3).
--- El bucket reparte; la ventana deslizante impide superar la tasa en cualquier segundo.
+-- Admits from the front: min(tokens, rate - admitted in the last second, cap - active passes) (D3).
+-- The bucket spreads; the sliding window prevents exceeding the rate in any second.
 local function admit(m, passes, inactivity, grace, correlation)
   local rate, cap = tonumber(m.rate), tonumber(m.cap)
   local burst = math.max(1, rate * BURST_SEC)
@@ -101,7 +101,7 @@ local function admit(m, passes, inactivity, grace, correlation)
   return done
 end
 
--- Estado final. Solo hay admission.ended si la entrada tenía un pase vigente.
+-- Final state. There is an admission.ended only if the entry had a valid pass.
 local function finish(user, status, reason, correlation)
   local key = entry_key(user)
   local old = redis.call('HMGET', key, 'status', 'pass_id')

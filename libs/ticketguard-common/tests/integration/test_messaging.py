@@ -1,4 +1,4 @@
-"""Contra PostgreSQL, Redis y RabbitMQ reales (compose.test.yaml)."""
+"""Against real PostgreSQL, Redis and RabbitMQ (compose.test.yaml)."""
 import asyncio
 import os
 import uuid
@@ -21,11 +21,11 @@ DEAD_AMQP = "amqp://x:x@127.0.0.1:1/"
 
 
 def envelope(kind, **data):
-    return Envelope(type=kind, producer="prueba", data=data)
+    return Envelope(type=kind, producer="test", data=data)
 
 
 async def declare_queue(channel, name, keys, delays=RETRY_DELAYS_SEC):
-    """Colas efímeras de prueba, con la misma forma que definitions.json."""
+    """Short-lived test queues, with the same shape as definitions.json."""
     queue = await channel.declare_queue(name, durable=True)
     await channel.declare_queue(dlq(name), durable=True)
     for d in delays:
@@ -98,7 +98,7 @@ async def depth(channel, name):
 
 
 class running:
-    """Declara la cola, arranca el consumidor y lo detiene al salir."""
+    """Declares the queue, starts the consumer and stops it on exit."""
 
     def __init__(self, consumer, channel):
         self.consumer, self.channel = consumer, channel
@@ -113,7 +113,7 @@ class running:
         await asyncio.gather(self.task, return_exceptions=True)
 
 
-async def test_outbox_sql_hasta_processed_messages(sessions, publisher, channel, names):
+async def test_sql_outbox_up_to_processed_messages(sessions, publisher, channel, names):
     queue, kind = names
     consumer = Consumer(AMQP, queue, sql.SqlProcessor(queue, sessions), {kind: effect})
     async with running(consumer, channel):
@@ -131,7 +131,7 @@ async def test_outbox_sql_hasta_processed_messages(sessions, publisher, channel,
         assert await count(sessions, "effects") == 1
 
 
-async def test_rollback_no_deja_mensaje(sessions):
+async def test_rollback_leaves_no_message(sessions):
     with pytest.raises(RuntimeError):
         async with sessions.begin() as s:
             await sql.add_to_outbox(s, envelope("a.b"))
@@ -139,7 +139,7 @@ async def test_rollback_no_deja_mensaje(sessions):
     assert await count(sessions, "outbox") == 0
 
 
-async def test_sin_broker_el_outbox_acumula_y_luego_publica(sessions, publisher):
+async def test_without_a_broker_the_outbox_piles_up_and_publishes_later(sessions, publisher):
     async with sessions.begin() as s:
         await sql.add_to_outbox(s, envelope("a.b"))
     with pytest.raises(OSError):
@@ -151,7 +151,7 @@ async def test_sin_broker_el_outbox_acumula_y_luego_publica(sessions, publisher)
     assert await sql.SqlOutboxRelay("p", sessions, publisher).flush() == 1
 
 
-async def test_dos_relays_concurrentes_no_duplican(sessions, channel, names):
+async def test_two_concurrent_relays_do_not_duplicate(sessions, channel, names):
     queue, kind = names
     await declare_queue(channel, queue, [kind])
     async with sessions.begin() as s:
@@ -165,14 +165,14 @@ async def test_dos_relays_concurrentes_no_duplican(sessions, channel, names):
         await r.publisher.close()
 
 
-async def test_duplicados_concurrentes_un_solo_efecto(sessions):
+async def test_concurrent_duplicates_have_one_effect(sessions):
     processor, env = sql.SqlProcessor("c", sessions), envelope("a.b")
     results = await asyncio.gather(*(processor.process(env, effect) for _ in range(10)))
     assert sorted(results) == [False] * 9 + [True]
     assert await count(sessions, "effects") == 1
 
 
-async def test_reintenta_y_un_fallo_no_marca_procesado(sessions, publisher, channel, names):
+async def test_retries_and_a_failure_does_not_mark_it_processed(sessions, publisher, channel, names):
     queue, kind = names
     seen = []
 
@@ -180,7 +180,7 @@ async def test_reintenta_y_un_fallo_no_marca_procesado(sessions, publisher, chan
         await effect(session, env)
         seen.append(asyncio.get_running_loop().time())
         if len(seen) < 3:
-            raise RuntimeError("transitorio")
+            raise RuntimeError("transient")
 
     consumer = Consumer(AMQP, queue, sql.SqlProcessor(queue, sessions), {kind: flaky}, delays=(1, 2))
     async with running(consumer, channel):
@@ -194,7 +194,7 @@ async def test_reintenta_y_un_fallo_no_marca_procesado(sessions, publisher, chan
         assert await depth(channel, dlq(queue)) == 0
 
 
-async def test_agotados_los_reintentos_va_a_dlq(sessions, publisher, channel, names):
+async def test_after_the_last_retry_it_goes_to_the_dlq(sessions, publisher, channel, names):
     queue, kind = names
     calls = []
 
@@ -212,7 +212,7 @@ async def test_agotados_los_reintentos_va_a_dlq(sessions, publisher, channel, na
         assert len(calls) == 2 and await count(sessions, "processed_messages") == 0
 
 
-async def test_permanente_o_ilegible_va_directo_a_dlq(sessions, publisher, channel, names):
+async def test_permanent_or_unreadable_goes_straight_to_the_dlq(sessions, publisher, channel, names):
     queue, kind = names
 
     async def reject(session, env):
@@ -228,17 +228,17 @@ async def test_permanente_o_ilegible_va_directo_a_dlq(sessions, publisher, chann
         await eventually(dead, 5)
 
 
-async def test_mandatory_detecta_que_nadie_escucha(publisher, names):
+async def test_mandatory_detects_that_nobody_listens(publisher, names):
     with pytest.raises(aio_pika.exceptions.DeliveryError):
         await publisher.publish([envelope(names[1])], mandatory=True)
-    await publisher.publish([envelope(names[1])])  # sin mandatory se descarta sin error
+    await publisher.publish([envelope(names[1])])  # without mandatory it is dropped with no error
 
 
-async def test_outbox_redis_atomico_con_relay(redis, publisher, channel, names):
+async def test_atomic_redis_outbox_with_relay(redis, publisher, channel, names):
     queue, kind = names
     await declare_queue(channel, queue, [kind])
     script = f"redis.call('SET', KEYS[1], 'ADMITTED') {LUA_OUTBOX_ADD.format(key=2, arg=1)} return 'OK'"
-    await redis.eval(script, 2, "estado", "q:outbox", envelope(kind).model_dump_json())
+    await redis.eval(script, 2, "state", "q:outbox", envelope(kind).model_dump_json())
     relay = RedisOutboxRelay("q", redis, publisher)
     assert await relay.lag_seconds() >= 0
     assert await relay.flush() == 1
@@ -246,31 +246,31 @@ async def test_outbox_redis_atomico_con_relay(redis, publisher, channel, names):
     assert await redis.xlen("q:outbox") == 0 and await depth(channel, queue) == 1
 
 
-async def test_relay_redis_recupera_lo_entregado_sin_confirmar(redis, publisher, channel, names):
+async def test_redis_relay_recovers_what_was_delivered_and_not_confirmed(redis, publisher, channel, names):
     queue, kind = names
     await declare_queue(channel, queue, [kind])
     await redis.xadd("q:outbox", {"envelope": envelope(kind).model_dump_json()})
     relay = RedisOutboxRelay("q", redis, publisher, reclaim_idle_ms=0)
     await redis.xgroup_create("q:outbox", "relay", id="0")
-    await redis.xreadgroup("relay", "relay-muerto", {"q:outbox": ">"})
+    await redis.xreadgroup("relay", "dead-relay", {"q:outbox": ">"})
     assert await relay.flush() == 1
     assert await depth(channel, queue) == 1
 
 
-async def test_dedup_redis_concurrente(redis):
+async def test_concurrent_redis_dedup(redis):
     processor, env = RedisProcessor("c", redis), envelope("a.b")
     script = LUA_DEDUP.format(key=1) + " redis.call('INCR', KEYS[2]) return 'OK'"
 
     async def handler(r, e, key):
-        await r.eval(script, 2, key, "efectos")
+        await r.eval(script, 2, key, "effects")
 
     await asyncio.gather(*(processor.process(env, handler) for _ in range(20)))
-    assert await redis.get("efectos") == "1"
+    assert await redis.get("effects") == "1"
     assert await processor.process(env, handler) is False
 
 
-async def test_definitions_conserva_mensajes_sin_consumidor(publisher, channel):
-    """Nadie ha arrancado un consumidor: el mensaje espera en las colas del broker."""
+async def test_definitions_keep_messages_without_a_consumer(publisher, channel):
+    """Nobody has started a consumer: the message waits in the broker's queues."""
     queues = ("queue-service.events", "reservation-service.events")
     for q in queues:
         await (await channel.get_queue(q)).purge()

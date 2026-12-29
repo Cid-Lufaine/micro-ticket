@@ -1,7 +1,7 @@
-"""Hito H4 con un navegador real (Chromium): https://traefik → api-gateway → event gateway.
+"""Milestone H4 with a real browser (Chromium): https://traefik → api-gateway → event gateway.
 
-Lo lanza scripts/verify_h4.sh, que detiene y arranca reservation-service cuando este guion lo pide
-(archivos en /out). El navegador solo alcanza Traefik; psp-sim se usa para decidir el resultado del pago.
+Started by scripts/verify_h4.sh, which stops and starts reservation-service when this script asks for it
+(files in /out). The browser only reaches Traefik; psp-sim is used to decide the result of the payment.
 """
 import json
 import re
@@ -13,9 +13,9 @@ from playwright.sync_api import Page, expect, sync_playwright
 
 BASE, OUT = "https://traefik", Path("/out")
 demo = json.loads(Path("/demo/demo.json").read_text(encoding="utf-8"))
-EVENT = demo["events"][0]  # el que acaba de publicar verify_h4.sh (seeder event)
+EVENT = demo["events"][0]  # the one just published by verify_h4.sh (seeder event)
 EMAIL = {p["name"]: p["email"] for p in demo["profiles"]}
-PASSWORD = "TicketGuard2026"  # cuentas del seeder
+PASSWORD = "TicketGuard2026"  # accounts of the seeder
 expect.set_options(timeout=15_000)
 
 
@@ -25,7 +25,7 @@ def ok(text: str) -> None:
 
 def need(condition, text: str) -> None:
     if not condition:
-        raise SystemExit(f"FALLO: {text}")
+        raise SystemExit(f"FAILED: {text}")
     ok(text)
 
 
@@ -37,12 +37,12 @@ def faults(**values) -> None:
 
 
 def ask(step: str) -> None:
-    """Pide al guion de shell que detenga o arranque reservation y espera a que lo haga."""
+    """Asks the shell script to stop or start reservation and waits for it."""
     (OUT / f"{step}.want").touch()
     deadline = time.monotonic() + 120
     while not (OUT / f"{step}.done").exists():
         if time.monotonic() > deadline:
-            raise SystemExit(f"FALLO: nadie atendió «{step}»")
+            raise SystemExit(f"FAILED: nobody handled \"{step}\"")
         time.sleep(0.2)
 
 
@@ -59,7 +59,7 @@ with sync_playwright() as p:
         return page
 
     def enter(name: str, join: bool = True, **options) -> Page:
-        """Inicia sesión con la cuenta del seeder y entra a la fila del evento (o a mis tickets)."""
+        """Logs in with the seeder's account and enters the queue of the event (or my tickets)."""
         page = new_page(name, **options)
         page.goto(BASE + "/login.html")
         page.fill("#email", EMAIL[name])
@@ -69,7 +69,7 @@ with sync_playwright() as p:
         if join:
             page.click(f"#event-{EVENT['event_id']} button.primary")
         else:
-            page.click("header >> text=Mis tickets")
+            page.click("header >> text=My tickets")
         return page
 
     def admitted(page: Page) -> None:
@@ -87,7 +87,7 @@ with sync_playwright() as p:
     def shot(page: Page, name: str) -> None:
         page.screenshot(path=str(OUT / f"{name}.png"))
 
-    # --- Espera -----------------------------------------------------------------------
+    # --- Waiting ----------------------------------------------------------------------
     faults()
     ana = enter("Ana")
     expect(ana.locator("#position")).to_have_text("1")
@@ -97,13 +97,13 @@ with sync_playwright() as p:
     expect(bruno.locator("#position")).to_have_text("2")
     polls: list[float] = []
     ana.on("request", lambda r: polls.append(time.monotonic()) if "/entries/" in r.url else None)
-    shot(ana, "1-espera")
-    unverified = enter("Samuel (sin verificar)")
-    expect(unverified.locator("#notice")).to_contain_text("no está verificada")
+    shot(ana, "1-waiting")
+    unverified = enter("Samuel (unverified)")
+    expect(unverified.locator("#notice")).to_contain_text("is not verified")
     ana.wait_for_timeout(9_000)
     gaps = [round(b - a, 1) for a, b in zip(polls, polls[1:])]
     need(gaps and all(1.8 <= g <= 4 for g in gaps),
-         f"espera: posición conservada al refrescar y consultas cada poll_after (2 s): {gaps}")
+         f"waiting: position kept on refresh and one poll every poll_after (2 s): {gaps}")
     full = enter("Luis", join=False)
     full.route("**/entries", lambda r: r.fulfill(
         status=503, headers={"Content-Type": "application/problem+json", "Retry-After": "120"},
@@ -111,94 +111,94 @@ with sync_playwright() as p:
     full.goto(BASE + "/")
     full.click(f"#event-{EVENT['event_id']} button.primary")
     full.wait_for_url("**/queue-full.html")
-    ok("queue_full (respuesta simulada en el navegador) redirige a queue-full.html")
+    ok("queue_full (answer simulated in the browser) redirects to queue-full.html")
 
-    # --- Asientos ---------------------------------------------------------------------
+    # --- Seats ------------------------------------------------------------------------
     admitted(ana)
     admitted(bruno)
-    ok("admitidos al abrir la venta")
+    ok("admitted when the sale opens")
     pick(ana, "Z1-R03-S10", "Z1-R03-S11", "Z1-R03-S13")
-    expect(ana.locator("#notice")).to_contain_text("contiguos")
+    expect(ana.locator("#notice")).to_contain_text("must be adjacent")
     expect(ana.locator("#count")).to_have_text("1/6")
     pick(ana, "Z1-R03-S12", "Z1-R03-S11", "Z1-R03-S10", "Z1-R03-S09", "Z1-R03-S08", "Z1-R03-S07")
     expect(ana.locator("#count")).to_have_text("6/6")
-    expect(ana.locator("#notice")).to_contain_text("como máximo 6")
+    expect(ana.locator("#notice")).to_contain_text("at most 6")
     pick(ana, "Z1-R03-S10")
-    expect(ana.locator("#notice")).to_contain_text("extremos")
+    expect(ana.locator("#notice")).to_contain_text("from the ends")
     pick(ana, "Z1-R03-S13", "Z1-R03-S12", "Z1-R03-S11", "Z1-R03-S10")
     expect(ana.locator("#count")).to_have_text("2/6")
     people = ana.locator("#list select")
     names = people.nth(1).locator("option").all_text_contents()
     need(len(names) == 7 and "Gabriela" not in names,
-         "la lista de personas solo tiene al comprador y a sus amigos")
+         "the list of people only has the buyer and their friends")
     people.nth(0).select_option("")
     expect(ana.locator("#hold")).to_be_disabled()
     people.nth(1).select_option("")
-    people.nth(0).select_option(label="Ana (tú)")
+    people.nth(0).select_option(label="Ana (you)")
     people.nth(1).select_option(label="Bruno")
-    shot(ana, "2-asientos")
+    shot(ana, "2-seats")
     with ana.expect_response(
             lambda r: r.url.endswith("/v1/holds") and r.request.method == "POST") as info:
         ana.click("#hold")
     need(info.value.status == 201 and info.value.headers.get("x-served-by"),
-         "retención 201 por Traefik → api-gateway → event gateway")
+         "hold 201 through Traefik → api-gateway → event gateway")
     ana.wait_for_url("**/checkout.html*")
     pick(bruno, "Z1-R03-S09")
     bruno.locator("#list select").nth(0).select_option(label="Carla")
     bruno.click("#hold")
-    expect(bruno.locator("#notice")).to_contain_text("ya no está libre")
+    expect(bruno.locator("#notice")).to_contain_text("no longer free")
     expect(bruno.locator("#Z1-R03-S09")).to_be_disabled()
-    ok("asiento ajeno: 409 y el mapa lo marca no libre")
+    ok("someone else's seat: 409 and the map marks it not free")
 
-    # --- Pago -------------------------------------------------------------------------
+    # --- Payment ----------------------------------------------------------------------
     first = ana.locator("#timer").inner_text()
     ana.wait_for_timeout(2_000)
     second = ana.locator("#timer").inner_text()
     need(re.fullmatch(r"\d\d:\d\d", first) and second < first,
-         f"cuenta regresiva de la retención: {first} → {second}")
+         f"countdown of the hold: {first} → {second}")
     ana.reload()
     expect(ana.locator("#list tr")).to_have_count(2)
     ana.goto(BASE + "/seats.html")
     ana.wait_for_url("**/checkout.html*")
     expect(ana.locator("#pay")).to_be_visible()
-    ok("refrescar o volver al mapa recupera la retención activa")
-    shot(ana, "3-pago")
+    ok("refreshing or going back to the map recovers the active hold")
+    shot(ana, "3-payment")
     faults(approval_rate=0)
     ana.click("#pay")
     ana.wait_for_url("**/seats.html")
-    expect(ana.locator("#notice")).to_contain_text("Te quedan 2 intentos")
-    ok("pago rechazado: vuelve al mapa con 2 intentos")
+    expect(ana.locator("#notice")).to_contain_text("You have 2 attempts left")
+    ok("payment declined: back to the map with 2 attempts")
     faults(delay_min_ms=8000, delay_max_ms=8000)
     hold(ana, "Z1-R05-S01", "Z1-R05-S02")
     ana.click("#pay")
     expect(ana.locator("#pending")).to_be_visible()
     expect(ana.locator("#paid")).to_be_hidden()
-    shot(ana, "4-incierta")
+    shot(ana, "4-uncertain")
     expect(ana.locator("#paid")).to_be_visible(timeout=60_000)
-    ok("orden incierta: se consulta y solo al quedar PAID se muestra el éxito")
+    ok("uncertain order: it is polled and success is shown only once it is PAID")
     faults()
-    ana.click("text=Ver mis tickets")
+    ana.click("text=See my tickets")
     here = EVENT["name"]
     expect(ana.locator("#list li", has_text=here)).to_have_count(1)
-    ana.click("text=Los que pagué")
+    ana.click("text=Paid by me")
     expect(ana.locator("#list li", has_text=here)).to_have_count(2)
     shot(ana, "5-tickets")
-    need(ana.locator("#list li", has_text=here).count() == 2, "mis tickets: 2 pagados en este evento")
+    need(ana.locator("#list li", has_text=here).count() == 2, "my tickets: 2 paid in this event")
     friend = enter("Bruno", join=False)
     expect(friend.locator("#list li", has_text=here)).to_have_count(1)
-    ok("mis tickets: el amigo ve el suyo")
+    ok("my tickets: the friend sees theirs")
 
-    # --- Tercer intento ---------------------------------------------------------------
+    # --- Third attempt ---------------------------------------------------------------
     gabriela = enter("Gabriela")
     admitted(gabriela)
     for left in (2, 1, 0):
         hold(gabriela, "Z1-R10-S05")
         gabriela.click("#cancel")
         gabriela.wait_for_url("**/seats.html" if left else "**/queue.html")
-    expect(gabriela.locator("#reason")).to_contain_text("3 intentos", timeout=20_000)
+    expect(gabriela.locator("#reason")).to_contain_text("the 3 attempts", timeout=20_000)
     gabriela.click("#again")
     admitted(gabriela)
-    ok("tres cancelaciones terminan el turno; al volver a la fila obtiene otro pase")
+    ok("three cancellations end the turn; back in the queue they get another pass")
 
     # --- S4 ---------------------------------------------------------------------------
     hugo, irene = enter("Hugo"), enter("Irene")
@@ -217,10 +217,10 @@ with sync_playwright() as p:
         need(r.status == 503 and r.headers["content-type"] == "application/problem+json"
              and r.headers["retry-after"] == "10" and body["code"] == "service_unavailable"
              and body["request_id"] == r.request.headers["x-request-id"] and seconds < 1,
-             f"S4: POST …{path} con reservation detenido → 503 service_unavailable con "
-             f"Retry-After: 10 en {seconds * 1000:.0f} ms")
-        expect(page.locator("#notice")).to_contain_text("no está disponible")
-        expect(page.locator("#notice")).to_contain_text("Reintento disponible")
+             f"S4: POST …{path} with reservation stopped → 503 service_unavailable with "
+             f"Retry-After: 10 in {seconds * 1000:.0f} ms")
+        expect(page.locator("#notice")).to_contain_text("is not available")
+        expect(page.locator("#notice")).to_contain_text("Retry available")
     shot(hugo, "6-s4")
     ask("start")
     for page in (hugo, irene):
@@ -228,21 +228,21 @@ with sync_playwright() as p:
     hugo.wait_for_url("**/checkout.html*")
     irene.wait_for_url("**/order.html*")
     expect(irene.locator("#paid")).to_be_visible(timeout=30_000)
-    ok("al volver reservation, «Reintentar» completa la retención y el pago")
+    ok("when reservation is back, \"Retry\" completes the hold and the payment")
 
     phone = enter("Javier", viewport={"width": 390, "height": 800})
     admitted(phone)
     need(phone.evaluate("document.documentElement.scrollWidth <= innerWidth"),
-         "móvil: sin desbordamiento horizontal")
-    shot(phone, "7-movil")
-    need(not errors, f"sin errores de JavaScript {errors or ''}")
+         "mobile: no horizontal overflow")
+    shot(phone, "7-phone")
+    need(not errors, f"no JavaScript errors {errors or ''}")
 
     grafana = browser.new_context(locale="es-MX",
                                   viewport={"width": 1500, "height": 1250}).new_page()
-    grafana.goto("http://grafana:3000/d/apertura?kiosk")
-    expect(grafana.get_by_text("p95 por ruta")).to_be_visible(timeout=40_000)
+    grafana.goto("http://grafana:3000/d/opening?kiosk")
+    expect(grafana.get_by_text("p95 by route")).to_be_visible(timeout=40_000)
     grafana.wait_for_timeout(6_000)
     shot(grafana, "8-grafana")
     need(grafana.get_by_text("No data").count() == 0,
-         "panel «Apertura de venta» con datos en todos sus cuadros")
+         "dashboard \"Sale opening\" with data in every panel")
     browser.close()

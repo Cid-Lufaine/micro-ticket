@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Borra todos los datos de los dos stacks (volúmenes) y los vuelve a levantar: el seeder crea las cuentas de
-# prueba y los eventos con fechas relativas a este arranque. Uso: bash deploy/reset-data.sh [-y]
+# Deletes all the data of both stacks (volumes) and starts them again: the seeder creates the test accounts
+# and the events with dates relative to this start. Usage: bash deploy/reset-data.sh [-y]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "${1:-}" != -y ]; then
-  read -r -p "Se borrarán todas las cuentas, compras y eventos. ¿Continuar? [s/N] " answer
+  read -r -p "Every account, purchase and event will be deleted. Continue? [y/N] " answer
   [ "$answer" = s ] || [ "$answer" = S ] || exit 0
 fi
 for s in event platform; do

@@ -1,1 +1,1 @@
-"""Base común de los servicios TicketGuard."""
+"""Common base of the TicketGuard services."""

@@ -1,4 +1,4 @@
-"""Cliente de payment-service: la única llamada síncrona entre servicios."""
+"""Client of payment-service: the only synchronous call between services in the purchase path."""
 import asyncio
 import uuid
 from typing import NamedTuple
@@ -25,7 +25,7 @@ class Payment(NamedTuple):
         return self.status == "FAILED" and self.failure_code != "declined"
 
 
-# La consulta por clave respondió 404: el cobro no llegó a crearse (S2 6b).
+# The query by key answered 404: the charge was never created (S2 6b).
 MISSING = Payment(None, "FAILED", "not_found")
 
 
@@ -39,7 +39,7 @@ class PaymentClient:
         await self._http.aclose()
 
     async def charge(self, order_id: uuid.UUID, amount: int, method: dict) -> Payment | None:
-        """Hasta 3 intentos con la misma clave. None: sin respuesta (pudo cobrarse)."""
+        """Up to 3 attempts with the same key. None: no answer (it may have been charged)."""
         body = {"order_id": str(order_id), "payment_method": method,
                 "amount": {"amount_minor": amount, "currency": "MXN"}}
         for wait in (0, *self.s.payment_retry_delays_sec):
@@ -48,12 +48,12 @@ class PaymentClient:
             if r is not None and r.status_code in (200, 201):
                 return _payment(r)
             if r is not None and r.status_code < 500 and r.status_code != 429:
-                return None  # error de configuración o de contrato: repetir no lo arregla
+                return None  # configuration or contract error: repeating does not fix it
         return None
 
     async def find(self, order_id: uuid.UUID) -> Payment | None:
         r = await self._send("GET", "", params={"idempotency_key": str(order_id)})
-        # Solo el 404 de payment cuenta, no el de un proxy.
+        # Only payment's own 404 counts, not a proxy's.
         if r is not None and r.status_code == 404 and _code(r) == "not_found":
             return MISSING
         return _payment(r) if r is not None and r.status_code == 200 else None
@@ -71,7 +71,7 @@ class PaymentClient:
         if key is not None:
             headers["Idempotency-Key"] = str(key)
         try:
-            # El timeout de httpx es por fase; este acota el intento completo.
+            # httpx's timeout is per phase; this one bounds the whole attempt.
             async with asyncio.timeout(self.s.payment_timeout_sec):
                 return await self._http.request(method, f"/internal/v1/payments{path}",
                                                 headers=headers, **kwargs)

@@ -1,4 +1,4 @@
-"""Retención de asientos (UC09, UC10, UC15): transacción de creación, consulta y cancelación."""
+"""Seat holds (UC09, UC10, UC15): transaction that creates them, query and cancellation."""
 import base64
 import json
 import re
@@ -35,13 +35,13 @@ class HoldService:
     def __init__(self, sessions: async_sessionmaker[AsyncSession], settings: Settings):
         self.sessions, self.s = sessions, settings
 
-    # --- Crear -----------------------------------------------------------------
+    # --- Create -----------------------------------------------------------------
 
     async def create(self, buyer: str, key: uuid.UUID, header_event: str, pass_id: str | None,
                      body: dict) -> tuple[int, dict, bool]:
-        """(estado HTTP, cuerpo, repetida). Cualquier excepción deshace todo (R9): no cuenta intento.
+        """(HTTP status, body, repeated). Any exception undoes everything (R9): it does not count as an attempt.
 
-        El orden de los pasos es parte del contrato (plan, Fase 2).
+        The order of the steps is part of the contract (plan, Phase 2).
         """
         event = body["event_id"]
         seat_ids = [s["seat_id"] for s in body["seats"]]
@@ -52,12 +52,12 @@ class HoldService:
                 session, buyer, key, idempotency.request_hash("POST /v1/holds", body))
             if replay is not None:
                 return (*replay, True)
-            # 2. Evento
+            # 2. Event
             if header_event != event:
                 raise event_mismatch()
-            # 3. Pase
+            # 3. Pass
             attempts = await self._check_pass(session, buyer, event, pass_id)
-            # 4. Venta
+            # 4. Sale
             # The sale and its seats in one round trip; without a matching seat the row brings seat_id NULL.
             rows = (await session.execute(text(
                 "SELECT e.sale_status, e.sale_opens_at, e.published_at, "
@@ -73,7 +73,7 @@ class HoldService:
             # 6. Beneficiarios
             friends = await self._friends(session, buyer, beneficiaries)
             check_beneficiaries(buyer, beneficiaries, friends, sale.sale_opens_at)
-            # 7. Retención
+            # 7. Hold
             status, response = await self._hold(
                 session, buyer, event, pass_id, body["seats"], found, attempts)
             await idempotency.store(session, buyer, key, status, response)
@@ -82,7 +82,7 @@ class HoldService:
         return status, response, False
 
     async def _check_pass(self, session, buyer, event, pass_id) -> int:
-        """Bloquea el pase hasta el fin de la transacción y devuelve sus intentos fallidos."""
+        """Locks the pass until the end of the transaction and returns its failed attempts."""
         if pass_id is None:
             raise ProblemError(400, "missing_header", "Missing header",
                                "Header X-Admission-Pass is required.")
@@ -101,13 +101,13 @@ class HoldService:
                 raise _invalid_pass()
             raise ProblemError(403, "admission_not_ready", "Admission not ready",
                                "The admission has not arrived yet; retry.", retry_after=1)
-        # Consulta aparte: tras esperar el bloqueo hace falta una vista nueva de los intentos.
+        # Separate query: after waiting for the lock a new view of the attempts is needed.
         now = (await session.execute(text(
             "SELECT clock_timestamp() AS at, "
             "coalesce((SELECT count FROM attempts WHERE event_id = :e AND user_id = :u "
             "          AND pass_id = :p), 0) AS attempts, "
             "EXISTS (SELECT 1 FROM reservations WHERE pass_id = :p) AS used"), args)).one()
-        if now.attempts >= self.s.max_failed_attempts:  # prevalece sobre el pase terminado (IMP-6)
+        if now.attempts >= self.s.max_failed_attempts:  # wins over an ended pass (IMP-6)
             raise ProblemError(403, "attempts_exhausted", "Attempts exhausted",
                                "The pass has no attempts left; join the queue again.",
                                attempts_left=0)
@@ -156,7 +156,7 @@ class HoldService:
             raise ProblemError(409, "beneficiary_already_has_ticket",
                                "Beneficiary already has a seat",
                                "A beneficiary already has a seat in this event.")
-        # I1: un solo UPDATE, todo o nada; bloquea en orden y solo los libres.
+        # I1: a single UPDATE, all or nothing; locks in order and only the free ones.
         wanted = [s["seat_id"] for s in seats]
         held = (await session.execute(text(
             "UPDATE seats s SET status = 'HELD' FROM (SELECT event_id, seat_id FROM seats "
@@ -191,13 +191,13 @@ class HoldService:
         found = await self._fetch(
             session, "r.event_id = :e AND r.buyer_id = :u "
             "AND r.status IN ('ACTIVE','PAYING','CONFIRMED')", {"e": event, "u": buyer})
-        if not found:  # terminó entre las dos consultas (con otro pase)
+        if not found:  # it ended between the two queries (with another pass)
             raise service_unavailable()
         if found[0]["status"] == "CONFIRMED":
             raise ProblemError(409, "already_has_ticket", "Already has a ticket")
         return 200, found[0]
 
-    # --- Consultar y cancelar --------------------------------------------------
+    # --- Query and cancel ------------------------------------------------------
 
     def _present(self, hold_id, status, event, expires_at, attempts, seats, total,
                  order_id=None) -> dict:
@@ -210,7 +210,7 @@ class HoldService:
         return hold | {"order_id": str(order_id)} if order_id else hold
 
     async def _fetch(self, session, where: str, args: dict, limit: int = 1) -> list[dict]:
-        """`where` es siempre una constante de este módulo."""
+        """`where` is always a constant of this module."""
         rows = (await session.execute(text(
             "SELECT r.id, r.status, r.event_id, r.expires_at, r.total_minor, "
             "coalesce(a.count, 0) AS attempts, o.id AS order_id, "
@@ -265,7 +265,7 @@ class HoldService:
                 raise not_found()
             if str(hold.event_id) != header_event:
                 raise event_mismatch()
-            # El pase antes que la reserva: mismo orden que la retención.
+            # The pass before the reservation: same order as the hold.
             await session.execute(text(
                 "SELECT 1 FROM admissions WHERE pass_id = :p FOR NO KEY UPDATE"),
                 {"p": hold.pass_id})

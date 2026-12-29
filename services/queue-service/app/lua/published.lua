@@ -1,4 +1,4 @@
--- ARGV: evento, capacidad, apertura_ms, antelación_ms, tasa, tope, occurred_at_us
+-- ARGV: event, capacity, opening_ms, lead_ms, rate, cap, occurred_at_us
 local m = meta()
 if m.published_at and tonumber(ARGV[7]) < tonumber(m.published_at) then return 'STALE' end
 redis.call('HSET', META, 'capacity', ARGV[2], 'max_entries', 3 * tonumber(ARGV[2]),

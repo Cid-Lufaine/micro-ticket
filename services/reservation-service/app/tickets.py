@@ -1,4 +1,4 @@
-"""Mis tickets (UC13): como titular o como pagador. Cancelling a ticket (UC14, R12)."""
+"""My tickets (UC13): as holder or as payer. Cancelling a ticket (UC14, R12)."""
 import base64
 import logging
 import uuid

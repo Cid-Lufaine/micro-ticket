@@ -1,7 +1,7 @@
-"""Mapa de asientos (IMP-46): qué asientos de un evento no están libres, para pintarlos en el cliente.
+"""Seat map (IMP-46): which seats of an event are not free, to draw them in the client.
 
-Es informativo: la asignación sigue siendo el UPDATE ... WHERE status='FREE' de la retención. Cada instancia
-guarda la respuesta de cada evento un instante para que el sondeo de muchos clientes no llegue a la base.
+It only informs: the assignment is still the hold's UPDATE ... WHERE status='FREE'. Each instance
+keeps the answer of each event for a moment so that the polling of many clients does not reach the database.
 """
 import time
 import uuid
@@ -32,7 +32,7 @@ class SeatMapService:
                 "SELECT seat_id FROM seats WHERE event_id = :e AND status <> 'FREE' ORDER BY seat_id"),
                 {"e": event_id})).scalars().all()
         body = {"event_id": str(event_id), "unavailable": list(seats), "as_of": iso(known)}
-        if len(self._cache) > 1000:  # pocos eventos por stack; acota la memoria si llegan ids al azar
+        if len(self._cache) > 1000:  # few events per stack; bounds the memory if random ids arrive
             self._cache.clear()
         self._cache[event_id] = (time.monotonic(), body)
         return body

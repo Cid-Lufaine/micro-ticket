@@ -12,13 +12,13 @@ function panel(name) {
 async function failed(order) {
   panel('failed');
   $('why').textContent = order.status === 'EXPIRED_UNPAID'
-    ? 'El pago no se confirmó a tiempo y los asientos se liberaron. Si el cobro llegara a completarse, se reembolsa automáticamente.'
-    : 'El pago no se completó y los asientos se liberaron.';
+    ? 'The payment was not confirmed in time and the seats were released. If the charge is completed later, it is refunded automatically.'
+    : 'The payment was not completed and the seats were released.';
   const { data: hold } = await persist(() => ctx.api('GET', `/v1/holds/${order.hold_id}`));
   save({ attemptsLeft: hold.attempts_left });
-  $('left').textContent = `Te quedan ${hold.attempts_left} intentos en este turno.`;
+  $('left').textContent = `You have ${hold.attempts_left} attempts left in this turn.`;
   $('next').onclick = () => {
-    if (hold.attempts_left === 0) passEnded('Agotaste los 3 intentos de este turno.');
+    if (hold.attempts_left === 0) passEnded('You used the 3 attempts of this turn.');
     else location.assign('/seats.html');
   };
   show('next');
@@ -28,9 +28,9 @@ try {
   for (;;) {
     const order = await persist(read);
     notice('');
-    if (order.status === 'PAID') { // único estado que se muestra como éxito
+    if (order.status === 'PAID') { // the only state shown as a success
       panel('paid');
-      $('summary').textContent = `${order.ticket_ids.length} ticket(s) por ${money(order.total)}.`;
+      $('summary').textContent = `${order.ticket_ids.length} ticket(s) for ${money(order.total)}.`;
       break;
     }
     if (order.status === 'PAYMENT_FAILED' || order.status === 'EXPIRED_UNPAID') {
@@ -39,12 +39,12 @@ try {
     }
     panel('pending');
     for (let s = order.retry_after ?? 5; s > 0; s -= 1) {
-      $('wait').textContent = `Nueva consulta en ${s} s`;
+      $('wait').textContent = `Next check in ${s} s`;
       await sleep(1000);
     }
     $('wait').textContent = 'Consultando…';
   }
 } catch (e) {
   if (!(e instanceof ApiError)) throw e;
-  notice(e.status === 404 ? 'La orden no existe.' : explain(e), 'error');
+  notice(e.status === 404 ? 'The order does not exist.' : explain(e), 'error');
 }

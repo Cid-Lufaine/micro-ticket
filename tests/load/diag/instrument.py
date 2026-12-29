@@ -1,8 +1,8 @@
-"""Mide dónde se va el tiempo de POST /v1/holds sin cambiar el servicio (override.yaml lo monta).
+"""Measures where the time of POST /v1/holds goes without changing the service (override.yaml mounts it).
 
-Escribe en /tmp/diag.jsonl una línea por petición: total en la aplicación, espera del pool, tiempo de
-cada sentencia (visto por la corrutina: incluye su espera en el bucle de eventos), commit y cuántas
-peticiones había en curso.
+Writes to /tmp/diag.jsonl one line per request: total in the application, wait for the pool, time of
+each statement (as seen by the coroutine: includes its wait in the event loop), commit and how many
+requests were in progress.
 """
 import asyncio
 import contextvars
@@ -51,7 +51,7 @@ def timed(name, original):
     return wrapper
 
 
-# connect: espera de una conexión libre más pre_ping; _do_get: solo la espera.
+# connect: wait for a free connection plus pre_ping; _do_get: only the wait.
 sqlalchemy.pool.Pool.connect = timed("pool", sqlalchemy.pool.Pool.connect)
 pool_class = type(main.engine.sync_engine.pool)
 pool_class._do_get = timed("pool_wait", pool_class._do_get)

@@ -1,4 +1,4 @@
-"""Idempotency-Key por usuario, 24 h (SAD 3.1). Se comprueba antes que cualquier otra cosa."""
+"""Idempotency-Key per user, 24 h (SAD 3.1). Checked before anything else."""
 import hashlib
 import json
 import uuid
@@ -11,7 +11,7 @@ from ticketguard_common.errors import ProblemError, service_unavailable
 
 
 class Stored(NamedTuple):
-    status: int | None  # None: la petición original sigue en curso (o murió sin responder)
+    status: int | None  # None: the original request is still in progress (or died without answering)
     response: dict | None
 
 
@@ -21,7 +21,7 @@ def request_hash(operation: str, body: dict) -> str:
 
 
 async def claim(session: AsyncSession, user: str, key: uuid.UUID, digest: str) -> Stored | None:
-    """Reserva la clave (None). Si otra petición la está reservando, espera a que termine."""
+    """Reserves the key (None). If another request is reserving it, waits for it to finish."""
     fresh = (await session.execute(text(
         "INSERT INTO idempotency_keys AS i (user_id, key, request_hash) VALUES (:u, :k, :h) "
         "ON CONFLICT (user_id, key) DO UPDATE SET request_hash = excluded.request_hash, "
@@ -33,7 +33,7 @@ async def claim(session: AsyncSession, user: str, key: uuid.UUID, digest: str) -
     stored = (await session.execute(text(
         "SELECT request_hash, status, response FROM idempotency_keys "
         "WHERE user_id = :u AND key = :k"), {"u": user, "k": key})).first()
-    if stored is None:  # la purga la borró entre las dos consultas
+    if stored is None:  # the purge deleted it between the two queries
         raise service_unavailable()
     if stored.request_hash != digest:
         raise ProblemError(422, "idempotency_key_reuse", "Idempotency key reused",

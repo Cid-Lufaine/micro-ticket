@@ -21,7 +21,7 @@ NOW = datetime(2026, 12, 5, 20, tzinfo=UTC)
 
 
 @pytest.mark.parametrize("kind,seats", [("C", 1000), ("B", 5000)])
-def test_capacidad_asientos_unicos_y_numeracion_contigua(kind, seats):
+def test_capacity_unique_seats_and_contiguous_numbers(kind, seats):
     event = catalog.published("x", kind, NOW)
     ids = [s["seat_id"] for z in event["zones"] for r in z["rows"] for s in r["seats"]]
     assert catalog.capacity(event) == seats == len(set(ids))
@@ -38,13 +38,13 @@ def _bbox(zones):
 
 
 @pytest.mark.parametrize("shape", list(catalog.VENUES))
-def test_salas_con_forma_validas_y_sin_asientos_encimados(shape):
+def test_shaped_venues_are_valid_and_seats_do_not_overlap(shape):
     zones, plan = catalog.venue(shape)
     event = catalog.published("x", "", NOW, shape)
     ids = [s["seat_id"] for z in zones for r in z["rows"] for s in r["seats"]]
     assert len(ids) == len(set(ids)) == catalog.capacity(event)
     assert event["venue_class"] == catalog.VENUES[shape][1] and plan["shape"] == shape
-    for z in event["zones"]:  # el mensaje no lleva coordenadas
+    for z in event["zones"]:  # the message carries no coordinates
         assert "-R" not in z["zone_id"]
         for r in z["rows"]:
             assert [s["number"] for s in r["seats"]] == list(range(1, len(r["seats"]) + 1))
@@ -59,22 +59,22 @@ def test_salas_con_forma_validas_y_sin_asientos_encimados(shape):
         assert all(p is q or math.dist(p, q) >= 0.98 for p in here for q in near)
 
 
-def test_salas_de_menor_a_mayor_con_su_forma():
-    sizes = [catalog.capacity({"zones": catalog.venue(s)[0]}) for s in ("teatro", "auditorio", "estadio")]
+def test_venues_from_smallest_to_largest_with_their_shape():
+    sizes = [catalog.capacity({"zones": catalog.venue(s)[0]}) for s in ("theater", "auditorium", "stadium")]
     assert sizes[0] < sizes[1] < sizes[2]
-    _, w, h = _bbox(catalog.venue("teatro")[0])
-    assert 0.8 < w / h < 1.25  # cuadrada
-    zones, _ = catalog.venue("auditorio")
-    first, last = zones[0]["rows"], zones[-3]["rows"]  # cono: las filas crecen al alejarse
+    _, w, h = _bbox(catalog.venue("theater")[0])
+    assert 0.8 < w / h < 1.25  # square
+    zones, _ = catalog.venue("auditorium")
+    first, last = zones[0]["rows"], zones[-3]["rows"]  # cone: the rows grow away from the stage
     assert len(last[-1]["seats"]) > len(first[0]["seats"])
-    zones, plan = catalog.venue("estadio")
+    zones, plan = catalog.venue("stadium")
     cx, cy, rx, ry = plan["field"]
     pts, _, _ = _bbox(zones)
-    assert all(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1 for x, y in pts)  # gradas fuera del campo
-    assert not [p for p in pts if p[0] < cx - rx and abs(p[1] - cy) < 8]  # nada detrás del escenario
+    assert all(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1 for x, y in pts)  # stands outside the field
+    assert not [p for p in pts if p[0] < cx - rx and abs(p[1] - cy) < 8]  # nothing behind the stage
 
 
-def test_seed_estable_y_amistades_validas():
+def test_stable_seed_and_valid_friendships():
     envelopes, manifest, tokens = seed.build(13, 1200, NOW)
     again = seed.build(13, 1200, NOW)[0]
     assert [e.data for e in envelopes] == [e.data for e in again]
@@ -89,7 +89,7 @@ def test_seed_estable_y_amistades_validas():
     assert len({t[1] for t in tokens}) == 13 + 2
 
 
-def test_un_mensaje_fuera_de_contrato_no_se_construye():
+def test_a_message_outside_the_contract_is_not_built():
     with pytest.raises(jsonschema.ValidationError):
         stubkit.message("event.status_changed", "catalog-service", {"event_id": "x"})
 
@@ -117,7 +117,7 @@ def test_seeder_demo_events_and_readable_emails():
 
 
 def test_part_of_the_demo_venue_starts_occupied():
-    zones, _ = catalog.venue("estadio")
+    zones, _ = catalog.venue("stadium")
     every = {s["seat_id"] for z in zones for r in z["rows"] for s in r["seats"]}
     off = catalog.occupied(zones, seeder.OCCUPIED_SHARE, "x")
     assert off <= every and 0.17 < len(off) / len(every) < 0.23

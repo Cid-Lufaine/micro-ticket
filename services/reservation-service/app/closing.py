@@ -1,4 +1,4 @@
-"""Fin de una retención sin venta: una sola ruta para cancelar, expirar y rechazar."""
+"""End of a hold without a sale: a single path to cancel, expire and decline."""
 import uuid
 from collections.abc import Sequence
 
@@ -15,16 +15,16 @@ COUNTED = {"EXPIRED", "CANCELLED_BY_USER", "PAYMENT_DECLINED"}  # R10
 
 
 class InvariantError(RuntimeError):
-    """La base contradice una invariante: se deshace la transacción."""
+    """The database contradicts an invariant: the transaction is undone."""
 
 
 async def release(session: AsyncSession, ids: Sequence[uuid.UUID], status: str, reason: str, *,
                   max_attempts: int, source: str = "ACTIVE",
                   order_status: str | None = None) -> list[dict]:
-    """Libera las reservas que sigan en `source` (I5) y devuelve sus hold.closed.
+    """Frees the reservations still in `source` (I5) and returns their hold.closed.
 
-    Con source=PAYING cierra también su orden, con `order_status`.
-    Quien llama ya bloqueó las filas de admissions de esas reservas y, tras el commit, llama a `count`.
+    With source=PAYING it also closes their order, with `order_status`.
+    The caller has already locked the admissions rows of those reservations and, after the commit, calls `count`.
     """
     closed = (await session.execute(text(
         "UPDATE reservations SET status = :status, close_reason = :reason, "
@@ -41,7 +41,7 @@ async def release(session: AsyncSession, ids: Sequence[uuid.UUID], status: str, 
             "AND status IN ('PENDING_PAYMENT','PAYMENT_UNCERTAIN') RETURNING id"),
             args | {"status": order_status})).all()
         if len(orders) != len(closed):
-            raise InvariantError(f"{len(orders)} órdenes pendientes de {len(closed)} reservas")
+            raise InvariantError(f"{len(orders)} pending orders for {len(closed)} reservations")
     counts = reason in COUNTED
     if counts:
         rows = await session.execute(text(
@@ -66,7 +66,7 @@ async def release(session: AsyncSession, ids: Sequence[uuid.UUID], status: str, 
         "SELECT count(*) FROM reservation_seats WHERE reservation_id = ANY(:ids)"),
         args)).scalar_one()
     if len(freed) != expected:
-        raise InvariantError(f"se liberaron {len(freed)} asientos de {expected}")
+        raise InvariantError(f"{len(freed)} seats freed out of {expected}")
     await session.execute(text(
         "INSERT INTO availability_changes (event_id, zone_id) VALUES (:e, :z)"),
         [{"e": e, "z": z} for e, z in {tuple(r) for r in freed}])

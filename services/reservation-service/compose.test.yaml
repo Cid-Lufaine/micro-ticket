@@ -1,6 +1,6 @@
 # docker compose -f services/reservation-service/compose.test.yaml run --rm --build tests
 # docker compose -f services/reservation-service/compose.test.yaml down -v
-# El pago es real: payment-service, su base, psp-sim y RabbitMQ con la topología de la plataforma.
+# The payment is real: payment-service, its database, psp-sim and RabbitMQ with the platform topology.
 name: ticketguard-reservation-test
 x-secret: &secret test-secret-test-secret-test-secret-00
 services:

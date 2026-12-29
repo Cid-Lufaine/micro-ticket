@@ -1,4 +1,4 @@
-"""Límites por clave con ventana deslizante, en memoria (auth-service tiene una instancia, tabla 2.4)."""
+"""Limits per key with a sliding window, in memory (auth-service has one instance, table 2.4)."""
 import math
 import time
 from collections import defaultdict, deque
@@ -20,11 +20,11 @@ class Window:
         while hits and hits[0] <= now - self.window:
             hits.popleft()
         if not hits:
-            del self.hits[key]  # no acumular claves vacías
+            del self.hits[key]  # do not pile up empty keys
         return hits
 
     def check(self, key: str) -> None:
-        """429 si la clave ya llegó al límite; no registra nada."""
+        """429 if the key already reached the limit; records nothing."""
         now = time.monotonic()
         hits = self._trim(key, now)
         if len(hits) >= self.limit:

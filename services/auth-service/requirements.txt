@@ -1,4 +1,4 @@
-# Además de ticketguard-common[postgres]: Argon2id y RS256. Versiones fijas, como constraints.txt.
+# On top of ticketguard-common[postgres]: Argon2id and RS256. Pinned versions, like constraints.txt.
 argon2-cffi==25.1.0
 argon2-cffi-bindings==26.2.0
 cffi==2.1.1
