@@ -71,6 +71,7 @@ class Event(Base):
     status: Mapped[str] = mapped_column(String(20), default="DRAFT")
     genre: Mapped[str] = mapped_column(String(20), default="other")  # see events.GENRES
     cancellation_window_hours: Mapped[int] = mapped_column(Integer, default=48)  # R12
+    city_name: Mapped[str | None] = mapped_column(String(80))  # since 1.1.0; NULL if 1.0.0 created the event
     # Seats kept off sale (production, cameras, sold elsewhere): never published to reservation.
     blocked_seats: Mapped[list] = mapped_column(JSONB, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

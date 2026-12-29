@@ -1342,6 +1342,7 @@ components:
             venue_class: {type: string, enum: [A, B, C]}
             shape: {type: string}
             capacity: {type: integer}
+        city_name: {type: string, description: 'Since 1.1.0. Optional: a client must not depend on it'}
         event_date: {type: string, format: date}
         starts_at: {type: string, format: date-time}
         sale_opens_at: {type: string, format: date-time}

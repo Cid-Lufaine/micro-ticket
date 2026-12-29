@@ -92,6 +92,7 @@ def event_view(event: Event) -> dict:
         "venue": {"id": str(event.venue.id), "name": event.venue.name, "city_id": event.venue.city_id,
                   "city": event.venue.city.name, "venue_class": event.venue.venue_class,
                   "shape": event.venue.shape, "capacity": event.venue.capacity},
+        "city_name": event.city_name or event.venue.city.name,
         "event_date": event.event_date.isoformat(), "starts_at": iso(event.starts_at),
         "sale_opens_at": iso(event.sale_opens_at),
         "queue_opens_at": iso(event.queue_opens_at) if event.queue_opens_at else None,
@@ -168,7 +169,8 @@ class EventService:
                           event_date=body.event_date, starts_at=body.starts_at,
                           sale_opens_at=body.sale_opens_at, queue_opens_at=body.queue_opens_at,
                           cancellation_window_hours=body.cancellation_window_hours,
-                          blocked_seats=sorted(set(body.blocked_seats)), status="DRAFT")
+                          blocked_seats=sorted(set(body.blocked_seats)), city_name=venue.city.name,
+                          status="DRAFT")
             event.prices = [EventZonePrice(zone_id=p.zone_id, venue_id=venue.id, amount_minor=p.amount_minor,
                                            currency=p.currency) for p in body.prices]
             session.add(event)
