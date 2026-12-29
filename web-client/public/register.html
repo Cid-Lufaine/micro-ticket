@@ -13,16 +13,22 @@
 <header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">My tickets</a><span id="who" class="soft"></span></header>
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-<section class="narrow card">
-  <h1>Create account</h1>
-  <p class="soft">In the demo the email is taken as verified.</p>
+<section class="narrow auth-card card">
+  <div class="auth-header">
+    <h1>Create account</h1>
+    <p class="soft">In the demo the email is taken as verified.</p>
+  </div>
+  <div class="auth-switcher" role="tablist">
+    <a class="auth-tab" href="/login.html">Log in</a>
+    <a class="auth-tab active" href="/register.html">Create account</a>
+    <a class="auth-tab" href="/forgot.html">Reset password</a>
+  </div>
   <form id="form" class="stack">
-    <div><label for="email">Email</label><input id="email" type="email" autocomplete="username" required maxlength="254"></div>
-    <div><label for="password">Password (8 to 128 characters)</label><input id="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
-    <div><label for="confirm">Repeat the password</label><input id="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
-    <div class="actions"><button class="primary" id="submit">Create account</button></div>
+    <div><label for="email">Email address</label><input id="email" type="email" autocomplete="username" placeholder="new.user@ticketguard.test" required maxlength="254"></div>
+    <div><label for="password">Password (8 to 128 characters)</label><input id="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required minlength="8" maxlength="128"></div>
+    <div><label for="confirm">Repeat the password</label><input id="confirm" type="password" autocomplete="new-password" placeholder="Re-enter your password" required minlength="8" maxlength="128"></div>
+    <div class="actions"><button class="primary btn-block" id="submit">Create account</button></div>
   </form>
-  <div class="links"><a href="/login.html">I already have an account</a></div>
 </section>
 </main>
 </body>
