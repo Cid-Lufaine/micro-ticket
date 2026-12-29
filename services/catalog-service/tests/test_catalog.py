@@ -226,6 +226,25 @@ async def test_pause_change_prices_resume_close_and_cancel(api):
     assert (await api.patch(event["id"], {"genre": "pop"})).status_code == 409
 
 
+async def test_r16_a_started_event_is_not_put_on_sale(api):
+    past = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=1)
+    dates = {"event_date": (past - timedelta(hours=6)).date().isoformat(), "starts_at": past.isoformat(),
+             "sale_opens_at": (past - timedelta(days=2)).isoformat()}
+    r = await api.http.post("/v1/manager/events", headers=api.manager, json=api.body(**dates))
+    assert r.status_code == 422 and r.json()["code"] == "validation_error"
+    draft = await api.create(prices=await api.prices())
+    paused = await api.create(prices=await api.prices())
+    for action in ("publish", "pause"):
+        assert (await api.act(paused["id"], action)).status_code == 200
+    async with api.sessions.begin() as session:  # time goes by
+        await session.execute(text("UPDATE events SET starts_at = now() - interval '1 second', "
+                                   "sale_opens_at = now() - interval '2 days' WHERE id = ANY(:ids)"),
+                              {"ids": [uuid.UUID(draft["id"]), uuid.UUID(paused["id"])]})
+    for event, action in ((draft, "publish"), (paused, "resume")):
+        r = await api.act(event["id"], action)
+        assert r.status_code == 409 and r.json()["code"] == "invalid_transition"
+
+
 async def test_r14_no_pause_within_48_hours(api):
     soon = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=30)
     event = await api.create(AUDITORIUM, prices=await api.prices(AUDITORIUM), event_date=(soon - timedelta(hours=6)).date().isoformat(),

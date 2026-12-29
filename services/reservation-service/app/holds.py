@@ -61,14 +61,17 @@ class HoldService:
             # The sale and its seats in one round trip; without a matching seat the row brings seat_id NULL.
             rows = (await session.execute(text(
                 "SELECT e.sale_status, e.sale_opens_at, e.published_at, "
+                "e.starts_at <= clock_timestamp() AS started, "
                 "s.seat_id, s.zone_id, s.row_id, s.number, s.price_minor FROM events e "
                 "LEFT JOIN seats s ON s.event_id = e.event_id AND s.seat_id = ANY(:ids) "
                 "WHERE e.event_id = :e"), {"e": event, "ids": seat_ids})).all()
             sale = rows[0] if rows else None
             if sale is None or sale.published_at is None or sale.sale_status != "ON_SALE":
                 raise ProblemError(409, "sale_not_open", "Sale not open")
+            if sale.started:  # R16: checked here too, without waiting for catalog's CLOSED
+                raise ProblemError(409, "sale_not_open", "Sale not open", "The event has already started.")
             # 5. Contigüidad
-            found = [Seat(*r[3:]) for r in rows if r.seat_id is not None]
+            found = [Seat(*r[4:]) for r in rows if r.seat_id is not None]
             check_seats(seat_ids, found, self.s.max_seats_per_hold)
             # 6. Beneficiarios
             friends = await self._friends(session, buyer, beneficiaries)
@@ -140,7 +143,8 @@ class HoldService:
         row = (await session.execute(text(
             "WITH r AS (INSERT INTO reservations (id, event_id, buyer_id, pass_id, status, total_minor, "
             "created_at, expires_at) VALUES (:id, :e, :u, :p, 'ACTIVE', :total, "
-            "clock_timestamp(), clock_timestamp() + :duration) "
+            "clock_timestamp(), least(clock_timestamp() + :duration, "  # R16: no hold outlives the start
+            "(SELECT starts_at FROM events WHERE event_id = :e))) "
             "ON CONFLICT (event_id, buyer_id) WHERE status IN ('ACTIVE','PAYING','CONFIRMED') "
             "DO NOTHING RETURNING id, event_id, created_at, expires_at), "
             "c AS (INSERT INTO claims (event_id, user_id, reservation_id) "

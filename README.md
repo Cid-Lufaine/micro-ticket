@@ -124,8 +124,11 @@ only lets friends of at least 24 h before the sale be chosen. **Every account us
 | Northern Rock Fest | rock | Monterrey | Monterrey Stadium (20,000 seats) | opens 1 h after start-up |
 | Latin Legends | latin | Guadalajara | Guadalajara Stadium (20,000 seats) | opens 24 h after start-up |
 
-About 20 % of each venue starts as taken (`blocked_seats`). The queue opens 15 min before the sale. Quick test
+Part of each venue starts as taken (`blocked_seats`): almost all of the zones next to the stage and of the cheapest
+ones, and little of the rest, so that the occupancy map shows the whole gradient. The queue opens 15 min before the sale. Quick test
 event, created in catalog in the city's theater: `bash scripts/new-event.sh <queue_in_sec> <sale_in_sec> [CDMX|MTY|GDL]`.
+One more event with seats taken, in any type of venue:
+`bash scripts/run.sh seeder event --shape grand_stadium --occupied --opens-in 60 --city CDMX`.
 The seeder also writes `scripts/out/demo/demo.json` (accounts, friends, events) for the verifiers and e2e tests;
 the web client does not use it.
 No emails are sent: the password-reset link is written to the auth-service log

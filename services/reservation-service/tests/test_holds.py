@@ -319,3 +319,18 @@ async def test_every_code_in_use_is_documented_in_post_holds(make):
     spec = Path("/contracts/openapi/ticketguard-v1.yaml").read_text(encoding="utf-8")
     for code in ("admission_expired", "attempts_exhausted", "duplicate_beneficiary"):
         assert code in spec
+
+
+async def test_r16_nothing_is_sold_once_the_event_has_started(make):
+    """reservation checks the start itself: catalog's CLOSED may arrive late."""
+    e = await make()
+    (early, early_pass, _), (late, late_pass, _) = await e.buyers(2)
+    await e.rows("UPDATE events SET starts_at = clock_timestamp() + interval '2 seconds' WHERE event_id = :e")
+    r = await e.hold(early, early_pass, S[:1])
+    assert r.status_code == 201
+    [(left,)] = await e.rows("SELECT starts_at = expires_at FROM reservations JOIN events USING (event_id) "
+                             "WHERE event_id = :e")
+    assert left  # the hold ends with the start, not 10 minutes later
+    await asyncio.sleep(2.1)
+    assert problem(await e.hold(late, late_pass, S[1:2])) == "sale_not_open"
+    assert problem(await e.pay(early, r.json()["id"])) == "hold_expired"

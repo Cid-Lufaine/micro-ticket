@@ -26,6 +26,7 @@ LAYOUTS = {"C": (2, 20, 25, 80_000), "B": (4, 25, 50, 120_000)}
 
 AISLE = 1.0  # aisle between sections, in seats
 ROW_STEP = 1.1  # distance between rows in the curved venues
+DEMAND = (0.05, 0.9)  # part already taken in the least and the most wanted zone of a demo event
 
 
 def _place(curve, samples: int = 400) -> list[tuple[float, float]]:
@@ -161,14 +162,36 @@ def _without_coordinates(zones: list) -> list:
                           for r in z["rows"]]} for z in zones]
 
 
-def occupied(zones: list, share: float, seed: str) -> set[str]:
+def demand(zones: list, stage: list) -> dict[str, float]:
+    """Part of each zone already taken in the demo. People first buy next to the stage and the cheapest seats, so those
+    zones start almost full and the rest almost empty: the occupancy map shows its whole gradient."""
+    x, y, width, height = stage
+    centre = (x + width / 2, y + height / 2)
+    away, price = {}, {}
+    for z in zones:
+        seats = [s for r in z["rows"] for s in r["seats"]]
+        middle = (sum(s["x"] for s in seats) / len(seats), sum(s["y"] for s in seats) / len(seats))
+        away[z["zone_id"]] = math.dist(centre, middle)
+        # The stub's zones carry the price; those of catalog-service, the default one.
+        price[z["zone_id"]] = z["price"]["amount_minor"] if "price" in z else z["default_price_minor"]
+
+    def low(values: dict, zone_id: str) -> float:  # 1 = the lowest of the venue, 0 = the highest
+        least, most = min(values.values()), max(values.values())
+        return (most - values[zone_id]) / (most - least) if most > least else 0.0
+
+    least, most = DEMAND
+    return {i: least + (most - least) * max(low(away, i) ** 2, 0.85 * low(price, i) ** 4) for i in away}
+
+
+def occupied(zones: list, stage: list, seed: str) -> set[str]:
     """Seats already taken in the demo (an audience without friends, one each): they do not go on sale.
     Random but reproducible; each row keeps at least one seat (the contract does not allow empty rows)."""
     rng = random.Random(seed)
     taken = set()
+    shares = demand(zones, stage)
     for z in zones:
         for r in z["rows"]:
-            picked = [s["seat_id"] for s in r["seats"] if rng.random() < share]
+            picked = [s["seat_id"] for s in r["seats"] if rng.random() < shares[z["zone_id"]]]
             taken.update(picked[:len(r["seats"]) - 1])
     return taken
 
