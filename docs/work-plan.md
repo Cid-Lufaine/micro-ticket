@@ -1,8 +1,8 @@
 # Work plan — final delivery
 
-Date: 2026-12-28. Two people: **Mario** and **mike**. Sources: the course brief (`docs/enunciado-proyecto-01.pdf`,
+Date: 2026-12-28. Two people: **Mario** and **mike**. Sources: the course brief (`docs/project-brief.pdf`,
 summary in `docs/PROJECT_REQUIREMENTS.md`), the SAD use cases UC01–UC23 and rules R1–R15
-(`docs/SAD.md`), and the integration inventory (`docs/inventario-integracion.md`).
+(`docs/SAD.md`), and the integration inventory (`docs/integration-inventory.md`).
 
 Each task has one owner, the files it touches and what it depends on. **The status board (§1) is the only place that
 says whether a task is done**: update its row in the same branch that finishes the task.
@@ -29,7 +29,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M13 | `event_date` must match `starts_at`; paginated manager list | N4, N7 | Mario | ✅ | 2026-12-28 |
 | M14 | Per-IP rate limit at the edge | N5 | Mario | ✅ | 2026-12-29 |
 | M15 | Lint in CI; database backup and restore script | N9 | Mario | ✅ | 2026-12-29 |
-| M16 | reservation performance (proposals in `resultados-fase-5.md` §5) | G9 | Mario | ✅ | 2026-12-29 |
+| M16 | reservation performance (proposals in `results.md` §5) | G9 | Mario | ✅ | 2026-12-29 |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ✅ | 2026-12-28 |
 | K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ✅ | 2026-12-29 |
 | K3 | Web client: shared header and helpers | G6 | mike | ✅ | 2026-12-28 |
@@ -51,7 +51,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
    to publish them again is in the K2 task (§5).
 3. **`scripts/verify_rules.sh` does not prove that refunds are paid**, only that they are announced with the right
    amount. K2 should add that check (payment refunded in payment-service).
-4. **After pulling**, restart everything once: `detener.cmd`, then `iniciar.cmd` (Linux: `deploy/down.sh`,
+4. **After pulling**, restart everything once: `stop.cmd`, then `start.cmd` (Linux: `deploy/down.sh`,
    `deploy/up.sh`). Data is kept. RabbitMQ only reads new bindings, and the api-gateway new routes, when they start.
 5. **M11 (verify the token signature) waits for your opinion**: it changes SAD 4.5 and K7 depends on it.
 6. **Lint (M15)**: `ruff.toml` skips two unused imports of profile-service (`app/models/profile.py`,
@@ -75,7 +75,7 @@ Verified on 2026-12-28 with both stacks running (H0, H6, a purchase on a catalog
 | UC21, UC22 | Hold expiry sweeper, payment reconciliation | reservation |
 | Contracts | OpenAPI for every public and internal route; JSON Schema for every message; contract tests | contracts, libs |
 | Operations | Two Compose stacks, a database per service, gateways, health checks, metrics, logs, Grafana, CI (`.github/workflows/ci.yml`), one-click start on Windows, setup guide in `README.md` | deploy |
-| Experiments | E1 last seat, E2 peak (1 vs 2 instances), E3 failure during payment: results in `docs/resultados-fase-5.md` (measured **before** catalog/profile joined) | tests/load |
+| Experiments | E1 last seat, E2 peak (1 vs 2 instances), E3 failure during payment: results in `docs/results.md` (measured **before** catalog/profile joined) | tests/load |
 | Web client | Catalogue home (catalog + profile, no demo file), queue, seat map, checkout, order, my tickets, account screens | web-client |
 
 ## 3. What is missing
@@ -113,7 +113,7 @@ uses them):
 
 | File | Rule |
 |---|---|
-| `contracts/openapi/ticketguard-v1.yaml`, `contracts/events/*` | Contract first: one small branch with only the contract change and its line in `docs/decisiones-fila-venta.md`; merge it before the code |
+| `contracts/openapi/ticketguard-v1.yaml`, `contracts/events/*` | Contract first: one small branch with only the contract change and its line in `docs/decisions.md`; merge it before the code |
 | `deploy/platform/rabbitmq/definitions.json`, `deploy/platform/api-gateway/routes.yaml`, `deploy/platform/compose.yaml` | Mario applies the change; mike asks for it in the task |
 | `web-client/public/js/core.js`, `css/app.css` | One branch "header links + shared helpers" by mike; after that only additions at the end of the file |
 | `scripts/seeder.py` | Mario; mike adds the 500-user seed as a **separate** script the seeder calls |
@@ -133,7 +133,7 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
 - **M1. Contracts for the missing rules** (branch `m1-contracts`). OpenAPI: `POST /v1/tickets/{id}/cancel`
   (UC14), `GET /v1/manager/events/{id}/sales` in reservation (UC20), catalog manager actions as in SAD 3.2
   (`/publish`, `/prices`, `/pause`, `/resume`, `/cancel`; CLOSED automatic). Messages `ticket.cancelled` and
-  `event.prices_changed`. Recorded in `docs/decisiones-fila-venta.md`. **Queues/bindings are not in M1**: the
+  `event.prices_changed`. Recorded in `docs/decisions.md`. **Queues/bindings are not in M1**: the
   topology test requires each queue to match its consumer's handlers, so each binding goes in with its consumer
   (M3 queue, M5 reservation, K2 payment).
 - **K1. profile fixes.** Keyset cursor on (`since`, id) / (`created_at`, id); invalid cursor → 422
@@ -187,7 +187,7 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
 - **M8. Ticket cancel button** in `tickets.html` / `tickets.js`. *Depends on:* M3.
 - **M11. Verify the user token signature (N1).** auth-service already signs with RS256 and publishes its JWKS; the
   shared library would verify with it, caching the keys. It changes SAD 4.5, and the load tests and stubs use
-  unsigned tokens, so **both agree first**; the decision goes in `docs/decisiones-fila-venta.md`. K7 depends on it.
+  unsigned tokens, so **both agree first**; the decision goes in `docs/decisions.md`. K7 depends on it.
   *Files:* `libs/ticketguard-common`, `deploy/`, `scripts/`, `tests/load`.
 - **M12. Honest availability (N3, N6).** `stale: true` when `as_of` is older than 30 s, with a periodic refresh from
   reservation; seat states in the public zone seat map. *Files:* catalog, reservation.
@@ -196,7 +196,7 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
 - **M14. Per-IP rate limit (N5)** in the edge Traefik, configurable because the load generator uses one address.
   *Files:* `deploy/platform`.
 - **M15. Lint and backup (N9).** A lint job in CI; `deploy/backup.sh` and its restore, tested. *Files:* CI, `deploy/`.
-- **M16. reservation performance (G9).** Apply the proposals of `docs/resultados-fase-5.md` §5 before M10 and measure
+- **M16. reservation performance (G9).** Apply the proposals of `docs/results.md` §5 before M10 and measure
   again. *Files:* `services/reservation-service`, `deploy/event`.
 
 ### Block 3 — evidence (after block 2 is merged)
@@ -204,7 +204,7 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
 - **M9. Update and rollback experiment.** Tag two versions (e.g. `v1.0.0` and `v1.1.0` with an additive
   migration in reservation); script `scripts/upgrade_rollback.sh` that upgrades one service with traffic running and
   rolls back; measure downtime, in-flight holds and API compatibility; write-up. *Files:* `scripts/`, `docs/`.
-- **M10. Re-run E1–E3 on the integrated stack** (`tests/load/run.sh`) and update `docs/resultados-fase-5.md`. Add
+- **M10. Re-run E1–E3 on the integrated stack** (`tests/load/run.sh`) and update `docs/results.md`. Add
   the catalogue phase of E2 (targets M1, M4) and E7 (availability age, target M7).
 - **K7. Unauthorised-access experiment.** Script and write-up: read/cancel another user's hold, ticket and order
   (404), manager routes with a `user` token (403), another manager's event (404), friend data of another user.

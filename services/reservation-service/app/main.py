@@ -1,7 +1,7 @@
 """reservation-service: inventory, hold, checkout, confirmation and reconciliation.
 
 The same image runs as API (ROLE=api) and as reservation-worker (ROLE=worker): one Python process has one core, and
-the loops took it from the requests (docs/resultados-fase-5.md, section 5).
+the loops took it from the requests (docs/results.md, section 5).
 """
 from pathlib import Path
 

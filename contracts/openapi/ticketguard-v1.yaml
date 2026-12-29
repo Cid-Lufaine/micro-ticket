@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: |
     Routes of auth-service, catalog-service, profile-service, queue-service, reservation-service, payment-service and psp-sim.
-    Source: SAD v1.5 (3.1, 3.2) corrected by docs/decisiones-fila-venta.md.
+    Source: SAD v1.5 (3.1, 3.2) corrected by docs/decisions.md.
 
     Conventions: JSON UTF-8, ISO 8601 dates in UTC, UUID v4, amounts in minor units (MXN).
     Errors use application/problem+json (RFC 9457) with a stable `code`.
@@ -1252,7 +1252,7 @@ components:
         - {const: admission_not_ready, description: '403 the pass is unknown: its message has not arrived yet (IMP-14); retry in 1 s'}
         - {const: admission_expired, description: '403 (*) first hold after inactive_expires_at (D4b)'}
         - {const: attempts_exhausted, description: '403 (*) the pass used its 3 attempts (R10)'}
-        - {const: not_found, description: '404 (*) unknown or somebody else's resource'}
+        - {const: not_found, description: '404 (*) unknown or of somebody else resource'}
         - {const: event_not_found, description: '404 the event does not exist'}
         - {const: method_not_allowed, description: '405 (*)'}
         - {const: queue_not_open, description: '409 the queue is not open'}

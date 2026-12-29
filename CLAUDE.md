@@ -6,12 +6,12 @@ It started with the section **sale of a ticket and virtual waiting queue** and n
 ## Reference documents (read before changing the design or the contracts)
 
 - `docs/SAD-v1.5.pdf` (and its working version `docs/SAD.md`) — architecture document. It is the source of truth, except for what
-  corrected by `docs/decisiones-fila-venta.md`.
-- `docs/decisiones-fila-venta.md` — resolution of 6 contradictions of the SAD (outbox in Redis, cap by
+  `docs/decisions.md` corrects.
+- `docs/decisions.md` — resolution of 6 contradictions of the SAD (outbox in Redis, cap by
   active passes, coordination of the pass with deadlines, `hold.created`, joining the queue again).
 - `README.md` — start guide for whoever receives the project.
 - `docs/work-plan.md` — current plan: tasks, owners (Mario / mike), folder ownership and order. Its
-  status board (§1) says what is done: update the row when a task is merged. `docs/compliance-review.md` explains the findings. `docs/plan-venta-y-fila-virtual.md` is the closed plan of phases 0 to 6.
+  status board (§1) says what is done: update the row when a task is merged. `docs/compliance-review.md` explains the findings. `docs/plan-phases-0-6.md` is the closed plan of phases 0 to 6.
 
 ## Scope of this repository
 
@@ -20,13 +20,13 @@ It started with the section **sale of a ticket and virtual waiting queue** and n
 rabbitmq, redis-queue, redis-cache, one database per service and the Traefik gateways.
 catalog-service publishes `event.published` / `event.status_changed`; profile-service publishes `friendship.*`.
 The stubs in `scripts/` (catalog.py, profile) remain only to test the sale section in isolation and to generate
-unsigned test JWTs for the load tests. Integration status and pending items: `docs/inventario-integracion.md`.
+test JWTs (signed with the real key, `scripts/signing-key.sh`) for the load tests. Integration status and pending items: `docs/integration-inventory.md`.
 
 **Language.** The final application is in English: every new identifier, comment, log, message, test and doc is
-written in English. Existing Spanish content is translated at the end, not piecemeal.
+written in English.
 
 Messages and routes must follow `contracts/`. A change there is proposed and recorded in
-`docs/decisiones-fila-venta.md` before it is applied.
+`docs/decisions.md` before it is applied.
 
 ## Architecture rules that are not negotiable
 

@@ -2,13 +2,12 @@
 
 Microservices platform for selling concert tickets with an anti-resale policy: a virtual queue absorbs the
 opening rush, seats are held and paid all-or-nothing, and every service owns its data.
-Course project *Resource Reservation Platform* (`docs/enunciado-proyecto-01.pdf`); the architecture is in
+Course project *Resource Reservation Platform* (`docs/project-brief.pdf`); the architecture is in
 `docs/SAD-v1.5.pdf` (markdown copy: `docs/SAD.md`).
 
 > **Status: unified version.** The queue/sale section (queue, reservation, payment, psp-sim, auth) is joined with
 > the group's catalog-service and profile-service. What changed while joining them, and why, is in
-> [`docs/inventario-integracion.md`](docs/inventario-integracion.md). What is done and what is left, split between the two of us: [`docs/work-plan.md`](docs/work-plan.md). Part of the documentation and code comments
-> are still in Spanish and will be translated.
+> [`docs/integration-inventory.md`](docs/integration-inventory.md). What is done and what is left, split between the two of us: [`docs/work-plan.md`](docs/work-plan.md).
 
 ## Services
 
@@ -126,8 +125,13 @@ About 20 % of each venue starts as taken (`blocked_seats`). The queue opens 15 m
 event, created in catalog in the city's theater: `bash scripts/new-event.sh <queue_in_sec> <sale_in_sec> [CDMX|MTY|GDL]`.
 The seeder also writes `scripts/out/demo/demo.json` (accounts, friends, events) for the verifiers and e2e tests;
 the web client does not use it.
-No emails are sent: the password-reset link is written to the auth-service log. The PSP approves 70 % of charges;
+No emails are sent: the password-reset link is written to the auth-service log
+(`docker logs ticketguard-platform-auth-service-1 2>&1 | grep reset.html`). The PSP approves 70 % of charges;
 `bash scripts/run.sh psp --approval-rate 1` approves everything, `--reset` restores it.
+
+**First purchase.** Open <https://localhost>, log in as `ana@ticketguard.test`, choose *Rock Night*, join the queue (with few
+people the turn comes in seconds), choose up to 6 adjacent seats and a friend for each extra one, and pay. The ticket is in
+*My tickets*. To try several accounts at once use one browser tab for each: the session belongs to the tab.
 
 ### Inspecting the data (development only)
 
@@ -176,7 +180,11 @@ bash deploy/restore.sh backups/<date>        # REPLACES all current data and sta
 - **A route answers `404 page not found` (plain text)** after editing `deploy/platform/api-gateway/routes.yaml`:
   on Windows, Traefik does not see changes to mounted files. `docker restart ticketguard-platform-api-gateway-1
   ticketguard-platform-api-gateway-2`, then check `docker logs ticketguard-platform-api-gateway-1` for rule errors.
-- **Ports 80/443 busy**: set `EDGE_HTTP_PORT` and `EDGE_HTTPS_PORT` in `.env` and start again.
+- **Ports 80/443 busy**: set `EDGE_HTTP_PORT` and `EDGE_HTTPS_PORT` in `.env` and start again; the shop is then at
+  `https://localhost:<port>`.
+- **PostgreSQL refuses the password after changing `.env`**: a database keeps the password it was created with. Put the old
+  one back or reset the data (step 7).
+- **`$'\r': command not found` in a `.sh`**: an editor saved it with Windows line endings. `sed -i 's/\r$//' <file>.sh`.
 - **A service is not healthy**: `docker logs ticketguard-platform-<service>-1`; Grafana → Logs shows every service.
 
 ## Operations guide

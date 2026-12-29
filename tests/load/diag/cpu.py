@@ -75,7 +75,7 @@ tagged(Sweeper, "run", "sweep")
 tagged(AvailabilityPublisher, "run", "availability")
 for part in ("checks", "expiry", "refunds"):
     tagged(Reconciler, f"run_{part}", f"reconciler {part}")
-from app import main  # after wrapping: it binds the methods on import
+from app import main  # noqa: E402  (after wrapping: it binds the methods on import)
 
 
 def count(counter):
