@@ -241,7 +241,7 @@ async function detail(id) {
           ? `Approximate availability, last updated ${dateTime.format(Date.parse(availability.as_of))}.` : 'Availability is indicative and updated every few seconds.' })),
       el('div', { className: 'preview' }, el('h2', { textContent: 'Venue plan' }), plan.node,
         occupancyLegend(), picked,
-        el('p', { className: 'soft note', textContent: 'The closer to “Full”, the fewer seats are left. Click one to see its seats: the grey ones are taken.' }))),
+        el('p', { className: 'soft note', textContent: 'The darker a zone, the fewer seats are left. Click one to see its seats: the grey ones are taken.' }))),
     el('div', { className: 'policy' }, el('strong', { textContent: 'TicketGuard anti-resale policy' }),
       el('p', { textContent: 'Each person can hold one ticket per event. You can buy up to 6 adjacent seats for '
         + 'yourself and friends of at least 24 hours; every ticket is issued in its holder\'s name and cannot be '

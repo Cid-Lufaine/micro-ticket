@@ -21,7 +21,7 @@ function bounds(points) {
 /** zone_id → share of its seats that cannot be bought (0 to 1), from the answer of /availability. */
 export function occupancy(zones, availability) {
   const left = new Map((availability?.zones || []).map((z) => [z.zone_id, z.available]));
-  return new Map(zones.filter((z) => left.has(z.zone_id)).map((z) => [z.zone_id, 1 - left.get(z.zone_id) / z.seat_count]));
+  return new Map(zones.filter((z) => left.has(z.zone_id)).map((z) => [z.zone_id, Math.max(0, 1 - left.get(z.zone_id) / z.seat_count)]));
 }
 
 /** "35 % taken". Never rounds to full while a seat is left, nor to empty once one is taken. */

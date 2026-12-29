@@ -5,7 +5,7 @@
   /* Seats: available (green), chosen (blue), taken (grey) */
   --seat-free: #e2f3e7; --seat-free-line: #2e7d4f; --seat-chosen: #1f5fbf; --seat-on-chosen: #fff;
   --seat-taken: #c9c9d0; --seat-on-taken: #6b6b75;
-  /* Occupancy of a zone: one hue, from free to full */
+  /* Occupancy of a zone: one hue; light is free and dark is full, also in dark mode */
   --zone-free: #fde4d0; --zone-full: #8a2d04;
 }
 @media (prefers-color-scheme: dark) {
@@ -14,7 +14,7 @@
     --accent: #6ba6ff; --on-accent: #10141c; --bad: #ff9b95; --bad-bg: #3a2322; --ok: #6ed28a;
     --seat-free: #1c3626; --seat-free-line: #5fbf85; --seat-chosen: #3d7be0; --seat-on-chosen: #fff;
     --seat-taken: #3a3a42; --seat-on-taken: #8d8d98;
-    --zone-free: #4a2c1a; --zone-full: #ffc9a3;
+    --zone-free: #b9aee6; --zone-full: #2c1f5c;
   }
 }
 * { box-sizing: border-box }
