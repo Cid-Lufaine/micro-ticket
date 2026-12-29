@@ -14,7 +14,7 @@ const GENRES = {
   indie: ['Indie', '#0d9488'], jazz: ['Jazz & Soul', '#d97706'], acoustic: ['Acoustic', '#ea580c'],
   classical: ['Classical', '#2563eb'], latin: ['Latin', '#16a34a'], other: ['Live music', '#64748b'],
 };
-const SHAPES = { theater: 'theater', auditorium: 'auditorium', stadium: 'stadium' };
+const SHAPES = { theater: 'theater', auditorium: 'auditorium', stadium: 'stadium', grand_stadium: 'grand stadium' };
 const dateTime = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
 const longDate = new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   hour: 'numeric', minute: '2-digit' });

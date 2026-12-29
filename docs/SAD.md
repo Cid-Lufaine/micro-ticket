@@ -123,8 +123,8 @@ The platform answers the scalping problem with three mechanisms:
 
 | Item | Real-world | Demonstration |
 |------|-----------|---------------|
-| Cities / venues / events | 3 / 9 / several per month | 3 / 9 / 3 on start, more from the manager console |
-| Seats | 26,000 per city per round | Up to 5,448 per event (section 7) |
+| Cities / venues / events | 3 / 9 / several per month | 3 / 12 / 6 on start, more from the manager console |
+| Seats | 26,000 per city per round | Up to 20,000 per event |
 | Registered users | 100,000+ | 14 demo accounts, 500 generated ones, and 5,000 users of the load tests with JWTs signed on the fly |
 
 **Peak workload:**
@@ -718,14 +718,16 @@ Each decision, with its reason, is in [`decisions.md`](decisions.md). Integratio
 | Call to payment | 1.4 s per attempt | 1.2 s per attempt | Three attempts and their waits must fit in the 5 s of the client |
 | Prices | — | `event.prices_changed`; the price paid is kept per seat | R14 needs the new price in reservation, and refunds the old one |
 | Availability route | Redis and database in each query | Each instance reuses its last answer for 0.5 s | M1 at 1,000 queries per second |
+| Venues | Classes of 20,000, 5,000 and 1,000 seats | Four per city: 20,000 (grand stadium), 5,448 (stadium), 1,945 (auditorium) and 900 (theater) | The demo also shows a medium size |
+| Zones of the largest venue | 6 | 6 prices, split into 54 sections (up to 519 seats), which are the zones of the API | A seat map of 3,300 seats cannot be used on a screen |
 | Update | v1.0.0 → v1.1.0 | v1.0.1 → v1.1.0, draining the old instances | v1.0.0 lost some requests (`experiment-5-upgrade.md` §4) |
 
 ### 7.2 Smaller than planned
 
 | Topic | Planned | Built |
 |---|---|---|
-| Largest venue | 20,000 seats, 6 zones | 5,448 seats (stadium), 1,945 (auditorium), 900 (theater). The load tests use events of 5,000 and 1,000 seats |
-| Events on start | 18 | 3, plus those a manager creates |
+| Load of the largest venue | Sales of 20,000 seats | The venue exists and is on sale, but the load tests use events of 5,000 and 1,000 seats |
+| Events on start | 18 | 6, plus those a manager creates |
 | Load generator | Second machine | Same computer, with a CPU quota |
 | Backup | Daily, to an external volume | `deploy/backup.sh`, run by hand or from a scheduler the operator sets up |
 

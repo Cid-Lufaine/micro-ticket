@@ -107,10 +107,12 @@ async def test_reference_data(api):
     assert [c["id"] for c in cities] == ["GDL", "CDMX", "MTY"]
     venues = (await api.http.get("/v1/venues", params={"city": "MTY"})).json()["items"]
     assert [(v["shape"], v["venue_class"]) for v in venues] == [
-        ("stadium", "A"), ("auditorium", "B"), ("theater", "C")]
+        ("grand_stadium", "A"), ("stadium", "A"), ("auditorium", "B"), ("theater", "C")]
     assert all(v["capacity"] == sum(z["seat_count"] for z in v["zones"]) for v in venues)
+    assert venues[0]["capacity"] == 20_000
+    assert len({z["default_price_minor"] for z in venues[0]["zones"]}) == 6  # the six zones of SAD 1.1
     plan = (await api.http.get(f"/v1/venues/{venues[0]['id']}/plan")).json()
-    assert plan["plan"]["shape"] == "stadium" and "field" in plan["plan"]
+    assert plan["plan"]["shape"] == "grand_stadium" and "field" in plan["plan"]
     assert sum(len(r["seats"]) for z in plan["zones"] for r in z["rows"]) == venues[0]["capacity"]
     assert (await api.http.get(f"/v1/venues/{uuid.uuid4()}/plan")).status_code == 404
 

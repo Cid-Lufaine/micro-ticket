@@ -60,18 +60,19 @@ def test_shaped_venues_are_valid_and_seats_do_not_overlap(shape):
 
 
 def test_venues_from_smallest_to_largest_with_their_shape():
-    sizes = [catalog.capacity({"zones": catalog.venue(s)[0]}) for s in ("theater", "auditorium", "stadium")]
-    assert sizes[0] < sizes[1] < sizes[2]
+    sizes = [catalog.capacity({"zones": catalog.venue(s)[0]}) for s in ("theater", "auditorium", "stadium", "grand_stadium")]
+    assert sizes[0] < sizes[1] < sizes[2] < sizes[3] == 20_000
     _, w, h = _bbox(catalog.venue("theater")[0])
     assert 0.8 < w / h < 1.25  # square
     zones, _ = catalog.venue("auditorium")
     first, last = zones[0]["rows"], zones[-3]["rows"]  # cone: the rows grow away from the stage
     assert len(last[-1]["seats"]) > len(first[0]["seats"])
-    zones, plan = catalog.venue("stadium")
-    cx, cy, rx, ry = plan["field"]
-    pts, _, _ = _bbox(zones)
-    assert all(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1 for x, y in pts)  # stands outside the field
-    assert not [p for p in pts if p[0] < cx - rx and abs(p[1] - cy) < 8]  # nothing behind the stage
+    for shape in ("stadium", "grand_stadium"):
+        zones, plan = catalog.venue(shape)
+        cx, cy, rx, ry = plan["field"]
+        pts, _, _ = _bbox(zones)
+        assert all(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1 for x, y in pts)  # stands outside the field
+        assert not [p for p in pts if p[0] < cx - rx and abs(p[1] - cy) < 8]  # nothing behind the stage
 
 
 def test_stable_seed_and_valid_friendships():
@@ -107,8 +108,8 @@ async def test_the_library_accepts_the_stub_tokens(monkeypatch):
 
 def test_seeder_demo_events_and_readable_emails():
     # The events themselves are created through catalog-service (its tests check event.published).
-    assert [opens for *_, opens in seeder.CATALOG_EVENTS] == [-60, 180, 7200]
-    assert {shape for _, _, _, shape, _ in seeder.CATALOG_EVENTS} == {"theater", "auditorium", "stadium"}
+    assert [opens for *_, opens in seeder.CATALOG_EVENTS] == [-60, 180, 7200, -60, 3600, 86400]
+    assert {shape for _, _, _, shape, _ in seeder.CATALOG_EVENTS} == {"theater", "auditorium", "stadium", "grand_stadium"}
     assert {genre for _, genre, *_ in seeder.CATALOG_EVENTS} <= {"rock", "pop", "electronic", "indie", "jazz",
                                                                  "acoustic", "classical", "latin", "other"}
     assert seeder.TEST_SHAPE == "theater"  # the e2e tests pick fixed theater seats

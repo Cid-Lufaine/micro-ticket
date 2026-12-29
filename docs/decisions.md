@@ -129,6 +129,7 @@ already accepted goes on and does not count for the cap until it ends.
 | M9 (Mario, 2026-12-29): an instance that is leaving answers 503 in `/health/ready` while `/tmp/draining` exists, so the gateway drops it before it stops. A service accepts a schema newer than its own and never downgrades it: migrations only add. `CATALOG_VERSION` / `RESERVATION_VERSION` choose the image; default: the current version | SAD 4.7, completed |
 | M9: `CatalogEvent.city_name`, optional: the name of the city, stored with the event; the migration fills it in for the existing ones, and the city of the venue is used if it is empty | SAD 4.7; contract, additive |
 | M10 (Mario, 2026-12-29): `GET /v1/events/{id}/availability` reads the copy in Redis first, asks the database only for events without one, and each catalog instance reuses its last answer for 0.5 s (`availability_memory_sec`). `as_of` and `stale` keep their meaning. Version 1.2.0 | SAD 3.2, refined; measured in `results.md` |
+| M17 (Mario, 2026-12-29): `Venue.shape` also takes `grand_stadium`, the venue of 20,000 seats of SAD 1.1, one per city. With data already present the seeder adds only the demo events that are missing | SAD 1.1, completed; contract, additive |
 
 ## Implementation decisions
 
@@ -291,10 +292,11 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   `UPDATE ... WHERE status='FREE'`. Each instance keeps the answer per event for `SEAT_MAP_CACHE_SEC` (1 s) so that polling
   does not reach the database; the client asks for it on opening the map and every 5 s (gateway limit per account: 5/s), and
   if a chosen seat appears taken it drops the selection and says so.
-- **IMP-47. Shaped venues and initial occupation (demo only).** There are three kinds of venue: square theater (900 seats),
-  fan-shaped auditorium (about 2 thousand) and elliptical stadium (about 5 thousand). The `x, y` coordinates of each seat and
+- **IMP-47. Shaped venues and initial occupation (demo only).** There are four kinds of venue: square theater (900 seats),
+  fan-shaped auditorium (about 2 thousand), elliptical stadium (about 5 thousand) and grand stadium (exactly 20,000: three tiers of
+  18 sections with 18 rows, six prices; class A, like the stadium). The `x, y` coordinates of each seat and
   the plan (`plan`: stage, field and point they face) belong to the catalogue; `event.published` does not carry them. In the
-  three demo events 20% of the seats are already taken: they do not go on sale (they are not in `event.published`). The test
+  six demo events 20% of the seats are already taken: they do not go on sale (they are not in `event.published`). The test
   events (`seeder event`, `new-event.sh`) are complete, because the e2e tests choose fixed seats.
 - **IMP-48. Notices about friends in the queue.** Whoever waits in the queue learns that a friend is already choosing seats
   (they can buy the ticket: the user stays in the queue) and that a friend bought them a ticket (they can leave or stay to

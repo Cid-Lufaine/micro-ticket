@@ -96,10 +96,14 @@ def write(demo: dict) -> None:
 CATALOG = os.environ.get("CATALOG_URL", "http://catalog-service:8000")
 PROFILE = os.environ.get("PROFILE_URL", "http://profile-service:8000")
 # (name, genre, catalog city id, venue shape, seconds from start-up until the sale opens)
-# theater: square, 900 seats · auditorium: fan, about 2,000 · stadium: ellipse, about 5,000
+# theater: square, 900 seats · auditorium: fan, about 2,000 · stadium: ellipse, about 5,000 ·
+# grand stadium: ellipse with three tiers, 20,000
 CATALOG_EVENTS = [("Rock Night", "rock", "MTY", "auditorium", -60),
                   ("Indie Festival", "indie", "CDMX", "stadium", 180),
-                  ("Symphony Orchestra", "classical", "GDL", "theater", 7200)]
+                  ("Symphony Orchestra", "classical", "GDL", "theater", 7200),
+                  ("World Tour", "pop", "CDMX", "grand_stadium", -60),
+                  ("Northern Rock Fest", "rock", "MTY", "grand_stadium", 3600),
+                  ("Latin Legends", "latin", "GDL", "grand_stadium", 86400)]
 TEST_SHAPE = "theater"  # the e2e tests pick fixed seats of the theater (Z1-R03-S10...)
 
 
@@ -168,6 +172,23 @@ def catalog_event(catalog: httpx.Client, token: str, name: str, city: str, shape
             "zones": plan["zones"], "plan": plan["plan"], "off_sale": plan["blocked_seats"]}
 
 
+def add_missing_events(http: httpx.Client, catalog: httpx.Client) -> None:
+    """With data already present, only the demo events that a newer version added. They go last in demo.json."""
+    demo = json.loads(DEMO.read_text(encoding="utf-8"))
+    known = {e["name"] for e in demo["events"]}
+    missing = [e for e in CATALOG_EVENTS if e[0] not in known]
+    if not missing:
+        print("Data already present: nothing created (deploy/reset-data.sh starts from scratch).")
+        return
+    manager = check(login(http, MANAGER["email"]), 200).json()
+    for name, genre, city, shape, opens_in in missing:
+        shown = catalog_event(catalog, manager["access_token"], name, city, shape,
+                              datetime.now(UTC) + timedelta(seconds=opens_in), genre)
+        demo["events"].append(shown | {"owner_id": manager["user"]["user_id"]})
+        write(demo)  # one by one: a restart does not repeat the ones already published
+        print(f"Added {name} ({shown['city']}, {shape}): {shown['capacity']} on sale; opens {shown['sale_opens_at']}")
+
+
 def auto() -> None:
     with (httpx.Client(base_url=AUTH, timeout=10) as http,
           httpx.Client(base_url=CATALOG, timeout=10) as catalog,
@@ -177,7 +198,7 @@ def auto() -> None:
         wait_ready(profile, "profile-service")
         if login(http, MANAGER["email"]).status_code == 200:
             if DEMO.exists():
-                print("Data already present: nothing created (deploy/reset-data.sh starts from scratch).")
+                add_missing_events(http, catalog)
                 return
             sys.exit("Accounts exist but demo.json is missing: reset the data with deploy/reset-data.sh.")
         now = datetime.now(UTC)

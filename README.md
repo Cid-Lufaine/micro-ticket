@@ -84,14 +84,14 @@ It creates:
 | event | event-gateway, reservation-service ×2 (API), reservation-worker (background work), reservation-db, problem, socket-proxy · one-shot: reservation-migrate |
 
 Each database runs its migrations in its own `*-migrate` container before its service starts; catalog's also loads
-the reference data (3 cities × 3 venues: theater, auditorium and stadium).
+the reference data (3 cities × 4 venues: theater, auditorium, stadium and grand stadium).
 
 ### 5. Check it is up
 
 ```bash
 docker compose --env-file .env -f deploy/platform/compose.yaml ps     # every service "healthy"
 docker compose --env-file .env -f deploy/event/compose.yaml ps
-curl -k https://localhost/v1/events                                    # the three demo events
+curl -k https://localhost/v1/events                                    # the six demo events
 bash scripts/verify_h0.sh                                              # both stacks and the broker
 ```
 
@@ -120,6 +120,9 @@ only lets friends of at least 24 h before the sale be chosen. **Every account us
 | Rock Night | rock | Monterrey | Citibanamex Auditorium (fan, ~1,900 seats) | already open |
 | Indie Festival | indie | Mexico City | Mexico City Arena (stadium, ~5,400 seats) | opens 3 min after start-up |
 | Symphony Orchestra | classical | Guadalajara | Diana Theater (900 seats) | opens 2 h after start-up |
+| World Tour | pop | Mexico City | Mexico City Stadium (grand stadium, 20,000 seats) | already open |
+| Northern Rock Fest | rock | Monterrey | Monterrey Stadium (20,000 seats) | opens 1 h after start-up |
+| Latin Legends | latin | Guadalajara | Guadalajara Stadium (20,000 seats) | opens 24 h after start-up |
 
 About 20 % of each venue starts as taken (`blocked_seats`). The queue opens 15 min before the sale. Quick test
 event, created in catalog in the city's theater: `bash scripts/new-event.sh <queue_in_sec> <sale_in_sec> [CDMX|MTY|GDL]`.

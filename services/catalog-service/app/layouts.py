@@ -1,4 +1,4 @@
-"""Seat layouts of the venue shapes (theater, auditorium, stadium).
+"""Seat layouts of the venue shapes (theater, auditorium, stadium, grand stadium).
 
 Each seat carries x, y in seat-spacing units (y grows away from the stage). Seats in a row are numbered
 left to right as seen from the seat. The coordinates are only for drawing the plan: event.published
@@ -14,7 +14,7 @@ AISLE = 1.0  # aisle between sections, in seats
 ROW_STEP = 1.1  # spacing between rows of curved venues
 
 # shape -> venue class (SAD 1.1: A large, B medium, C small)
-SHAPE_CLASS = {"stadium": "A", "auditorium": "B", "theater": "C"}
+SHAPE_CLASS = {"grand_stadium": "A", "stadium": "A", "auditorium": "B", "theater": "C"}
 
 
 def _place(curve, samples: int = 400) -> list[tuple[float, float]]:
@@ -101,7 +101,29 @@ def _stadium() -> tuple[list, dict]:
     return zones, plan
 
 
-_BUILDERS = {"theater": _theater, "auditorium": _auditorium, "stadium": _stadium}
+def _grand_stadium() -> tuple[list, dict]:
+    """The largest venue: exactly 20,000 seats in three tiers, built like the stadium. Six prices (the six zones of
+    SAD 1.1): each tier has one for its sides and another for the end that faces the stage. Each is split into
+    sections, which are the zones of the plan."""
+    rows, sections = 18, 18
+    field = (47.4, 30.8)
+    tiers = [(220_000, 180_000), (140_000, 110_000), (80_000, 60_000)]  # (sides, end), from the lowest tier up
+    first, span = 210, 300 / sections  # no stands behind the stage (150-210 degrees)
+    zones = []
+    for t, (sides, end) in enumerate(tiers):
+        rx0 = field[0] + 4 + t * (rows * ROW_STEP + 2)
+        for s in range(sections):
+            a = first + s * span
+            curves = [_ellipse(rx0 + r * ROW_STEP, rx0 - (field[0] - field[1]) + r * ROW_STEP, a + span, a)
+                      for r in range(rows)]
+            code = f"{t + 1}{s + 1:02}"
+            zones.append(_zone(code, f"Section {code}", end if 6 <= s < 12 else sides, curves))
+    plan = {"shape": "grand_stadium", "stage": [-45, -11, 8, 22], "field": [0, 0, *field], "focus": [0, 0]}
+    return zones, plan
+
+
+_BUILDERS = {"theater": _theater, "auditorium": _auditorium, "stadium": _stadium,
+             "grand_stadium": _grand_stadium}
 
 
 def build(shape: str) -> tuple[list, dict]:

@@ -102,7 +102,7 @@ ol.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:r
 <p style="margin-top:44px"><b>How:</b> new instances start one at a time; the old ones say they are leaving, finish their work and only then stop. The database only gains columns, so the previous version still works on it.</p></section>
 
 <section><h1>What is left out, and what we would do next</h1><div class="grid g2">
-<div class="card"><h2>Limits of this delivery</h2><p>One computer: losing it stops everything.</p><p>The largest venue has 5,448 seats, not 20,000.</p><p>The load generator shares the computer with the system it measures.</p></div>
+<div class="card"><h2>Limits of this delivery</h2><p>One computer: losing it stops everything.</p><p>The 20,000-seat venue is on sale, but the peak was measured with 5,000 seats.</p><p>The load generator shares the computer with the system it measures.</p></div>
 <div class="card"><h2>Next steps</h2><p>One set of containers per event, on its own machine, prepared before the sale.</p><p>Encrypted traffic between services.</p><p>A queue that takes 10,000 people waiting: today it is the first to give way.</p></div></div></section>
 <script>
 const s=[...document.querySelectorAll('section')];let i=Math.min(s.length-1,Math.max(0,(+location.hash.slice(1)||1)-1));
