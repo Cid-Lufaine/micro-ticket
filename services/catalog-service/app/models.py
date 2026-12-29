@@ -51,7 +51,9 @@ class Zone(Base):
     seat_count: Mapped[int] = mapped_column(Integer)
     default_price_minor: Mapped[int] = mapped_column(BigInteger)
     # [{row_id, seats: [{seat_id, number, x, y}]}]
-    layout: Mapped[list] = mapped_column(JSONB)
+    # Thousands of seats: read only by whoever asks for it (undefer), because decoding it in every catalogue query
+    # took most of the service's CPU.
+    layout: Mapped[list] = mapped_column(JSONB, deferred=True, deferred_raiseload=True)
 
 
 class Event(Base):
