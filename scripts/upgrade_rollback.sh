@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Experiment E5 (SAD 4.7): updates a service from v1.0.0 to v1.1.0 with traffic and rolls it back, without cutting any
-# request. About 4 min. Leaves the service at its current version.
+# request. About 5 min. Leaves the service at its current version.
 # Usage: bash scripts/upgrade_rollback.sh [catalog-service|reservation-service]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,18 +21,29 @@ replace() { # version
   local old new id
   mapfile -t old < <(compose "$stack" ps -q "$service")
   compose "$stack" run --rm -T --no-deps "${service%-service}-migrate" </dev/null >/dev/null 2>&1
-  compose "$stack" up -d --no-deps --no-recreate --scale "$service=$((${#old[@]} * 2))" "$service"
-  mapfile -t new < <(compose "$stack" ps -q "$service" | grep -vFf <(printf '%s\n' "${old[@]}"))
-  for id in "${new[@]}"; do
-    for _ in $(seq 60); do
-      [ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" != healthy ] || break
+  # One at a time: starting takes CPU from the old ones, and two at once made a request wait more than its 2 s limit.
+  for ((n = 1; n <= ${#old[@]}; n++)); do
+    compose "$stack" up -d --no-deps --no-recreate --scale "$service=$((${#old[@]} + n))" "$service"
+    mapfile -t new < <(compose "$stack" ps -q "$service" | grep -vFf <(printf '%s\n' "${old[@]}"))
+    for id in "${new[@]}"; do
+      for _ in $(seq 60); do
+        [ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" != healthy ] || break
+        sleep 1
+      done
+      [ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" = healthy ] || { echo "The new version does not start" >&2; exit 1; }
+    done
+  done
+  sleep 3 # the gateway adds them when Docker marks them healthy
+  for id in "${old[@]}"; do docker exec "$id" touch /tmp/draining; done
+  # Traefik drops the containers that Docker marks unhealthy (3 checks, about 15 s). Stopping them before does cut
+  # requests: each time one disappears, Traefik rebuilds the list and sends traffic again to the ones still draining.
+  for id in "${old[@]}"; do
+    for _ in $(seq 40); do
+      [ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" != unhealthy ] || break
       sleep 1
     done
-    [ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" = healthy ] || { echo "The new version does not start" >&2; exit 1; }
   done
-  sleep 6 # health check of the gateway: every 5 s
-  for id in "${old[@]}"; do docker exec "$id" touch /tmp/draining; done
-  sleep 8 # the gateway stops using them
+  sleep 3
   for id in "${old[@]}"; do docker stop -t 15 "$id" >/dev/null && docker rm "$id" >/dev/null; done
   [ "$(docker inspect -f '{{.Config.Image}}' "${new[0]}")" = "ticketguard/$service:$1" ] || { echo "Wrong image" >&2; exit 1; }
 }
@@ -57,7 +68,7 @@ mkdir -p "$out"
 event=$(tool load python prepare.py B | tail -1 | tr -d '\r')
 sleep 10 # event received; health checks of the gateway
 compose platform --profile tools run -d --no-deps --name "$gen" -e OUT="/load/${out#tests/load/}" -e TARGET load \
-  locust --headless --only-summary --exit-code-on-error 0 --stop-timeout 30 -f e5.py -u 70 -r 70 -t 200s >/dev/null
+  locust --headless --only-summary --exit-code-on-error 0 --stop-timeout 30 -f e5.py -u 70 -r 70 -t 270s >/dev/null
 sleep 15 # first purchases in progress
 phase "v$from"
 sleep 20
