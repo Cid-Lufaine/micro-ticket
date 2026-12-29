@@ -47,7 +47,7 @@ class HoldService:
         seat_ids = [s["seat_id"] for s in body["seats"]]
         beneficiaries = [s["beneficiary_id"] for s in body["seats"]]
         async with self.sessions.begin() as session:
-            # 1. Idempotencia
+            # 1. Idempotency
             replay = await idempotency.claim(
                 session, buyer, key, idempotency.request_hash("POST /v1/holds", body))
             if replay is not None:
@@ -70,10 +70,10 @@ class HoldService:
                 raise ProblemError(409, "sale_not_open", "Sale not open")
             if sale.started:  # R16: checked here too, without waiting for catalog's CLOSED
                 raise ProblemError(409, "sale_not_open", "Sale not open", "The event has already started.")
-            # 5. Contigüidad
+            # 5. Adjacent seats
             found = [Seat(*r[4:]) for r in rows if r.seat_id is not None]
             check_seats(seat_ids, found, self.s.max_seats_per_hold)
-            # 6. Beneficiarios
+            # 6. Beneficiaries
             friends = await self._friends(session, buyer, beneficiaries)
             check_beneficiaries(buyer, beneficiaries, friends, sale.sale_opens_at)
             # 7. Hold

@@ -19,7 +19,7 @@ let left = false;
 
 function names(ids) {
   const list = ids.map((id) => personName(ctx.user, id));
-  return list.length > 1 ? `${list.slice(0, -1).join(', ')} y ${list.at(-1)}` : list[0];
+  return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
 }
 
 /** Notices of the queue (IMP-48): a friend is buying, someone bought you a ticket or you already bought. */
@@ -91,7 +91,7 @@ async function wait(seconds) {
     $('next').textContent = `Next check in ${s} s`;
     await sleep(1000);
   }
-  $('next').textContent = 'Consultando…';
+  $('next').textContent = 'Checking…';
 }
 
 function failed(e) {

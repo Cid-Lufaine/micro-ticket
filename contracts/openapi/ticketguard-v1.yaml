@@ -1601,15 +1601,15 @@ components:
         entry_id: {type: string, format: uuid}
         event_id: {type: string, format: uuid}
         status: {type: string, enum: [WAITING, ADMITTED, EXPIRED, LEFT, DONE]}
-        position: {type: integer, minimum: 1, description: Solo en WAITING}
+        position: {type: integer, minimum: 1, description: Only in WAITING}
         poll_after: {type: integer, minimum: 2, maximum: 10, description: 'Seconds; only in WAITING'}
         joined_at: {type: string, format: date-time}
-        admission_pass: {type: string, description: Solo en ADMITTED}
+        admission_pass: {type: string, description: Only in ADMITTED}
         inactive_expires_at: {type: string, format: date-time, description: 'Only in ADMITTED and before the first hold: expires if there is none'}
         ended_reason:
           type: string
           enum: [PAID, ATTEMPTS_EXHAUSTED, LEFT, INACTIVE, EVENT_CANCELLED, EVENT_CLOSED]
-          description: Solo en EXPIRED, LEFT y DONE (IMP-8)
+          description: Only in EXPIRED, LEFT and DONE (IMP-8)
         friends_admitted:
           type: array
           items: {type: string, format: uuid}
@@ -1727,7 +1727,7 @@ components:
               user_id: {type: string, format: uuid}
               is_self: {type: boolean}
               available: {type: boolean}
-              reason: {type: string, enum: [has_seat, friendship_too_recent], description: Solo si available es false}
+              reason: {type: string, enum: [has_seat, friendship_too_recent], description: Only if available is false}
     PaymentRequest:
       type: object
       required: [order_id, amount, payment_method]

@@ -23,7 +23,7 @@ POLL_SEC = 5  # S2: the client asks for the order every 5 s
 
 class Answer(NamedTuple):
     status: int
-    body: dict  # si status ≥ 400: code, title, detail y extra
+    body: dict  # if status ≥ 400: code, title, detail and extra
     replayed: bool = False
 
     def problem(self) -> ProblemError:

@@ -79,15 +79,15 @@ def _theater() -> tuple[list, dict]:
     """Small square venue: stalls and balcony in a grid facing the stage (30 x 30 seats)."""
     width, rows, first = 30, 15, 6.0
     back = first + rows + 1.5  # cross aisle
-    zones = [_zone("Z1", "Platea", 90_000, [_line(first + r, width) for r in range(rows)]),
-             _zone("Z2", "Anfiteatro", 60_000, [_line(back + r, width) for r in range(rows)])]
+    zones = [_zone("Z1", "Stalls", 90_000, [_line(first + r, width) for r in range(rows)]),
+             _zone("Z2", "Balcony", 60_000, [_line(back + r, width) for r in range(rows)])]
     return zones, {"shape": "theater", "stage": [-12, 0, 24, 3.5], "focus": [0, 1.75]}
 
 
 def _auditorium() -> tuple[list, dict]:
     """Medium fan-shaped venue (80° cone): curved rows that widen away from the stage."""
     first, rows = 16.0, 20
-    tiers = [("P", "Platea", first, (160_000, 130_000)),
+    tiers = [("P", "Stalls", first, (160_000, 130_000)),
              ("M", "Mezzanine", first + rows * ROW_STEP + 1.5, (100_000, 80_000))]
     sectors = [("I", "left", 130, 104), ("C", "center", 104, 76), ("D", "right", 76, 50)]
     zones = []
