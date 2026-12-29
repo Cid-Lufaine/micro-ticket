@@ -36,7 +36,7 @@ def venue_id(city_id: str, name: str) -> uuid.UUID:
 
 
 def seed(session: Session) -> int:
-    """Returns the number of venues created."""
+    """Returns the number of venues created. Those that exist only get the current names of their zones."""
     for city_id, name in CITIES:
         if session.get(City, city_id) is None:
             session.add(City(id=city_id, name=name))
@@ -45,9 +45,12 @@ def seed(session: Session) -> int:
     created = 0
     for city_id, name, shape in VENUES:
         vid = venue_id(city_id, name)
-        if vid in existing:
-            continue
         zones, plan = layouts.build(shape)
+        if vid in existing:  # the names people read may change between versions; ids and seats do not
+            names = {z["zone_id"]: z["name"] for z in zones}
+            for zone in session.scalars(select(Zone).where(Zone.venue_id == vid)):
+                zone.name = names.get(zone.zone_id, zone.name)
+            continue
         counts = [sum(len(r["seats"]) for r in z["rows"]) for z in zones]
         session.add(Venue(id=vid, city_id=city_id, name=name, venue_class=layouts.SHAPE_CLASS[shape],
                           shape=shape, capacity=sum(counts), plan=plan))

@@ -498,11 +498,17 @@ export function countdown(node, until, onEnd) {
 export const money = (m) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: m.currency })
   .format(m.amount_minor / 100);
 
-/** "Section 101, row 05, seat 12". catalog builds every seat_id as zone-Rrow-Sseat. */
+/** Rows are read as letters: "01" is A. No venue has more than 26 in a section (a test of catalog checks it). */
+export function rowName(number) {
+  const n = Number(number);
+  return n >= 1 && n <= 26 ? String.fromCharCode(64 + n) : String(number);
+}
+
+/** "Section A01, row E, seat 12". catalog builds every seat_id as zone-Rrow-Sseat. */
 export function seatLabel(event, id) {
   const [, zoneId, row, seat] = /^(.+)-R([^-]+)-S(\d+)$/.exec(id) || [];
   const zone = event.zones.find((z) => z.zone_id === zoneId);
-  return zone ? `${zone.name}, row ${row}, seat ${Number(seat)}` : id;
+  return zone ? `${zone.name}, row ${rowName(row)}, seat ${Number(seat)}` : id;
 }
 /** Name of the user or one of their friends (profile-service); anyone else shows a short id. */
 export function personName(user, id) {

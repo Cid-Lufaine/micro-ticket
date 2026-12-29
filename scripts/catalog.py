@@ -56,6 +56,11 @@ def _zone(zone_id: str, name: str, price: int, curves: list) -> dict:
     return {"zone_id": zone_id, "name": name, "price": {"amount_minor": price, "currency": "MXN"}, "rows": rows}
 
 
+def section_name(tier, number: int) -> str:
+    """What people read: a letter for the floor and a number, A01 for the zone 101. The ids do not change."""
+    return f"Section {chr(ord('A') + int(tier) - 1)}{number:02}"
+
+
 def _line(y: float, width: int):
     half = (width + AISLE) / 2
     return lambda u: (-half + 2 * half * u, y)
@@ -108,7 +113,7 @@ def _stadium() -> tuple[list, dict]:
             # Facing the field, right is the decreasing angle: it goes from the highest to the lowest.
             curves = [_ellipse(rx0 + r * ROW_STEP, rx0 - (field[0] - field[1]) + r * ROW_STEP, a + span, a)
                       for r in range(rows)]
-            zones.append(_zone(f"{digit}{s + 1:02}", f"Section {digit}{s + 1:02}", price, curves))
+            zones.append(_zone(f"{digit}{s + 1:02}", section_name(digit, s + 1), price, curves))
     plan = {"shape": "stadium", "stage": [-32, -8, 6, 16], "field": [0, 0, *field], "focus": [0, 0]}
     return zones, plan
 
@@ -129,7 +134,7 @@ def _grand_stadium() -> tuple[list, dict]:
             curves = [_ellipse(rx0 + r * ROW_STEP, rx0 - (field[0] - field[1]) + r * ROW_STEP, a + span, a)
                       for r in range(rows)]
             code = f"{t + 1}{s + 1:02}"
-            zones.append(_zone(code, f"Section {code}", end if 6 <= s < 12 else sides, curves))
+            zones.append(_zone(code, section_name(t + 1, s + 1), end if 6 <= s < 12 else sides, curves))
     plan = {"shape": "grand_stadium", "stage": [-45, -11, 8, 22], "field": [0, 0, *field], "focus": [0, 0]}
     return zones, plan
 
