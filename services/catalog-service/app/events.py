@@ -13,12 +13,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import joinedload, selectinload
 
 from ticketguard_common.errors import ProblemError, not_found
 from ticketguard_common.messaging.envelope import Envelope
 from ticketguard_common.messaging.sql import add_to_outbox
 
-from .models import Event, EventZonePrice, Venue
+from .models import Event, EventZonePrice, Venue, Zone
 
 PRODUCER = "catalog-service"
 # Descriptive only (catalogue cards and filter): not part of event.published.
@@ -83,6 +84,10 @@ class PricesUpdate(BaseModel):
 
 def iso(value: datetime) -> str:
     return value.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+VENUE_LAYOUT = selectinload(Venue.zones).undefer(Zone.layout)
+EVENT_LAYOUT = joinedload(Event.venue).selectinload(Venue.zones).undefer(Zone.layout)
 
 
 def event_view(event: Event) -> dict:
@@ -151,7 +156,7 @@ class EventService:
 
     async def create(self, owner_id: str, body: EventCreate) -> dict:
         async with self.sessions() as session:
-            venue = await session.get(Venue, body.venue_id)
+            venue = await session.get(Venue, body.venue_id, options=[VENUE_LAYOUT])
             if venue is None:
                 raise ProblemError(422, "venue_not_found", "Venue not found",
                                    f"Venue {body.venue_id} does not exist.")
@@ -215,7 +220,7 @@ class EventService:
 
     async def publish(self, owner_id: str, event_id: uuid.UUID) -> dict:
         async with self.sessions() as session, session.begin():
-            event = await self._owned(session, owner_id, event_id, lock=True)
+            event = await self._owned(session, owner_id, event_id, lock=True, layout=True)
             _require(event, "DRAFT")
             missing = {z.zone_id for z in event.venue.zones} - {p.zone_id for p in event.prices}
             if missing:
@@ -333,31 +338,37 @@ class EventService:
         return {"items": [event_view(e) for e in events],
                 "next_cursor": f"{last}_{events[-1].id}" if more else None}
 
-    async def public(self, event_id: uuid.UUID) -> Event:
+    async def public(self, event_id: uuid.UUID, layout: bool = False) -> Event:
         """Drafts are not public: 404, like any other unknown event."""
         async with self.sessions() as session:
-            event = await self._get(session, event_id)
+            event = await self._get(session, event_id, layout=layout)
             if event is None or event.status == "DRAFT":
                 raise not_found("Event not found.")
             return event
 
-    async def venues(self, city: str | None) -> list[Venue]:
+    async def venues(self, city: str | None, layout: bool = False) -> list[Venue]:
         async with self.sessions() as session:
             query = select(Venue).order_by(Venue.city_id, Venue.capacity.desc(), Venue.name)
             if city:
                 query = query.where(Venue.city_id == city)
+            if layout:
+                query = query.options(VENUE_LAYOUT)
             return list((await session.scalars(query)).unique().all())
 
     @staticmethod
-    async def _get(session: AsyncSession, event_id: uuid.UUID, lock: bool = False) -> Event | None:
+    async def _get(session: AsyncSession, event_id: uuid.UUID, lock: bool = False,
+                   layout: bool = False) -> Event | None:
         query = select(Event).where(Event.id == event_id).execution_options(populate_existing=True)
         if lock:
             query = query.with_for_update(of=Event)
+        if layout:
+            query = query.options(EVENT_LAYOUT)
         return (await session.scalars(query)).unique().one_or_none()
 
-    async def _owned(self, session, owner_id: str, event_id: uuid.UUID, lock: bool = False) -> Event:
+    async def _owned(self, session, owner_id: str, event_id: uuid.UUID, lock: bool = False,
+                     layout: bool = False) -> Event:
         """Another manager's event answers 404, not 403."""
-        event = await self._get(session, event_id, lock)
+        event = await self._get(session, event_id, lock, layout)
         if event is None or str(event.owner_id) != owner_id:
             raise not_found("Event not found.")
         return event
