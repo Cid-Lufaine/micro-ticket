@@ -425,6 +425,27 @@ async def test_a_newer_database_does_not_stop_this_version():
         await engine.dispose()
 
 
+async def test_availability_is_reused_only_for_a_moment(api):
+    event = await api.create(prices=await api.prices())
+    url = f"/v1/events/{event['id']}/availability"
+    app = create_app("catalog-service", log_level="WARNING")
+    install_api(app, api.sessions, EventService(api.sessions), api.cache, memory_sec=0.3)
+
+    async def announce(version, available):
+        await api.cache.store(event["id"], [{"zone_id": "Z1", "available": available, "held": 0, "sold": 0,
+                                             "version": version, "as_of": "2030-01-01T00:00:00Z"}])
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://x") as http:
+        assert (await http.get(url)).status_code == 404  # a draft, and the refusal is not remembered
+        await api.act(event["id"], "publish")
+        await announce(1, 10)
+        assert (await http.get(url)).json()["zones"][0]["available"] == 10
+        await announce(2, 9)
+        assert (await http.get(url)).json()["zones"][0]["available"] == 10
+        await asyncio.sleep(0.35)
+        assert (await http.get(url)).json()["zones"][0]["available"] == 9
+
+
 async def test_browsing_survives_without_redis(api):
     event = await api.create(prices=await api.prices())
     await api.act(event["id"], "publish")

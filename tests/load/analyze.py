@@ -15,7 +15,8 @@ for path in glob.glob(f"{folder}/requests-*.csv"):
         rows += [r for r in csv.reader(f) if len(r) == 6]
 timed = [(n, float(t), float(ms), int(s), c, x) for n, t, ms, s, c, x in rows
          if float(t) > 0 and n != "release_s"]
-marks = [r for r in rows if float(r[1]) == 0]
+ages = [(float(ms) / 1000, s, x) for n, _, ms, s, _, x in rows if n == "age_s"]
+marks = [r for r in rows if float(r[1]) == 0 and r[0] != "age_s"]
 t0 = min(r[1] for r in timed)
 hi = min(hi, max(r[1] for r in timed) - t0)
 span = max(hi - lo, 0.001)
@@ -52,6 +53,15 @@ write = names["hold"] + pay
 if write:
     bad = sum(r[3] >= 500 or r[3] == 0 for r in write)
     out["M16"] = {"5xx_or_no_answer": bad, "n": len(write), "pct": round(100 * bad / len(write), 3)}
+look = names["availability"]
+if look:
+    bad = sum(r[3] >= 500 or r[3] == 0 for r in look)
+    out["M1"] = {"goal_p95_ms": 250, "p95_ms": pct([r[2] for r in look], .95), "per_s": rate(len(look))}
+    out["M4"] = {"goal_pct": 0.5, "5xx_or_no_answer": bad, "pct": round(100 * bad / len(look), 3)}
+if ages:
+    seconds = [a for a, _, _ in ages]
+    out["M7"] = {"goal_p99_s": 5, "p99_s": pct(seconds, .99), "p50_s": pct(seconds, .5), "max_s": round(max(seconds), 2),
+                 "n": len(ages), "never_seen": sum(s != "200" for _, s, _ in ages)}
 out["429"] = sum(r[3] == 429 for r in timed)
 tally = collections.defaultdict(collections.Counter)
 for n, _, _, s, c, x in marks:

@@ -1,8 +1,80 @@
-# Results of Phase 5 — Validation and experiments
+# Results — validation and experiments
 
-Report of the ticket sale and virtual queue section against targets M2, M3, M5, M6, M8, M12 and M14–M17 of SAD 1.6, with
-experiments E1, E2 (queue and hold phases), E3 (a, b, d) and E6 of SAD 6. The thresholds are those of the SAD (M2 with the
+Results of experiments E1, E2, E3, E6 and E7 of SAD 6 against the targets of SAD 1.6. E4 and E5 have their own documents
+(`experiment-4-access.md`, `experiment-5-upgrade.md`). The thresholds are those of the SAD (M2 with the
 demo value, see below); none was adjusted after measuring.
+
+## Final results on the integrated stack (2026-12-29)
+
+Measured on the delivered version (1.2.0) with every service running, on the machine of section 1. Three runs of each
+scenario, 48 in total; aggregated table in `docs/results-final-data.txt`. Same scripts, thresholds and scenarios as before; new:
+E7 and the catalogue phase. The numbered sections below keep the round of 2026-12-03, before catalog and profile joined and before
+the changes of M16. **Values are median [min–max] of the three runs.**
+
+| Target | Goal | Result | Met? |
+|---|---|---|---|
+| **M1** p95 of the availability query | ≤ 250 ms at 1,000/s | 89 ms [81–100] with 2 catalog instances; 237 ms [37–620] with 1 | **Yes with 2**; with 1, in 2 of 3 runs |
+| **M2** p95 of `POST /v1/holds` | ≤ 600 ms with 50 admitted/s | 89, 136 and 182 ms at the three levels; worst run 258 ms | **Yes** up to 550 polls/s |
+| **M3** p95 of checkout | ≤ 3 s at 25 payments/s | 588, 634 and 719 ms at 24 payments/s, all the test offers | **Yes at 24/s** |
+| **M4** errors when browsing | < 0.5 % | 0 % in the 6 runs | **Yes** |
+| **M5, M6** overselling, duplicated effect | 0 | 0 in the 48 runs | **Yes** |
+| **M7** p99 of the age of the availability | ≤ 5 s | 1.7 s [1.6–1.8] with 2 instances, 2.2 s [1.9–2.7] with 1 | **Yes** |
+| **M8** seats free after expiring | ≤ 15 s | at most 5.5 s (300 of 300) | **Yes** |
+| **M9** recovery after a crash | ≤ 30 s until ready | 8 s after starting again the whole purchase side | **Yes** |
+| **M10** availability queries with the purchase side down | ≥ 99 % | 100 % (12,613 of 12,613 while it was down) | **Yes** |
+| **M12** uncertain payment resolved | ≤ 120 s | EXPIRED_UNPAID after 117.6 s, late success refunded (one run) | **Yes** |
+| **M14** p95 of joining and polling | ≤ 200 ms at 1,000 polls/s | 106 and 45 ms at 549 polls/s; 16 and 18 s with 10,000 waiting | **No** (yes up to 550/s) |
+| **M15** admission control | 0 violations; "queue full" ≤ 200 ms | 0 violations; 30 ms [27–37] | **Yes** |
+| **M16** 5xx in holds and checkout | < 1 % | 0 % in the 9 runs up to 550 polls/s; 15 % [8–17] with 10,000 waiting | **No** (yes up to 550/s) |
+| **M17** sell-out | sold = capacity | 992 of 1,000 [972–1,000]; nothing HELD at the end | **No** (1 of 3 runs) |
+
+### Opening peak (E2)
+
+Window 120–180 s (`full`: 135–250 s), admission at 50/s with a cap of 1,000.
+
+| reservation, level | Polls/s | Holds created/s | M2 p95 (ms) | Payments/s | M3 p95 (ms) | Join / poll p95 (ms) | M16 % |
+|---|---|---|---|---|---|---|---|
+| ×2, u75 | 288 | 48.6 | 89 [76–226] | 24.6 | 588 [576–763] | 22 / 14 | 0 |
+| ×2, u150 | 399 | 48.5 | 136 [109–258] | 24.1 | 634 [612–849] | 46 / 25 | 0 |
+| ×2, u300 | 549 | 47.6 | 182 [175–188] | 24.2 | 719 [705–764] | 106 / 45 | 0 |
+| ×1, u75 | 288 | 35.9 | 1,432 [1,219–1,518] | 17.8 | 3,213 [2,920–3,358] | 13 / 9 | 4.0 [2.9–13.6] |
+| ×2, full (10,000 waiting) | 660 answered | 10.7 | 12,524 [9,808–14,644] | 5.3 | 9,367 [7,302–11,976] | 16,180 / 17,931 | 15.4 [8.4–16.8] |
+
+- **Scaling.** With one API instance its process is at 91–105 % of a core and the targets are missed; with two, each uses 71–82 %.
+- **The limit is now the queue.** With 10,000 people waiting, Traefik restarts five times per run for lack of memory
+  (IMP-33) and the queue answers late or not at all. In that state holds are also worse than in the first round: those who are admitted
+  cannot get through the same gateway. No level between 550 polls/s and 10,000 people waiting was measured in this round.
+
+### Last seats (E1, 3 repetitions)
+
+a: one winner and 199 × 409 in each. b: 2 to 6 holds over the 10 seats, none with two owners. c: 40 keys × 5 attempts, one hold per
+key. d: both payments of each order end the same. e: 1,000, 972 and 992 sold of 1,000. In the two repetitions that did not sell out,
+88 and 2,538 payment attempts were answered 503 (in the second one, 2,231 because the circuit breaker towards payment was open); those
+seats were held until they expired and the simulated buyers had already given up. The scenario was not changed to force the sell-out.
+
+### Failures (E3, E6)
+
+- **One of the two reservation instances killed (E3b):** 23 to 25 requests of about 1,224 answered 503, all within 1.7 s of the
+  `kill`. The 600 repetitions returned the same hold in the three runs.
+- **Both queue instances killed (E3d):** nobody could join for 22 s, 16 of them with the containers stopped (106 to 108 answers 503). The 600
+  holds of those already admitted had no error.
+- **The whole purchase side killed (E3c):** gateway, two reservation instances, worker and database, for 21 s, with 200 availability
+  queries per second: all answered 200, before, during and after, with a p95 of 23 to 37 ms. Every container was ready 7.5 to 8.0 s after
+  `docker start`.
+- **Payment without an answer (E3a, `verify_h3.sh`, one run):** `202 PAYMENT_UNCERTAIN` in 1.0 s; paid after 8.1 s when the success
+  arrives, EXPIRED_UNPAID after 117.6 s when it does not; with payment-service stopped the breaker opens and the holds are kept.
+- **Expiry and three declined payments (E6):** the same as in section 3.6 in the three runs.
+
+### Browsing (E7 and the catalogue phase)
+
+1,000 availability queries per second for 65 s while other accounts hold and cancel; M7 is the time from the answer of the hold until the
+public availability shows it. The first measurement gave 356 queries/s with a p95 of 2,470 ms: every query went to the database. Now the
+route reads Redis first and each instance reuses its last answer for 0.5 s.
+
+### Limits of this measurement
+
+The generator still runs on the same machine. Three runs per level show the spread, not a fine median. E3b was measured after the rest:
+its first three attempts did not kill any instance, because the script used a fixed container name, and are not counted.
 
 ## 1. Environment
 
@@ -25,7 +97,7 @@ count). Three full rounds of E2, E3 b, E3 d and E6, and ten repetitions of E1. F
 results are not versioned (`tests/load/results/` is in `.gitignore`); the aggregated table is in
 `docs/results-phase-5-data.txt`.
 
-## 2. Summary
+## 2. Summary of the first round (2026-12-03)
 
 | Target | Demo goal | Result (median [min–max]) | Met? |
 |---|---|---|---|
@@ -196,7 +268,7 @@ for the reservation and its claims, and one for the seats, the availability note
 `GET /v1/queues/...` (it covers a dropped connection, not the 404 of LIM-7). Sections 2 and 3 describe the version before.
 
 E2, class B, 2 instances, window 120–180 s, on the integrated stack (catalog and profile included). **One run per
-level**: enough to see the change, not to declare the targets met. That is M10, with three runs per level.
+level**: enough to see the change. The final results at the start of this document repeat it with three runs.
 
 | | u75 before | u75 after | u150 before | u150 after |
 |---|---|---|---|---|
@@ -216,7 +288,8 @@ messages wait, catalog marks availability as stale after 30 s, and everything ca
 ## 6. Conclusion
 
 The correctness guarantees hold under load and failures: no overselling and no duplicated effect (M5, M6), admission always
-within the rate and the cap (M15), seats freed in time (M8). In the round of sections 2 and 3 the performance targets at the full
-peak of the SAD were not met on this machine: M2, M14 at 1,000 polls/s, M3 at 25 payments/s and M16. The measured limit was the
-CPU of one process per reservation-service instance (and the memory of the gateways under the full load of the queue), not the
-database; the optimisations of section 5 address that point.
+within the rate and the cap (M15), seats freed in time (M8). In the first round the purchase was limited by the CPU of one process per
+reservation-service instance; with the changes of section 5.1, M2, M3 and M16 are met up to 550 polls/s with 50 admissions per second.
+
+Three targets are not met on this machine: M14 at 1,000 polls/s, M16 with 10,000 people waiting (both because of the memory of the edge
+gateway and the capacity of the queue) and M17, which sold out in 1 of 3 repetitions.

@@ -23,7 +23,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M6 | Sales totals per zone; catalogue filters by class and date | G4, G5 | Mario | ✅ | 2026-12-28 |
 | M8 | Ticket cancel button | G6 | Mario | ✅ | 2026-12-28 |
 | M9 | Update and rollback experiment (E5) | G7 | Mario | ✅ | 2026-12-29 |
-| M10 | E1–E3 on the integrated stack, plus E7 and catalogue load | G9, G10 | Mario | ⬜ | |
+| M10 | E1–E3 on the integrated stack, plus E7 and catalogue load | G9, G10 | Mario | ✅ | 2026-12-29 |
 | M11 | Verify the user token signature | N1 | Mario | ✅ | 2026-12-29 |
 | M12 | `stale` after 30 s; seat states in the public seat map | N3, N6 | Mario | ✅ | 2026-12-29 |
 | M13 | `event_date` must match `starts_at`; paginated manager list | N4, N7 | Mario | ✅ | 2026-12-28 |
@@ -38,27 +38,42 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | K6 | 500-user seed; remove `referencia-grupo/` | — | mike | ✅ | 2026-12-28 |
 | K7 | Unauthorised-access experiment (E4) | G8 | mike | ✅ | 2026-12-28 |
 | K8 | Operations guide | G11 | mike | ✅ | 2026-12-28 |
-| D1 | SAD update, including deviations | G11, N10 | both | ⬜ | |
+| D1 | SAD update, including deviations | G11, N10 | both | ✅ | 2026-12-29 |
 | D2 | Translation to English | — | both | ✅ | 2026-12-29 |
-| D3 | Presentation and demo script | — | both | ⬜ | |
+| D3 | Presentation and demo script (written; the rehearsal is left) | — | both | 🔄 | |
 
-### Notes for mike (2026-12-28) — read before starting
+### Morning notes (2026-12-29) — read before starting
 
-1. **K2 comes first: refunds are announced but nobody pays them.** Since M3, M4 and M8, tickets are cancelled (by
-   their holder or with the event), `ticket.cancelled` carries the amount and the web client tells the user about the
-   refund. payment-service does not consume that message yet, so the payment stays `SUCCEEDED`.
-2. **Tickets cancelled before K2 need one extra step**: their messages were already dropped by the broker. The command
-   to publish them again is in the K2 task (§5).
-3. **`scripts/verify_rules.sh` does not prove that refunds are paid**, only that they are announced with the right
-   amount. K2 should add that check (payment refunded in payment-service).
-4. **After pulling**, restart everything once: `stop.cmd`, then `start.cmd` (Linux: `deploy/down.sh`,
-   `deploy/up.sh`). Data is kept. RabbitMQ only reads new bindings, and the api-gateway new routes, when they start.
-5. **M11 (verify the token signature) waits for your opinion**: it changes SAD 4.5 and K7 depends on it.
-6. **Lint (M15)**: `ruff.toml` skips two unused imports of profile-service (`app/models/profile.py`,
-   `tests/test_profile.py`). Remove them with K1, together with their two lines in `ruff.toml`.
-7. **After your delivery (2026-12-29)**: K1–K8 were deployed and checked on Mario's machine; the refunds of note 2 are
-   already sent there. `verify_rules.sh` failed because its K2 check read `id` instead of `order_id` in the checkout
-   answer: fixed. Still open from your tasks: delete `referencia-grupo/` (K6) and the two `ruff.toml` lines of note 6.
+Everything that was pending for both of us was done during the night. `main` is up to date and is tagged `v1.2.0`.
+
+**To update your copy:** `git checkout main`, `git pull`, then `start.cmd` (Linux: `bash deploy/up.sh`). Your data is kept; the
+first start rebuilds the images and takes several minutes. A branch of yours that is not merged yet will conflict with the
+translation: tell Mario before rebasing it.
+
+**What changed for you**
+
+1. **Everything is in English now** (D2): code, tests, web client and documents. Renamed: `iniciar.cmd` → `start.cmd`, `detener.cmd` →
+   `stop.cmd`, `reiniciar-datos.cmd` → `reset-data.cmd`, `scripts/nuevo-evento.sh` → `scripts/new-event.sh`. In `docs/`:
+   `decisiones-fila-venta.md` → `decisions.md`, `resultados-fase-5.md` → `results.md`, `inventario-integracion.md` →
+   `integration-inventory.md`, `diseno-*` → `design-*`. `INICIO.md` is now part of the README.
+2. **Demo accounts:** `gerente@` is now `manager@ticketguard.test` and `sinverificar@` is `unverified@ticketguard.test`. The next start creates
+   them, with three new events; the old accounts stay.
+3. **Your folders were touched**: `profile`, `auth`, `payment` and `web-client` were translated, and in all of them the token signature is now
+   verified (M11): a token made by hand gets 401. To make a valid one: `bash scripts/run.sh token --user <name>`.
+4. `referencia-grupo/` is deleted (K6); it can be recovered from git.
+5. **Update and rollback** (M9): `docs/experiment-5-upgrade.md`. **Measurements** (M10): `docs/results.md`, first section.
+   Every target it measures is met except three: M14 (queue at 1,000 polls/s; it holds up to 550), M16 with 10,000 people waiting, and M17
+   (sold out in 1 of 3 runs; 972 to 1,000 of 1,000 seats). They stay as known limits; do not present them as met.
+
+**What is left, and needs people**
+
+| What | Who |
+|---|---|
+| Read the slides (`docs/slides.html`) and the script (`docs/presentation.md`), and agree who presents each part | both, and the rest of the group |
+| Rehearse the whole demo once on the computer that will be used (its commands were tried one by one, not the full sequence) | both |
+| Read SAD section 7 (what was built differently) and object now if something is wrong | both |
+| Check on GitHub that the CI run of `main` is green: it could not be checked from here | either |
+| mike: read the translation of your screens and services | mike |
 
 ## 2. What already works
 
@@ -80,23 +95,8 @@ Verified on 2026-12-28 with both stacks running (H0, H6, a purchase on a catalog
 
 ## 3. What is missing
 
-| Gap | Required by |
-|---|---|
-| Cancel a ticket (holder, up to 48 h before; seat back to sale; refund) | UC14, R12 |
-| Cancelling an event refunds every sold ticket | UC19, R15 |
-| Prices editable while **PAUSED** (catalog only allows DRAFT today), pausing only until 48 h before the event, new prices reaching reservation | UC18, R14 |
-| Manager sees own events with free/held/sold per zone | UC20 |
-| Catalogue filters by venue class and date | UC01 |
-| Manager console, profile and friends screens in the web client | brief §1 (demonstration client) |
-| profile fixes: cursor pagination, invalid cursor → 500, race on the 50-friend limit | R4, contract quality |
-| Update and rollback experiment between two tagged versions | brief §3, experiment 5 |
-| Unauthorised-access experiment written up (other user's ticket/hold, manager routes with a user token) | experiment 4 |
-| Experiments E1–E3 re-run on the integrated stack | brief §4 |
-| SAD updated to what was built (integration, deviations, implemented vs planned) | brief §2 |
-| Operations guide: scaling instances, diagnosing a down service, logs and metrics | brief §3 |
-| 500-user seed from the group; remove `referencia-grupo/` | — |
-| Translate the remaining Spanish (code comments, tests, scripts, web client, docs) | final app in English |
-| Presentation: each person explains their part and its interactions | brief §6 |
+Nothing of the brief is open in the code. What stays out on purpose is in SAD section 7; the targets that are not met, in
+`docs/results.md`. The list of gaps this section used to hold is in the history of git and in `compliance-review.md`.
 
 ## 4. Avoiding conflicts
 
@@ -159,7 +159,7 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
 - **M6. UC20 and UC01.** `GET /v1/manager/events/{id}/sales` in reservation (owner from event.published;
   gateway rule by `X-Event-ID`); catalogue filters `venue_class`, `from`, `to`. *Files:* reservation, catalog,
   `routes.yaml`. *Depends on:* M1.
-- **K2. Refund consumer (R12, R15).** **Urgent, see the notes in §1.** payment consumes `ticket.cancelled` (schema in
+- **K2. Refund consumer (R12, R15).** payment consumes `ticket.cancelled` (schema in
   `contracts/events/ticket.cancelled.v1.schema.json`) and refunds `refund_amount_minor` of the order's payment
   (found by `order_id`), idempotently per `ticket_id`: one order can hold several tickets, so refunds are partial.
   Add the binding `ticket.cancelled` → `payment-service.events` in `definitions.json` with the handler. **Already cancelled tickets** (N2): their messages

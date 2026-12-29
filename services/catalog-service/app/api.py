@@ -1,4 +1,6 @@
 """Public catalogue (UC01, UC02) and manager administration (UC17, UC18)."""
+import json
+import time
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
@@ -42,8 +44,9 @@ def _cursor(value: str | None) -> tuple[datetime, uuid.UUID] | None:
 
 
 def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events: EventService,
-                cache: AvailabilityCache, stale_sec: float = 30) -> None:
+                cache: AvailabilityCache, stale_sec: float = 30, memory_sec: float = 0) -> None:
     public = APIRouter(prefix="/v1")
+    recent: dict[uuid.UUID, tuple[float, bytes]] = {}  # last availability answers of this instance
 
     @public.get("/cities")
     async def cities(response: Response):
@@ -117,15 +120,25 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
                 "stale": is_stale(as_of, stale_sec)}
 
     @public.get("/events/{event_id}/availability")
-    async def availability(event_id: uuid.UUID, response: Response):
+    async def availability(event_id: uuid.UUID):
         """Disposable copy in redis-cache. Without it browsing still answers, marked stale (SAD 2.2).
-        as_of is that of the oldest zone: it is what the answer as a whole can promise."""
-        await events.public(event_id)
-        zones = await cache.read(str(event_id))
-        response.headers["Cache-Control"] = "no-store"
-        as_of = min((z["as_of"] for z in zones or []), default=None)
-        return {"event_id": str(event_id), "zones": zones or [], "stale": is_stale(as_of, stale_sec),
-                "as_of": as_of}
+        as_of is that of the oldest zone: it is what the answer as a whole can promise.
+
+        The most requested route (1,000/s, M1): it reuses its last answer for a moment, and asks the database only
+        about events without a copy, because reservation-service announces published events only."""
+        now = time.monotonic()
+        until, body = recent.get(event_id, (0.0, b""))
+        if until <= now:
+            zones = await cache.read(str(event_id))
+            if not zones:
+                await events.public(event_id)
+            as_of = min((z["as_of"] for z in zones or []), default=None)
+            body = json.dumps({"event_id": str(event_id), "zones": zones or [], "stale": is_stale(as_of, stale_sec),
+                               "as_of": as_of}, separators=(",", ":")).encode()
+            if len(recent) >= 1000:
+                recent.clear()
+            recent[event_id] = (now + memory_sec, body)
+        return Response(body, media_type="application/json", headers={"Cache-Control": "no-store"})
 
     admin = APIRouter(prefix="/v1/manager/events")
 

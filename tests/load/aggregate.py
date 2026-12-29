@@ -59,6 +59,8 @@ for d in runs:
         "poll_per_s": route(s, "poll", "per_s"),
         "poll_404": codes(s, "poll", lambda c: c == "404"),
         "M3_p95": s.get("M3", {}).get("p95_ms"), "pay_per_s": s.get("M3", {}).get("per_s"),
+        "M1_p95": s.get("M1", {}).get("p95_ms"), "M1_per_s": s.get("M1", {}).get("per_s"),
+        "M4_pct": s.get("M4", {}).get("pct"), "M7_p99_s": s.get("M7", {}).get("p99_s"),
         "M16_pct": s.get("M16", {}).get("pct"),
         "M15_max_per_s": s.get("M15", {}).get("max_per_s"), "M15_max_active": s.get("M15", {}).get("max_active"),
         "M8_max_s": s.get("M8", {}).get("max_s"),
