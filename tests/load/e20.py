@@ -38,7 +38,7 @@ def _register(**_):
         r = requests.post(f"{HOST}/v1/auth/register", json={"email": address, "password": PASSWORD},
                           verify=False, timeout=30)
         if r.status_code not in (201, 409):
-            raise RuntimeError(f"registro {r.status_code} {r.text[:200]}")
+            raise RuntimeError(f"registration {r.status_code} {r.text[:200]}")
 
     def run():
         Pool(8).map(one, EMAILS)

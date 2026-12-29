@@ -18,7 +18,7 @@ servers:
     description: Public entry (Traefik); only /v1 routes and /.well-known/jwks.json
 tags:
   - name: auth
-    description: Cuentas y tokens (UC03–UC05, SAD 3.2 y 4.5)
+    description: Accounts and tokens (UC03–UC05, SAD 3.2 and 4.5)
   - name: auth-internal
     description: No public route; service token (seeder)
   - name: queue

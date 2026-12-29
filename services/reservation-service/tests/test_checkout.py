@@ -119,7 +119,7 @@ async def test_my_tickets_paginated(make, psp):
     assert problem(await e.tickets(user, role="other")) == "validation_error"
 
 
-# --- Idempotencia -------------------------------------------------------------
+# --- Idempotency -------------------------------------------------------------
 
 async def test_same_key_repeats_the_answer_and_does_not_charge_twice(make, psp):
     e = await make()

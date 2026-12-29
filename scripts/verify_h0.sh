@@ -16,13 +16,13 @@ for s in platform event; do
       case "$svc:$state" in
         *-migrate:"exited 0 "*) ;;
         *socket-proxy:"running 0 no-healthcheck") ;;
-        seeder:"exited 0 "*) ;;  # once per start (Phase 6)
+        seeder:"exited 0 "*|profile-demo-seed:"exited 0 "*) ;;  # once per start (Phase 6)
         *:"running 0 healthy") ;;
         *) fail "$s/$svc: $state" ;;
       esac
     done
   done
-  echo "OK  stack $s sano"
+  echo "OK  stack $s healthy"
 done
 
 out=$(bash scripts/run.sh catalog publish --name h0-check --venue-class C)

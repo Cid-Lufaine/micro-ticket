@@ -325,7 +325,7 @@ export function explain(e) {
   return TEXT[e.problem?.reason] || TEXT[e.code] || `${e.message} (${e.code})`;
 }
 
-// --- Pantalla ------------------------------------------------------------------
+// --- Screen ------------------------------------------------------------------
 
 export const $ = (id) => document.getElementById(id);
 export const show = (id, visible = true) => { $(id).hidden = !visible; };

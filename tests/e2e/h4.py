@@ -162,7 +162,7 @@ with sync_playwright() as p:
     ana.wait_for_url("**/checkout.html*")
     expect(ana.locator("#pay")).to_be_visible()
     ok("refreshing or going back to the map recovers the active hold")
-    shot(ana, "3-pago")
+    shot(ana, "3-payment")
     faults(approval_rate=0)
     ana.click("#pay")
     ana.wait_for_url("**/seats.html")

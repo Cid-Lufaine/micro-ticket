@@ -58,7 +58,7 @@ class AccountService:
         self.reset_requests = Window("password_reset", s.reset_requests_max,
                                      s.reset_requests_window_sec)
 
-    # --- Registro (UC03) ---------------------------------------------------------
+    # --- Registration (UC03) ---------------------------------------------------------
 
     async def register(self, email: str, password: str, *, role: str = "user",
                        verified: bool = True) -> dict:
@@ -213,7 +213,7 @@ class AccountService:
             "WHERE account_id = :a AND used_at IS NULL"), {"a": account_id})
         log.info("Password changed", extra={"user_hash": user_hash(str(account_id))})
 
-    # --- Limpieza ------------------------------------------------------------------
+    # --- Clean-up ------------------------------------------------------------------
 
     async def cleanup(self) -> None:
         async with self.sessions.begin() as session:

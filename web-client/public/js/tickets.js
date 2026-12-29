@@ -54,7 +54,7 @@ function card(t) {
   return el('li', { className: 'ticket' },
     el('strong', { textContent: event ? `${event.name} · ${event.city}` : `Event ${t.event_id.slice(0, 8)}` }),
     el('span', { textContent: known ? seatLabel(known.index, t.seat_id) : t.seat_id }),
-    el('span', { textContent: `Titular: ${personName(ctx.user, t.holder_id)}` }),
+    el('span', { textContent: `Holder: ${personName(ctx.user, t.holder_id)}` }),
     el('span', { textContent: `Paid by: ${personName(ctx.user, t.payer_id)}` }),
     el('span', { className: 'tag', textContent: STATUS[t.status] || t.status }),
     cancellable(t, event) ? cancelButton(t, event) : '');

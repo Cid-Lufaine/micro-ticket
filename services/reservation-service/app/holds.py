@@ -35,7 +35,7 @@ class HoldService:
     def __init__(self, sessions: async_sessionmaker[AsyncSession], settings: Settings):
         self.sessions, self.s = sessions, settings
 
-    # --- Crear -----------------------------------------------------------------
+    # --- Create -----------------------------------------------------------------
 
     async def create(self, buyer: str, key: uuid.UUID, header_event: str, pass_id: str | None,
                      body: dict) -> tuple[int, dict, bool]:

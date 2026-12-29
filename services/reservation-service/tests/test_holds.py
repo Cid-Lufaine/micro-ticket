@@ -148,7 +148,7 @@ async def test_unverified_account_and_required_headers(make):
         user, uid(), new_pass()))) == "validation_error"
 
 
-# --- Idempotencia -------------------------------------------------------------
+# --- Idempotency -------------------------------------------------------------
 
 async def test_repetition_before_the_pass_and_the_sale(make):
     e = await make()
@@ -207,7 +207,7 @@ async def test_with_a_confirmed_reservation_answers_already_has_ticket(make, psp
     assert problem(await e.cancel(user, hold)) == "invalid_transition"
 
 
-# --- Intentos (R10, D4) -------------------------------------------------------
+# --- Attempts (R10, D4) -------------------------------------------------------
 
 async def test_three_attempts_use_up_the_pass_and_a_new_one_starts_at_zero(make):
     e = await make()

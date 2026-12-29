@@ -112,7 +112,7 @@ with sync_playwright() as p:
     page.click("#submit")
     expect(page.locator("#notice")).to_contain_text("do not match")
     page.fill("#confirm", PASSWORD)
-    shot(page, "1-registro")
+    shot(page, "1-registration")
     page.click("#submit")
     page.wait_for_url("**/queue.html")
     expect(page.locator("#username")).to_have_text(EMAIL.split("@")[0])

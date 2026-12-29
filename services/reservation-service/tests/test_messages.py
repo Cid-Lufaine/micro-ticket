@@ -134,7 +134,7 @@ async def test_body_outside_the_contract_goes_to_the_dlq(make, kind, data):
             await HANDLERS[kind](session, envelope)
 
 
-# --- Disponibilidad -----------------------------------------------------------
+# --- Availability -----------------------------------------------------------
 
 async def test_availability_grouped_by_zone_with_monotonic_version(make):
     e = await make(selling=False)

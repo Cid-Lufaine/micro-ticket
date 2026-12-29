@@ -19,7 +19,7 @@ def validate(message):
                          format_checker=FormatChecker()).validate(message)
 
 
-# --- Entrada -----------------------------------------------------------------
+# --- Entry -----------------------------------------------------------------
 
 async def test_unknown_event_and_queue_not_open(make):
     q = make(queue_opens_before_sale_min=15)

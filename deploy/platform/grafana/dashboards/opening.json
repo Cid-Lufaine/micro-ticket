@@ -634,7 +634,7 @@
     {
      "refId": "F",
      "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{method=\"GET\",route=\"/v1/tickets\"}[1m])))",
-     "legendFormat": "Mis tickets",
+     "legendFormat": "My tickets",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -734,7 +734,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Mis tickets"
+       "options": "My tickets"
       },
       "properties": [
        {

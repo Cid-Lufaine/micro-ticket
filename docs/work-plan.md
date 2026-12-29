@@ -39,7 +39,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | K7 | Unauthorised-access experiment (E4) | G8 | mike | ✅ | 2026-12-28 |
 | K8 | Operations guide | G11 | mike | ✅ | 2026-12-28 |
 | D1 | SAD update, including deviations | G11, N10 | both | ⬜ | |
-| D2 | Translation to English | — | both | ⬜ | |
+| D2 | Translation to English | — | both | ✅ | 2026-12-29 |
 | D3 | Presentation and demo script | — | both | ⬜ | |
 
 ### Notes for mike (2026-12-28) — read before starting
@@ -217,7 +217,7 @@ Ids: **M** = Mario, **K** = mike, **D** = shared at the end. Tasks in the same b
 - **D1. SAD update.** Mario: chapters on catalog, queue, reservation, deployment and experiments; mike: auth,
   profile, payment, security and the access experiment. Mark implemented vs planned.
 - **D2. Translation to English.** Each person translates **their own folders** (table in §4). Shared files last,
-  one at a time: `docs/` (except the SAD) Mario, `web-client` texts mike. Then merge `INICIO.md` into the README.
+  one at a time: `docs/` (except the SAD) Mario, `web-client` texts mike. `INICIO.md` is merged into the README.
 - **D3. Presentation and demo script.** End-to-end journey, peak measurement, failure and recovery, access denial;
   each person presents their services and how they talk to the others.
 

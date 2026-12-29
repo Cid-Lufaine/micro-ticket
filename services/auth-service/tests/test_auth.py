@@ -124,7 +124,7 @@ def problem(r):
     return r.json()["code"]
 
 
-# --- Registro ------------------------------------------------------------------------
+# --- Registration ------------------------------------------------------------------------
 
 async def test_verified_registration_and_user_registered_in_the_outbox(make):
     api = await make()
