@@ -177,6 +177,14 @@ def test_request_id_se_conserva_o_se_genera(client):
         assert uuid.UUID(r.headers["x-request-id"])
 
 
+def test_a_draining_instance_is_not_ready_but_still_answers(client, monkeypatch, tmp_path):
+    monkeypatch.setattr("ticketguard_common.app.DRAINING", tmp_path / "draining")
+    assert client.get("/health/ready").status_code == 200
+    (tmp_path / "draining").touch()
+    assert_problem(client.get("/health/ready"), 503, "service_unavailable")
+    assert client.get("/health/live").status_code == 200 and client.get("/me", headers=bearer(token())).status_code == 200
+
+
 def test_health_y_metricas(client):
     assert client.get("/health/ready").status_code == 200
     client.probe["ok"] = False
