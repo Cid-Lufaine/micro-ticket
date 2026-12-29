@@ -17,6 +17,7 @@ from common import ID, OUT, ROWS, Account, Base, record
 
 PATH = f"/v1/events/{ID}/availability"
 RATE = int(os.environ.get("RATE", "1000"))
+CHANGERS = int(os.environ.get("CHANGERS", "4"))  # 0 in E3c: only queries
 zones = {}
 for row in ROWS:
     zones.setdefault(row[0].split("-")[0], []).extend(row)
@@ -51,7 +52,8 @@ class Reader(Base):
 
 
 class Changer(Base):
-    fixed_count = min(4, len(zones))
+    abstract = CHANGERS == 0
+    fixed_count = min(CHANGERS, len(zones))
 
     def on_start(self):
         self.zone, self.total = claim(), None

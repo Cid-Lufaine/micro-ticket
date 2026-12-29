@@ -2,7 +2,7 @@
 
 > **Project:** TicketGuard — Project 01: Resource Reservation Platform  
 > **Topic:** Event ticket sales  
-> **Version:** 1.5  
+> **Version:** 1.6 (2026-12-29): matches what was built. Differences from 1.5: section 7. The original is `SAD-v1.5.pdf`<br>
 > **Group:** Miguel Enrique MENDOZA CHAVARRIA · Makoto MATHIOT · Mario Cesar VELEZ ZAMARRON · Tzyy Shyuan YANG
 
 ---
@@ -72,7 +72,7 @@ The platform answers the scalping problem with three mechanisms:
 | R1 | Catalogue, events and availability are public — no account needed | catalog (public routes) |
 | R2 | Only verified accounts can act as Users (queue, hold, pay) | auth (verified flag in token), queue, reservation |
 | R3 | One ticket per person per event: at most one held or sold seat per event per person | reservation (invariants I2, I3) |
-| R4 | Each user: up to 50 friends; mutual acceptance; friendship must exist ≥ 24 h before sale opening | profile |
+| R4 | Each user: up to 50 friends; mutual acceptance; friendship must exist ≥ 24 h before sale opening | profile (limit, acceptance), reservation (24 h) |
 | R5 | Friend request by email; invitation sent if person has no account; pending invitations expire after 7 days | profile |
 | R6 | Buyer pays; each ticket issued in the beneficiary's name; no transfer or resale | reservation, profile |
 | R7 | Hold covers 1–6 contiguous seats in one row, each for a different beneficiary; server re-checks friendship; all or nothing | reservation |
@@ -123,9 +123,9 @@ The platform answers the scalping problem with three mechanisms:
 
 | Item | Real-world | Demonstration |
 |------|-----------|---------------|
-| Cities / venues / events | 3 / 9 / several per month | 3 / 9 / 18 (2 per venue) |
-| Seats | 26,000 per city per round | ~156,000 seat rows |
-| Registered users | 100,000+ | 5,000 test users with pre-generated JWTs |
+| Cities / venues / events | 3 / 9 / several per month | 3 / 9 / 3 on start, more from the manager console |
+| Seats | 26,000 per city per round | Up to 5,448 per event (section 7) |
+| Registered users | 100,000+ | 14 demo accounts, 500 generated ones, and 5,000 users of the load tests with JWTs signed on the fly |
 
 **Peak workload:**
 
@@ -202,11 +202,11 @@ Public traffic enters only through **Traefik** (TLS, per-IP rate limiting, balan
 
 | Service | Responsibility | Owned store | Consumes | Publishes |
 |---------|---------------|-------------|----------|-----------|
-| catalog-service | Cities, venues, events, prices, availability read view | catalog_db; redis-cache | events: availability.changed, availability.snapshot | event.published, event.status_changed |
+| catalog-service | Cities, venues, events, prices, availability read view | catalog_db; redis-cache | events: availability.changed, availability.snapshot | event.published, event.status_changed, event.prices_changed |
 | auth-service | Accounts, credentials, token issuing | auth_db | — | user.registered |
 | profile-service | Personal data, friends | profile_db | user.registered | friendship.created, friendship.removed |
-| queue-service | Virtual queue and admission pass | redis-queue (AOF) | event.published, event.status_changed, hold.closed | — |
-| reservation-service | Per-seat inventory, holds, orders, tickets, cancellation | reservation_db | payment (sync); event.published, event.status_changed, payment.completed, friendship.* | availability.changed, availability.snapshot, hold.closed, ticket.issued, ticket.cancelled |
+| queue-service | Virtual queue and admission pass | redis-queue (AOF) | event.published, event.status_changed, hold.created, hold.closed, friendship.*, ticket.issued | admission.granted, admission.ended |
+| reservation-service | Per-seat inventory, holds, orders, tickets, cancellation | reservation_db | payment (sync); event.published, event.status_changed, event.prices_changed, admission.*, payment.completed, friendship.* | availability.changed, availability.snapshot, hold.created, hold.closed, ticket.issued, ticket.cancelled |
 | payment-service | Simulated charges and refunds, idempotency | payment_db | psp-sim (sync); ticket.cancelled | payment.completed |
 
 **Boundary justification:**
@@ -263,7 +263,7 @@ Public traffic enters only through **Traefik** (TLS, per-IP rate limiting, balan
 
 One Linux host, Docker Engine + Compose v2. Two Compose projects: **platform** and **event** stacks.
 
-Networks: `edge` (traefik, api-gateway, web-client), `app` (platform services), private data network per service (TB3), `event` (inside event stack), `link` (TB5, shared by both stacks — only api-gateway, event-gateway, reservation, payment, rabbitmq, prometheus).
+Networks: `edge` (traefik, api-gateway, web-client), `app` (platform services), private data network per service (TB3), `event` (inside event stack), `link` (TB5, shared by both stacks — only api-gateway, event-gateway, reservation, payment, auth, rabbitmq, prometheus).
 
 Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 127.0.0.1 only.
 
@@ -272,11 +272,11 @@ Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 12
 | Container (stack) | Instances | Networks | Memory limit | Notes |
 |-------------------|-----------|----------|-------------|-------|
 | traefik (platform) | 1 | edge | 128 MB | TLS, per-IP rate limiting, static files |
-| api-gateway (platform) | 2 | edge, app, link | 128 MB each | Per-account limits, routing by path + X-Event-ID |
+| api-gateway (platform) | 2 | edge, app, link | 512 MB each | Per-account limits, routing by path + X-Event-ID |
 | web-client (platform) | 1 | edge | 64 MB | Static files (nginx) |
 | catalog-service (platform) | 2 / 1,2,4 | app, catalog data | 256 MB each | Stateless; scaled with --scale |
-| queue-service (platform) | 1 | app, queue data | 256 MB | State in redis-queue |
-| auth-service (platform) | 1 | app, auth data | 384 MB | Argon2id needs memory per login |
+| queue-service (platform) | 2 | app, queue data | 256 MB each | State in redis-queue; one admission worker at a time (lock) |
+| auth-service (platform) | 1 | app, auth data, link | 384 MB | Argon2id needs memory per login; reservation reads its public keys over `link` |
 | profile-service (platform) | 1 | app, profile data | 256 MB | — |
 | payment-service (platform) | 1 | app, payment data, link | 256 MB | No public route |
 | psp-sim (platform) | 1 | app | 128 MB | External payment gateway simulator |
@@ -287,6 +287,7 @@ Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 12
 | prometheus, grafana, loki, log collector | 1 each | app, link | 512/256/512/128 MB | Grafana on 127.0.0.1 |
 | event gateway (event) | 1 | event, link | 128 MB | Traefik; balances reservation instances |
 | reservation-service (event) | 2 / 1,2 | event, link | 384 MB each | Stateless; consistency in DB |
+| reservation-worker (event) | 1 | event, link | 256 MB | Same image, `ROLE=worker`: consumer, outbox relay, expiry, reconciler, availability |
 | reservation_db (event) | 1 | event | 1 GB | PostgreSQL 16; event's own DB |
 
 Memory limits: ~7.5 GB total (caps); expected use ~4 GB.
@@ -314,7 +315,7 @@ Memory limits: ~7.5 GB total (caps); expected use ~4 GB.
 | 5 | User → reservation | POST /v1/holds (X-Event-ID, Idempotency-Key, X-Admission-Pass, seat_ids, beneficiaries) | All seats HELD or none; reservation ACTIVE, expires_at = now + 10 min | 3s |
 | 6 | reservation (local) | Check beneficiaries against friend_links | Valid → claims inserted; else 422 | — |
 | 7 | User → reservation | POST /v1/holds/{id}/checkout | Reservation PAYING; order PENDING_PAYMENT | 5s |
-| 8 | reservation → payment | POST /internal/v1/payments | Payment PENDING → SUCCEEDED | 1.4s/attempt |
+| 8 | reservation → payment | POST /internal/v1/payments | Payment PENDING → SUCCEEDED | 1.2s/attempt |
 | 9 | payment → rabbitmq | Event payment.completed (outbox) | — | — |
 | 10 | reservation | Confirmation transaction | Seats SOLD; tickets issued; reservation CONFIRMED; order PAID | — |
 | 11 | reservation → rabbitmq | availability.changed + hold.closed | Catalogue cache updated; queue frees slot | — |
@@ -325,7 +326,7 @@ Memory limits: ~7.5 GB total (caps); expected use ~4 GB.
 | Step | What happens | State | Client sees |
 |------|-------------|-------|------------|
 | 1 | User checks out; reservation moves to PAYING | Reservation PAYING | — |
-| 2 | payment doesn't answer within 1.4 s; reservation retries up to 2× (200 ms, 400 ms) with same Idempotency-Key | No change | Waiting |
+| 2 | payment doesn't answer within 1.2 s; reservation retries up to 2× (200 ms, 400 ms) with same Idempotency-Key | No change | Waiting |
 | 3 | Retries exhausted; circuit breaker counts failure | Order PAYMENT_UNCERTAIN; seats stay HELD | 202 Accepted with `status: PAYMENT_UNCERTAIN, retry_after: 5` |
 | 4 | Client polls GET /v1/orders/{id} every 5 s | No change | Current state; never "success" before PAID |
 | 5 | Reconciler (every 10 s) queries GET /internal/v1/payments?idempotency_key=... | — | — |
@@ -339,7 +340,7 @@ Memory limits: ~7.5 GB total (caps); expected use ~4 GB.
 | Step | What happens | State | Client sees |
 |------|-------------|-------|------------|
 | 1 | N users send POST /v1/holds for the last seat | Seat FREE | — |
-| 2 | Each runs atomic UPDATE WHERE status='FREE' | One holds; rest get 0 rows | One 201; others 409 `insufficient_inventory` |
+| 2 | Each runs atomic UPDATE WHERE status='FREE' | One holds; rest get 0 rows | One 201; others 409 `seats_unavailable` |
 | 3 | Winner's 201 response lost on network | Reservation ACTIVE | Client doesn't know result |
 | 4 | Client retries with same Idempotency-Key | No change | 201 with same reservation + `Idempotent-Replayed: true` |
 | 5 | Client retries with another key | No change | 200 with existing reservation |
@@ -388,7 +389,7 @@ All public and internal APIs are HTTP/JSON, specified in OpenAPI 3.1 (`contracts
 |-------|-----------|
 | Versioning | `/v1` path prefix; compatible changes additive; incompatible → `/v2` coexisting with `/v1` |
 | Format | UTF-8 JSON; ISO 8601 dates UTC; UUID v4 identifiers; amounts as integers in minor unit (MXN) |
-| Authentication | `Authorization: Bearer <JWT>` with user id, role and expiry. Signature not verified in demo (simulated accounts); RS256 in real context |
+| Authentication | `Authorization: Bearer <JWT>` with user id, role and expiry, signed with RS256. Every service verifies the signature with the public keys of auth-service (JWKS), kept in memory |
 | Correlation | `X-Request-ID` (generated by API gateway if missing) propagated in every call and event as `correlation_id` |
 | Routing by event | Purchase calls carry `X-Event-ID` header for routing to event stack |
 | Admission | POST /v1/holds carries `X-Admission-Pass` |
@@ -532,11 +533,13 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 | availability.snapshot | reservation | catalog | All zones of an event | At startup and on request |
 | admission.granted | queue | reservation | event_id, user_id, pass_id, inactive_expires_at | reservation checks pass locally |
 | admission.ended | queue | reservation | event_id, user_id, pass_id, reason | reservation stops accepting that pass |
+| hold.created | reservation | queue | hold_id, event_id, user_id, pass_id, expires_at | Pass in use: stops the inactivity timer |
+| event.prices_changed | catalog | reservation | event_id, zones (price) | New holds use the new price; sold seats keep the price paid |
 | hold.closed | reservation | queue | hold_id, event_id, user_id, reason, counts_as_attempt, attempts | queue frees slot; PAID/3rd attempt → entry DONE |
 | payment.completed | payment | reservation | payment_id, order_id, status, failure_code | Triggers confirmation or failure |
-| ticket.issued | reservation | common tickets view | ticket_id, event_id, holder_id, payer_id, seat_id | Feeds per-user tickets table |
+| ticket.issued | reservation | queue; common tickets view (planned) | ticket_id, event_id, holder_id, payer_id, seat_id | Feeds per-user tickets table |
 | ticket.cancelled | reservation | payment, common tickets view | ticket_id, order_id, reason, refund_amount_minor | payment refunds idempotently |
-| friendship.created/removed | profile | reservation | user_id, friend_id, since | reservation keeps friend_links |
+| friendship.created/removed | profile | reservation, queue | user_id, friend_id, since | reservation keeps friend_links |
 | user.registered | auth | profile | user_id, email, role, registered_at | profile creates empty profile idempotently |
 
 **Guarantees:**
@@ -601,7 +604,7 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 | Readiness | Implemented | GET /health/ready: 200 only with DB and migrations OK | Stop pg-reservation → instances leave balancer |
 | Traffic removal | Implemented | Compose healthcheck (5s interval, 2s timeout, 3 retries, 20s start) + active health check on /health/ready | E3: 0 requests to non-ready instance |
 | Automatic restart | Implemented | restart: unless-stopped | Target M9: ready in ≤ 30 s |
-| Loss of whole host | Not tolerated | Total outage. Daily pg_dump → external volume; documented manual restore | Restore test |
+| Loss of whole host | Not tolerated | Total outage. `deploy/backup.sh` (pg_dump of the five databases) and `deploy/restore.sh`; run by hand, not scheduled | Restore on an empty copy: 72 s, then a purchase; over a running one: 50 s |
 
 ### 4.4 Timeouts, Retries, Circuit Breaker and Saturation
 
@@ -609,7 +612,7 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 |-----|---------|---------|-----------|
 | Client → Traefik → API gateway → service | 5 s | None server-side | 504 if exceeded |
 | catalog → redis-cache | 100 ms | None | On failure: reads from catalog_db |
-| reservation → payment | 1.4 s/attempt | Up to 2 (200 ms + 400 ms), same Idempotency-Key | PAYMENT_UNCERTAIN |
+| reservation → payment | 1.2 s/attempt | Up to 2 (200 ms + 400 ms), same Idempotency-Key | PAYMENT_UNCERTAIN |
 | payment → psp-sim | 1.0 s | None | FAILED with failure_code=psp_timeout |
 | SQL queries on hot path | statement_timeout 2 s; lock_timeout 500 ms | None | 503 with Retry-After |
 
@@ -622,7 +625,7 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 | Measure | Status | Detail |
 |---------|--------|--------|
 | User authentication | Implemented | Argon2id; 15-min JWT; 7-day refresh token with rotation |
-| Token verification | Simplified (demo) | Signature NOT verified in demo; services read user id/role/expiry from payload. RS256 + JWKS in real context |
+| Token verification | Implemented | RS256 signature, issuer and expiry verified by every service with the JWKS of auth-service, cached: sales go on if auth-service is down |
 | Authorisation | Implemented | Each service reads user/role from token; checks role and resource ownership; foreign resources → 404 |
 | Service tokens | Implemented | JWT with aud + scope per service for /internal routes |
 | Admission pass | Implemented | Opaque value per (user, event); reservation checks against admissions table |
@@ -642,15 +645,17 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 | Correlation | Implemented | X-Request-ID propagated over HTTP + as correlation_id in events | Same id in reservation, payment logs and payment.completed event |
 | Distributed tracing | Planned | OpenTelemetry as extension | — |
 
-### 4.7 Planned Update and Rollback
+### 4.7 Update and Rollback
 
-catalog-service v1.0.0 → v1.1.0 (adds optional field `city_name` to GET /v1/events/{id}; backward compatible, additive migration):
+Implemented: `scripts/upgrade_rollback.sh`; results in `experiment-5-upgrade.md`.
+
+catalog-service v1.0.1 → v1.1.0 (adds optional field `city_name` to GET /v1/events/{id}; backward compatible, additive migration):
 
 1. Build + tag new image
-2. Start new replicas with same routing label; wait for ready
-3. Remove old replicas; verify
+2. Start new replicas with same routing label, one at a time; wait for ready
+3. Mark the old ones as draining (`/health/ready` → 503); when the gateway has dropped them, stop them; verify
 
-**Rollback:** start v1.0.0 replicas again; additive migration doesn't block rollback. Target: 0 5xx errors during switch (M13).
+**Rollback:** start v1.0.1 replicas again, with the same steps; the schema is not downgraded; additive migration doesn't block rollback. Target: 0 5xx errors during switch (M13).
 
 ---
 
@@ -667,17 +672,17 @@ catalog-service v1.0.0 → v1.1.0 (adds optional field `city_name` to GET /v1/ev
 | ADR-07 | Checkout: synchronous call to payment + authoritative event + reconciliation; PAYMENT_UNCERTAIN state; declined payment ends hold | Payment timeout leaves uncertain result; 30% simulated declines | Sync call only; external saga orchestrator; keep hold on decline | Extra states + reconciler; user may see "uncertain" for ≤ 120 s; decline = failed attempt |
 | ADR-08 | Idempotency-Key backed by unique indexes (one active reservation per buyer and event) | Lost response triggers retry that must not double-charge | Trust client not to retry; exactly-once broker delivery | Key table with 24 h retention; small per-request cost |
 | ADR-09 | 1 ticket/person/event; up to 6 beneficiaries (buyer + friends ≥ 24 h before sale); named ticket, no transfer | Prevent scalpers | Real identity verification; transfers with price cap | Doesn't stop fake accounts in demo; a friend can block a slot for 10 min |
-| ADR-10 | Short-lived JWT read locally by each service (RS256 not verified in demo; JWKS in real context); reservation keeps local copy of friendships + admissions | Purchase path must not depend on auth/profile/queue per request | Introspection; centralised session; synchronous friendship check | Revocation takes ≤ 15 min; removed friendship may still be accepted briefly |
+| ADR-10 | Short-lived JWT verified locally by each service (RS256 with cached JWKS); reservation keeps local copy of friendships + admissions | Purchase path must not depend on auth/profile/queue per request | Introspection; centralised session; synchronous friendship check | Revocation takes ≤ 15 min; removed friendship may still be accepted briefly |
 | ADR-11 | Docker on one Linux host, two Compose stacks (platform + event), Traefik at edge, separate API gateway, event gateway | Brief allows local execution; reproducibility priority | Two VMs; Kubernetes (K3s) with autoscaling | Losing host = total outage; no autoscaling |
 | ADR-12 | Capacity provisioned per event before sale (event stack + own DB on dedicated hosts); reactive margin; event settled into common DB after peak | Host takes minutes to provision; each event different size; hot spot must not spread | Purely reactive autoscaling; shared reservation DB | Plan can be wrong (margin covers some); settling pauses admissions briefly; not in demo |
-| ADR-13 | Traefik as edge proxy + separate API gateway (2nd Traefik, 2 instances) for per-account limits and event routing | Identity-aware limits + per-event routing must not live in TLS-terminating component | One Traefik for everything; Kong; gateway as library | One more hop; JWT verification at gateway left for real context |
+| ADR-13 | Traefik as edge proxy + separate API gateway (2nd Traefik, 2 instances) for per-account limits and event routing | Identity-aware limits + per-event routing must not live in TLS-terminating component | One Traefik for everything; Kong; gateway as library | One more hop; JWT verified by each service, not at the gateway |
 | ADR-14 | Identity split: auth-service (credentials, login, tokens) + profile-service (personal data, friends) linked by user.registered | 100,000 logins at opening; Argon2id is CPU-heavy; credentials most sensitive | One identity service; three services with separate registration | One more service + store; profile appears asynchronously after registration |
 
 ---
 
-## 6. Planned Validation
+## 6. Validation
 
-7 reproducible experiments against section 1.6 targets. Scripts in `tests/`; dataset from `scripts/seed.sh`.
+7 reproducible experiments against section 1.6 targets. Scripts in `tests/load` and `scripts/`; dataset created on start by the seeder. Results: `results.md` (E1, E2, E3, E6, E7), `experiment-4-access.md` (E4), `experiment-5-upgrade.md` (E5).
 
 | ID | Experiment | Load | Key metrics | Expected result |
 |----|-----------|------|------------|----------------|
@@ -685,12 +690,47 @@ catalog-service v1.0.0 → v1.1.0 (adds optional field `city_name` to GET /v1/ev
 | E2 | Traffic peak and scaling | Normal (200 users, 50 req/s) vs peak in phases 10 min: ~1,000 avail req/s → ~1,000 queue polls/s + 80 holds/s (50 admitted) + 25 payments/s. catalog×1/2/4, reservation×1/2 | p50/p95 latency, throughput, errors, CPU, DB locks, queue length; login p95 at 20/s | Catalogue throughput scales; reservation DB = bottleneck for holds; queue meets M14/M15 (M1–M4, M14–M16, M20) |
 | E3 | Failure during reservation | (a) psp-sim slow → stop payment during checkout; (b) kill -9 reservation instance during holds; (c) stop event stack with availability queries; (d) stop queue-service | Responses, seat/order states, recovery time, refunds | (a) PAYMENT_UNCERTAIN resolved; late success refunded; (b) retry with same key → same reservation; (c) ≥ 99% avail queries + recovery ≤ 30 s; (d) no queue joins, browsing continues (M9, M10, M12) |
 | E4 | Unauthorised access | User B tries to view/cancel A's hold/order/ticket; ordinary user calls manager endpoints; manager acts on another's event; /internal routes; expired/forged tokens | HTTP codes, response bodies, audit logs | 100% rejected (401/403/404); no data leak; no transfer operation (M11) |
-| E5 | Update and rollback | catalog v1.0.0 → v1.1.0 under 100 req/s, then rollback to v1.0.0 | 5xx errors + latency during switch | 0 5xx errors from switch; rollback without data loss (M13) |
+| E5 | Update and rollback | catalog v1.0.1 → v1.1.0 under 100 req/s, then rollback to v1.0.1; reservation v1.0.0 → v1.1.0 and back | 5xx errors + latency during switch | 0 5xx errors from switch; rollback without data loss (M13) |
 | E6 | Hold expiry and attempts | Hold duration reduced to 30 s; no payment; then declined payments until 3rd attempt | Time until seat FREE, attempt count, pass state, user queue position | Seats free ≤ 15 s after expiry; after 3rd failed attempt → back of queue (M8) |
 | E7 | Availability staleness | Seat purchases + availability query every 500 ms | Δ between state change and reflection in GET /availability | p99 ≤ 5 s (M7) |
 
 **Feasibility notes:**
 - Load generator runs on a second machine whenever possible; shared-host runs recorded with CPU quota.
-- 5,000 test users with pre-generated JWTs (seed script); renewed when expired.
+- 5,000 test users; their JWTs are signed by the generator with the key of auth-service.
 - Real-context features (event stack on dedicated hosts, event settling, M18, M19) not verified in demo.
 - Section 1.6 values are targets; adjusted after smoke test with recorded differences.
+
+---
+
+## 7. As Built: Differences from Version 1.5
+
+Each decision, with its reason, is in [`decisions.md`](decisions.md). Integration of the services: [`integration-inventory.md`](integration-inventory.md).
+
+### 7.1 Changed
+
+| Topic | Version 1.5 | Built | Why |
+|---|---|---|---|
+| User token | Signature not verified in the demo | RS256 verified by every service | E4 and M11 ask for forged tokens to be rejected |
+| Admission messages | Not listed for queue-service | `admission.granted/ended`, `hold.created` | reservation checks the pass without calling queue on the purchase path |
+| Cap of admitted users | Admitted users | Active passes, counted in Redis | The counter cannot drift from the passes |
+| reservation-service | One process per instance | Two API instances and a `reservation-worker` | The consumers and loops took the CPU of the API (E2) |
+| queue-service | 1 instance | 2 instances, one admission worker at a time | One process did not reach the polling load |
+| Call to payment | 1.4 s per attempt | 1.2 s per attempt | Three attempts and their waits must fit in the 5 s of the client |
+| Prices | — | `event.prices_changed`; the price paid is kept per seat | R14 needs the new price in reservation, and refunds the old one |
+| Availability route | Redis and database in each query | Each instance reuses its last answer for 0.5 s | M1 at 1,000 queries per second |
+| Update | v1.0.0 → v1.1.0 | v1.0.1 → v1.1.0, draining the old instances | v1.0.0 lost some requests (`experiment-5-upgrade.md` §4) |
+
+### 7.2 Smaller than planned
+
+| Topic | Planned | Built |
+|---|---|---|
+| Largest venue | 20,000 seats, 6 zones | 5,448 seats (stadium), 1,945 (auditorium), 900 (theater). The load tests use events of 5,000 and 1,000 seats |
+| Events on start | 18 | 3, plus those a manager creates |
+| Load generator | Second machine | Same computer, with a CPU quota |
+| Backup | Daily, to an external volume | `deploy/backup.sh`, run by hand or from a scheduler the operator sets up |
+
+### 7.3 Planned, not implemented
+
+Autoscaling and one event stack per event on its own hosts (ADR-12), the common tickets view and the settling of the event, mTLS between services,
+encryption at rest, distributed tracing, CAPTCHA, rotation of the signing key, and login limits shared between several auth-service instances.
+M18 and M19 belong to the real context and are not verified.

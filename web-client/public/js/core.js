@@ -298,8 +298,6 @@ const TEXT = {
   attempts_exhausted: 'You used the 3 attempts of this turn. You can go back to the queue.',
   admission_not_ready: 'Your turn is still being registered.',
   hold_expired: 'The hold expired and the seats were released.',
-  cancellation_window_closed: 'It is too late to cancel this ticket.',
-  not_ticket_holder: 'Only the holder can cancel a ticket.',
   not_friend: 'You can only assign seats to your friends.',
   friendship_too_recent: 'The friendship is too recent for this sale.',
   duplicate_beneficiary: 'Each seat needs a different person.',

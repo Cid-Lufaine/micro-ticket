@@ -3,7 +3,7 @@
 #   run.sh e1 [repetitions]             E1 a, b, c (with d) and e; SCENARIOS="a b" to choose; FROM_REP=n resumes
 #   run.sh e2 <name> [r] [cap|nocap]    r: reservation instances; nocap: admission without a cap and at 80/s
 #     USERS=n: n × 10 waiting. FROM and TO: window of the analysis. VARIANT: test compose file.
-#   run.sh e2full | e3b | e3d | e6 | e20 (M20: 20 logins/s, USERS × 0,5)
+#   run.sh e2full | e3b | e3c | e3d | e6 | e20 (M20: 20 logins/s, USERS × 0,5)
 #   run.sh e7 [n]                       E7 and catalogue phase of E2, with n catalog instances (RATE=1000 queries per second)
 # E3 a: scripts/verify_h3.sh (slow psp-sim and payment stopped, with the real 120 s).
 set -euo pipefail
@@ -139,13 +139,27 @@ case "${1:-}" in
     done
     sleep 10
     if [ "$1" = e3d ]; then mapfile -t target < <(compose platform ps -q queue-service) # every instance
-    else target=(ticketguard-event-reservation-service-1); fi
+    else mapfile -t target < <(compose event ps -q reservation-service); target=("${target[0]}"); fi # one; its number changes when it is recreated
     echo "$(date +%s.%N) kill -9 ${target[*]}" | tee "$out/fault.txt"
     docker kill "${target[@]}" >/dev/null
     sleep 15
     echo "$(date +%s.%N) start ${target[*]}" | tee -a "$out/fault.txt"
     docker start "${target[@]}" >/dev/null
     finish ;;
+  e3c) # the whole purchase side killed for 20 s while the availability is queried (M10), and time until ready (M9)
+    begin e3c --catalog
+    start -e LOCUST_PROCS=4 -e RATE=200 -e CHANGERS=0 -f e7.py --processes 4 -u 100 -r 100 -t 80s
+    sleep 20
+    mapfile -t target < <(compose event ps -q reservation-db reservation-service reservation-worker event-gateway)
+    [ "${#target[@]}" -ge 5 ] || { echo "Containers of the event stack are missing" >&2; exit 1; }
+    echo "$(date +%s.%N) kill -9 ${target[*]}" | tee "$out/fault.txt"
+    docker kill "${target[@]}" >/dev/null
+    sleep 20
+    echo "$(date +%s.%N) start ${target[*]}" | tee -a "$out/fault.txt"
+    docker start "${target[@]}" >/dev/null
+    until [ "$(docker inspect --format '{{.State.Health.Status}}' "${target[@]}" | sort -u)" = healthy ]; do sleep 0.5; done
+    echo "$(date +%s.%N) ready" | tee -a "$out/fault.txt"
+    finish 5 75 ;;
   e7) # catalogue phase of E2 (M1, M4) and age of the availability (M7)
     compose platform up -d --wait --wait-timeout 120 --scale catalog-service="${2:-2}" catalog-service
     sleep 10 # health checks of the gateway
