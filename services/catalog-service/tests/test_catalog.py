@@ -1,4 +1,5 @@
 """catalog-service against real PostgreSQL and Redis: administration, messages and the public catalogue."""
+import asyncio
 import json
 import os
 import uuid
@@ -18,7 +19,7 @@ from app.availability import AvailabilityCache
 from app.events import EventService
 from app.seed import run as seed, venue_id
 from ticketguard_common.app import create_app
-from ticketguard_common.db import install_db_error_handlers, make_engine, make_sessions, upgrade
+from ticketguard_common.db import install_db_error_handlers, make_engine, make_sessions, migration_check, upgrade
 from ticketguard_common.messaging.envelope import Envelope
 from ticketguard_common.testing import user_token
 
@@ -387,6 +388,32 @@ async def test_old_availability_is_stale_and_the_seat_map_shows_taken_seats(api)
     assert seats["unavailable"] == sorted([first, third])
     _, seats = await receive(3, 0)  # a producer that only sends counts
     assert seats["as_of"] is None and seats["unavailable"] == [third]
+
+
+async def test_a_newer_database_does_not_stop_this_version():
+    """Update and rollback (SAD 4.7): migrations only add, so the previous version serves with the next schema."""
+    migrations = Path(package.__file__).parent / "migrations"
+    engine = make_engine(URL, pool_size=1)
+    check = migration_check(engine, migrations)
+
+    async def revision(value):
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE alembic_version SET version_num = :v"), {"v": value})
+
+    async with engine.connect() as conn:
+        head = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+    try:
+        await check()
+        await revision("9999")
+        await check()
+        await asyncio.to_thread(upgrade, migrations, URL)  # the migration container of a rollback does nothing
+        await check()
+        await revision("0001")  # older than the image: its tables may be missing
+        with pytest.raises(RuntimeError):
+            await check()
+    finally:
+        await revision(head)
+        await engine.dispose()
 
 
 async def test_browsing_survives_without_redis(api):

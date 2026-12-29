@@ -42,21 +42,35 @@ def _config(migrations: Path, url: str = "") -> Config:
     return cfg
 
 
+def _revisions(migrations: Path) -> tuple[str | None, set[str]]:
+    scripts = ScriptDirectory.from_config(_config(migrations))
+    return scripts.get_current_head(), {r.revision for r in scripts.walk_revisions()}
+
+
 def migration_check(engine: AsyncEngine, migrations: Path):
-    """Readiness: base accesible y migrada hasta la última revisión de la imagen."""
-    head = ScriptDirectory.from_config(_config(migrations)).get_current_head()
+    """Readiness: database reachable and migrated at least up to the last revision of this image. A revision that
+    the image does not know is a newer one: migrations only add (SAD 4.7), so the previous version keeps serving
+    during an update and after a rollback."""
+    head, known = _revisions(migrations)
 
     async def check() -> None:
         async with engine.connect() as conn:
             found = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar()
-        if found != head:
-            raise RuntimeError(f"migración {found}, se esperaba {head}")
+        if found is None or (found in known and found != head):
+            raise RuntimeError(f"migration {found}, expected {head}")
 
     return check
 
 
 def upgrade(migrations: Path, url: str) -> None:
-    command.upgrade(_config(migrations, url), "head")
+    """Up to the last revision of the image; nothing if a newer version already migrated the database (rollback)."""
+    engine = create_engine(url, poolclass=pool.NullPool)
+    with engine.connect() as conn:
+        exists = conn.execute(text("SELECT to_regclass('alembic_version')")).scalar()
+        found = conn.execute(text("SELECT version_num FROM alembic_version")).scalar() if exists else None
+    engine.dispose()
+    if found is None or found in _revisions(migrations)[1]:
+        command.upgrade(_config(migrations, url), "head")
 
 
 def run_env(metadata: MetaData) -> None:

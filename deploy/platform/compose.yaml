@@ -274,7 +274,7 @@ services:
 
   # --- catalog-service: 2 stateless instances, its own database and redis-cache (SAD 2.4) ---
   catalog-migrate:
-    image: ticketguard/catalog-service:0.1.0
+    image: ticketguard/catalog-service:${CATALOG_VERSION:-1.0.0}
     build: &catalog-build {context: ../.., dockerfile: services/catalog-service/Dockerfile}
     command: [python, -m, app.migrate]  # migrations and reference data (cities, venues)
     restart: "no"
@@ -291,7 +291,7 @@ services:
 
   catalog-service:
     <<: *service
-    image: ticketguard/catalog-service:0.1.0
+    image: ticketguard/catalog-service:${CATALOG_VERSION:-1.0.0}
     build: *catalog-build
     environment: *catalog-env
     networks: [app, catalog_data]

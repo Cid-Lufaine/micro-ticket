@@ -5,6 +5,7 @@ import socket
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -17,6 +18,9 @@ from .metrics import HTTP_DURATION
 
 log = logging.getLogger("ticketguard.http")
 AsyncFn = Callable[[], Awaitable[None]]
+# `docker exec <container> touch /tmp/draining`: it stops being ready, the gateway sends it no more requests, and it
+# can be stopped without cutting any (scripts/upgrade_rollback.sh).
+DRAINING = Path("/tmp/draining")
 _QUIET = {"/health/live", "/health/ready", "/metrics"}
 
 
@@ -101,6 +105,8 @@ def create_app(service: str, *, log_level: str = "INFO", checks: Sequence[AsyncF
 
     @app.get("/health/ready", include_in_schema=False)
     async def ready():
+        if DRAINING.exists():
+            raise service_unavailable(retry_after=5)
         try:
             async with asyncio.timeout(1.5):
                 for check in checks:
