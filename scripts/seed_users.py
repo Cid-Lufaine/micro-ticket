@@ -25,7 +25,6 @@ from typing import Any
 
 import httpx
 
-import token_stub
 from ticketguard_common.auth import issue_service_token
 
 DEFAULT_TOTAL_USERS = 500
@@ -277,8 +276,18 @@ async def _seed_async(
 
         await asyncio.gather(*(create_account(u) for u in users))
 
+        tokens: dict[str, str] = {}
+
+        async def login(spec: dict[str, Any]) -> None:
+            async with auth_sem:
+                r = await auth.post("/v1/auth/login", json={"email": spec["email"], "password": password})
+            r.raise_for_status()
+            tokens[spec["user_id"]] = r.json()["access_token"]
+
+        await asyncio.gather(*(login(u) for u in users))
+
         async def sync_profile(spec: dict[str, Any]) -> None:
-            headers = {"Authorization": f"Bearer {token_stub.make_token(spec['user_id'], role=spec['role'])}"}
+            headers = {"Authorization": f"Bearer {tokens[spec['user_id']]}"}
             payload = {"name": spec["name"], "phone": spec["phone"], "city": spec["city"]}
             deadline = time.monotonic() + 90.0
             async with profile_sem:
@@ -297,10 +306,9 @@ async def _seed_async(
         adj, pending_requests, external_invitations = build_social_graph(
             users, domain=domain, seed=seed
         )
-        role_by_id = {u["user_id"]: u["role"] for u in users}
 
         async def send_request(sender_id: str, recipient_email: str) -> None:
-            headers = {"Authorization": f"Bearer {token_stub.make_token(sender_id, role=role_by_id[sender_id])}"}
+            headers = {"Authorization": f"Bearer {tokens[sender_id]}"}
             async with profile_sem:
                 r = await profile.post("/v1/friends/requests", json={"email": recipient_email}, headers=headers)
                 if r.status_code not in (202, 409):

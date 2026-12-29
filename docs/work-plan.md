@@ -24,7 +24,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M8 | Ticket cancel button | G6 | Mario | ✅ | 2026-12-28 |
 | M9 | Update and rollback experiment (E5) | G7 | Mario | ⬜ | |
 | M10 | E1–E3 on the integrated stack, plus E7 and catalogue load | G9, G10 | Mario | ⬜ | |
-| M11 | Verify the user token signature | N1 | Mario | 💬 | |
+| M11 | Verify the user token signature | N1 | Mario | ✅ | 2026-12-29 |
 | M12 | `stale` after 30 s; seat states in the public seat map | N3, N6 | Mario | ✅ | 2026-12-29 |
 | M13 | `event_date` must match `starts_at`; paginated manager list | N4, N7 | Mario | ✅ | 2026-12-28 |
 | M14 | Per-IP rate limit at the edge | N5 | Mario | ✅ | 2026-12-29 |

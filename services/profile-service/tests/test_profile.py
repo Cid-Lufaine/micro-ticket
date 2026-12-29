@@ -27,6 +27,7 @@ from app.services.profile_service import create_profile_from_event, on_user_regi
 from ticketguard_common.db import upgrade
 from ticketguard_common.messaging.envelope import Envelope
 from ticketguard_common.messaging.sql import SqlProcessor
+from ticketguard_common.testing import user_token
 
 TEST_DB_URL = os.environ["TEST_DB_URL"]
 
@@ -40,8 +41,7 @@ VALIDATORS = {s["title"]: Draft202012Validator(s, registry=REGISTRY, format_chec
 
 
 def bearer(user_id: uuid.UUID) -> dict:
-    claims = {"sub": str(user_id), "role": "user", "verified": True, "exp": time.time() + 600}
-    return {"Authorization": "Bearer " + jwt.encode(claims, "signature-not-verified-in-the-demo", "HS256")}
+    return {"Authorization": "Bearer " + user_token(str(user_id))}
 
 
 USER_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")

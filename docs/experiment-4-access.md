@@ -90,5 +90,6 @@ Post-attack integrity checks also confirmed that:
   - Role checks (`role == "manager"`) returning `403 forbidden` on `/v1/manager/*`, and holder-vs-payer separation (`403 not_ticket_holder`) on ticket cancellation (R12).
   - Signed HS256 service-to-service tokens (`aud`, `scope`, `exp`) for `/internal/v1/payments` and `/internal/v1/accounts`, plus gateway isolation so `/internal/*` is unreachable from outside.
   - Database-per-service isolation on private Docker networks with zero published database ports.
-- **Demo trade-off / planned for production (SAD §4.5):**
-  - Downstream services (`profile`, `catalog`, `queue`, `reservation`) currently read user JWT claims without verifying the RS256 signature locally so load tests can mint synthetic tokens (`scripts/token_stub.py`); `auth-service` always verifies its own RS256 signature. In a production deployment, signature verification against `auth-service`'s JWKS would be enabled in `ticketguard_common.auth.current_user` (or enforced centrally at `api-gateway`).
+  - RS256 signature verification in every service (M11, 2026-12-29). The script now also sends tokens with a changed
+    payload, signed with another secret and unsigned to three services: 9 more checks, all `401 unauthorized`.
+- **Planned (SAD §4.5):** mTLS between services and encryption at rest.

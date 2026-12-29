@@ -1,21 +1,35 @@
-"""Stub de auth-service: genera JWT de prueba. La firma no se verifica en la demo (SAD 4.5).
+"""Tokens of invented users for the load tests and the stubs, signed with auth-service's real key (M11).
 
   bash scripts/run.sh token --user user-0001
   bash scripts/run.sh token --user <uuid> --unverified | --expired | --role manager
+
+The key comes in TOKEN_SIGNING_KEY ("kid:base64 of the PEM"), which scripts/signing-key.sh reads from auth-db.
 """
 import argparse
+import base64
+import functools
+import os
+import sys
 import time
 import uuid
 
 import jwt
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
 from stubkit import stable_id
+from ticketguard_common.auth import ISSUER
 
-KEY = "clave-publica-de-demostracion-sin-valor"  # no es un secreto: nadie la verifica
+
+@functools.cache
+def signing_key():
+    kid, _, pem = os.environ.get("TOKEN_SIGNING_KEY", "").partition(":")
+    if not pem:
+        sys.exit("TOKEN_SIGNING_KEY is missing: start this through scripts/run.sh or tests/load/run.sh")
+    return kid, load_pem_private_key(base64.b64decode(pem), password=None)
 
 
 def user_id(value: str) -> str:
-    """Acepta un UUID o un nombre del seed (user-0001, manager-1, unverified-1)."""
+    """Accepts a UUID or a name of the seed (user-0001, manager-1, unverified-1)."""
     try:
         return str(uuid.UUID(value))
     except ValueError:
@@ -24,16 +38,17 @@ def user_id(value: str) -> str:
 
 def make_token(user: str, *, role: str = "user", verified: bool = True,
                ttl_sec: int = 43_200) -> str:
+    kid, key = signing_key()
     now = int(time.time())
-    return jwt.encode({"user_id": user, "role": role, "verified": verified, "iat": now,
-                       "exp": now + ttl_sec}, KEY, algorithm="HS256")
+    return jwt.encode({"iss": ISSUER, "sub": user, "user_id": user, "role": role, "verified": verified, "iat": now,
+                       "exp": now + ttl_sec}, key, algorithm="RS256", headers={"kid": kid})
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="token")
-    parser.add_argument("--user", required=True, help="UUID o nombre del seed")
+    parser.add_argument("--user", required=True, help="UUID or name of the seed")
     parser.add_argument("--role", choices=["user", "manager"], default="user")
-    parser.add_argument("--ttl", type=int, default=43_200, help="segundos (12 h)")
+    parser.add_argument("--ttl", type=int, default=43_200, help="seconds (12 h)")
     parser.add_argument("--unverified", action="store_true")
     parser.add_argument("--expired", action="store_true")
     args = parser.parse_args()

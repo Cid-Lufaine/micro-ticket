@@ -158,6 +158,7 @@ services:
     build: {context: ../.., dockerfile: services/queue-service/Dockerfile}
     environment:
       REDIS_URL: redis://:${REDIS_QUEUE_PASSWORD:?}@redis-queue:6379/0
+      JWKS_URL: http://auth-service:8000/.well-known/jwks.json
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
       QUEUE_OPENS_BEFORE_SALE_MIN: ${QUEUE_OPENS_BEFORE_SALE_MIN:-15}
       ADMISSION_RATE_PER_SEC: ${ADMISSION_RATE_PER_SEC:-50}
@@ -249,7 +250,7 @@ services:
     image: ticketguard/auth-service:0.1.0
     build: *auth-build
     environment: *auth-env
-    networks: [app, auth_data]
+    networks: [app, link, auth_data]  # link: reservation reads its public keys
     mem_limit: 384m
     depends_on:
       auth-migrate: {condition: service_completed_successfully}
@@ -281,6 +282,7 @@ services:
     environment: &catalog-env
       DATABASE_URL: postgresql+psycopg://${CATALOG_DB_USER:?}:${CATALOG_DB_PASSWORD:?}@catalog-db:5432/catalog
       REDIS_URL: redis://:${REDIS_CACHE_PASSWORD:?}@redis-cache:6379/0
+      JWKS_URL: http://auth-service:8000/.well-known/jwks.json
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     networks: [catalog_data]
@@ -356,6 +358,7 @@ services:
     healthcheck: {disable: true}
     environment: &profile-env
       DATABASE_URL: postgresql+psycopg://${PROFILE_DB_USER:?}:${PROFILE_DB_PASSWORD:?}@profile-db:5432/profile
+      JWKS_URL: http://auth-service:8000/.well-known/jwks.json
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     networks: [profile_data]
@@ -438,6 +441,7 @@ services:
       SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?}
       ADMISSION_RATE_PER_SEC: ${ADMISSION_RATE_PER_SEC:-50}
       ADMISSION_CAP_ACTIVE_PASSES: ${ADMISSION_CAP_ACTIVE_PASSES:-1000}
+      TOKEN_SIGNING_KEY: ${TOKEN_SIGNING_KEY:-}  # scripts/signing-key.sh
       AUTH_URL: http://auth-service:8000
       CATALOG_URL: http://catalog-service:8000
       PROFILE_URL: http://profile-service:8000
@@ -450,6 +454,7 @@ services:
     image: ticketguard/load:0.1.0
     build: {context: ../.., dockerfile: tests/load/Dockerfile}
     environment:
+      TOKEN_SIGNING_KEY: ${TOKEN_SIGNING_KEY:-}  # scripts/signing-key.sh
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?}:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
     volumes: ["../../scripts:/scripts:ro", "../../contracts:/contracts:ro", "../../tests/load:/load"]
     networks: [edge, app]

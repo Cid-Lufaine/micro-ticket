@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
+source scripts/signing-key.sh
 id="logs-$(date +%s)-$RANDOM"
 port=$(sed -n 's/^GRAFANA_PORT=//p' .env | tr -d '\r')
 docker compose --progress quiet --env-file .env -f deploy/platform/compose.yaml --profile tools \

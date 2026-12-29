@@ -9,6 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export MSYS_NO_PATHCONV=1 LOAD_CPUS="${LOAD_CPUS:-4}"
 export EDGE_RATE_PER_SEC=0 # every simulated user comes from the generator's address: no per-IP limit (M14)
+source scripts/signing-key.sh # tokens of the simulated users
 VARIANT="${VARIANT:-}" # tests/load/variants/<variante>.{platform,event}.yaml, solo para probar (E2)
 ISOLATED=1
 compose() {

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -6,6 +7,7 @@ from typing import Annotated
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import Depends, Header
 from fastapi.testclient import TestClient
 
@@ -14,15 +16,19 @@ from ticketguard_common.auth import (CurrentUser, VerifiedUser, issue_service_to
                                      require_service_scope)
 from ticketguard_common.errors import ProblemError
 from ticketguard_common.logs import JsonFormatter, user_hash
+from ticketguard_common import auth
+from ticketguard_common.testing import KID, user_token
 
 SECRET = "secreto-de-prueba-de-al-menos-32-bytes"
 UID = str(uuid.uuid4())
 
 
 def token(**over):
-    claims = {"user_id": UID, "role": "user", "verified": True,
-              "exp": int(time.time()) + 60, **over}
-    return jwt.encode({k: v for k, v in claims.items() if v is not None}, "x" * 32, algorithm="HS256")
+    return user_token(over.pop("user_id", UID), **over)
+
+
+OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+CLAIMS = {"iss": "ticketguard-auth", "user_id": UID, "role": "manager", "verified": True, "exp": int(time.time()) + 600}
 
 
 def bearer(value):
@@ -94,6 +100,9 @@ def test_usuario_valido_por_user_id_o_sub(client):
     {}, {"Authorization": "Basic abc"}, bearer("basura"), bearer(token(exp=1)),
     bearer(token(exp=None)), bearer(token(user_id="no-uuid")), bearer(token(user_id=None)),
     bearer(token(role=None)), bearer(token(role="root")), service(),
+    bearer(token(key=OTHER_KEY)), bearer(token(kid="unknown")), bearer(token(iss="someone-else")), bearer(token(iss=None)),
+    bearer(jwt.encode(CLAIMS, "x" * 32, algorithm="HS256", headers={"kid": KID})),
+    bearer(jwt.encode(CLAIMS, None, algorithm="none", headers={"kid": KID})),
 ])
 def test_token_de_usuario_invalido(client, headers):
     r = client.get("/me", headers=headers)
@@ -105,6 +114,39 @@ def test_token_de_usuario_invalido(client, headers):
 def test_cuenta_no_verificada(client, value):
     r = client.get("/verified", headers=bearer(token(verified=value)))
     assert_problem(r, 403, "account_not_verified")
+
+
+async def test_public_keys_are_cached_and_read_again(monkeypatch):
+    jwks = {"keys": [jwt.algorithms.RSAAlgorithm.to_jwk(OTHER_KEY.public_key(), as_dict=True)
+                     | {"kid": "k1", "alg": "RS256"}]}
+    reads, down = [], False
+
+    def download(self):
+        reads.append(1)
+        if down:
+            raise OSError("auth-service is down")
+        return jwks
+
+    monkeypatch.setattr(auth.KeySet, "_download", download)
+    keys = auth.KeySet("http://auth", max_age_sec=0.05, cooldown_sec=0.1)
+    down = True
+    with pytest.raises(ProblemError) as e:  # never read: it is not the user's fault
+        await keys.get("k1")
+    assert e.value.status == 503
+    down = False
+    await asyncio.sleep(0.11)
+    assert all(await asyncio.gather(*(keys.get("k1") for _ in range(20)))) and len(reads) == 2
+    for _ in range(20):  # invented keys do not cause one read each
+        assert await keys.get("invented") is None
+    assert len(reads) == 2
+    down = True
+    await asyncio.sleep(0.11)
+    assert await keys.get("k1") is not None  # old: read again in the background, still valid meanwhile
+    await asyncio.sleep(0.05)
+    assert len(reads) == 3 and await keys.get("k1") is not None  # auth-service down: sales go on
+    jwks["keys"][0]["kid"], down = "k2", False
+    await asyncio.sleep(0.11)
+    assert await keys.get("k2") is not None and await keys.get("k1") is None  # rotation
 
 
 def test_token_de_servicio(client):
