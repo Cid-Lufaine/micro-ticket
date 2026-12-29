@@ -47,7 +47,7 @@ def make_token(user: str, *, role: str = "user", verified: bool = True,
 def main() -> None:
     parser = argparse.ArgumentParser(prog="token")
     parser.add_argument("--user", required=True, help="UUID or name of the seed")
-    parser.add_argument("--role", choices=["user", "manager"], default="user")
+    parser.add_argument("--role", choices=["user", "artist", "manager"], default="user")
     parser.add_argument("--ttl", type=int, default=43_200, help="seconds (12 h)")
     parser.add_argument("--unverified", action="store_true")
     parser.add_argument("--expired", action="store_true")

@@ -96,6 +96,8 @@ async def request_friendship(
     - Sender must have < 50 friends (R4).
     - Max `friend_requests_daily_limit` (5) requests per rolling 24 hours (429).
     - Max 1 request per recipient_email per rolling 24 hours regardless of status (pending/rejected/accepted/expired).
+    - After those 24 hours asking again always counts, also when the old request is still unanswered (it is renewed):
+      otherwise the count would tell a pending request from a rejected one.
     - Never reveals whether the target account exists, received the request, or rejected it.
     Returns the sender's updated daily_sent count.
     """
@@ -125,32 +127,32 @@ async def request_friendship(
         return sent_today
 
     cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
-    already_sent = await db.scalar(
-        select(FriendRequest.request_id).where(
+    latest = await db.scalar(
+        select(FriendRequest).where(
             FriendRequest.sender_id == sender_id,
             func.lower(FriendRequest.recipient_email) == normalized_email,
-            or_(
-                FriendRequest.status == "pending",
-                FriendRequest.created_at >= cutoff,
-            ),
-        ).limit(1)
+        ).order_by(FriendRequest.created_at.desc()).limit(1).with_for_update()
     )
-    if already_sent is not None:
+    if latest is not None and latest.created_at >= cutoff:
         return sent_today
 
     if recipient_id and await _friendship_exists(db, sender_id, recipient_id):
         return sent_today
 
-    db.add(
-        FriendRequest(
-            sender_id=sender_id,
-            recipient_email=normalized_email,
-            recipient_id=recipient_id,
-            status="pending",
-            expires_at=datetime.now(timezone.utc)
-            + timedelta(days=settings.friend_request_expire_days),
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(days=settings.friend_request_expire_days)
+    if latest is not None and latest.status == "pending":  # unanswered, maybe already expired
+        latest.created_at, latest.expires_at, latest.recipient_id = now, expires_at, recipient_id
+    else:
+        db.add(
+            FriendRequest(
+                sender_id=sender_id,
+                recipient_email=normalized_email,
+                recipient_id=recipient_id,
+                status="pending",
+                expires_at=expires_at,
+            )
         )
-    )
     await db.commit()
 
     if not recipient_id:

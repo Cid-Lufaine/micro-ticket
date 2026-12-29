@@ -11,8 +11,8 @@ from ticketguard_common.app import create_app
 from ticketguard_common.testing import user_token
 
 
-def auth(user, verified=True):
-    return {"Authorization": f"Bearer {user_token(user, verified=verified)}"}
+def auth(user, verified=True, role="user"):
+    return {"Authorization": f"Bearer {user_token(user, verified=verified, role=role)}"}
 
 
 def client(store):
@@ -59,6 +59,18 @@ async def test_http_flow(make):
         assert (await http.delete(mine, headers=auth(user))).status_code == 204
         final = (await http.get(mine, headers=auth(user))).json()
         assert (final["status"], final["ended_reason"]) == ("DONE", "LEFT")
+
+
+@pytest.mark.parametrize("role", ["artist", "manager"])
+async def test_only_user_accounts_can_queue(make, role):
+    q = make()
+    await q.publish()
+    user = str(uuid.uuid4())
+    url = f"/v1/queues/{q.event}/entries"
+    async with client(q.store) as http:
+        for method, path in (("POST", url), ("GET", f"{url}/{uuid.uuid4()}"), ("DELETE", f"{url}/{uuid.uuid4()}")):
+            r = await http.request(method, path, headers=auth(user, role=role))
+            assert (r.status_code, r.json()["code"]) == (403, "forbidden")
 
 
 async def test_errors(make):

@@ -136,6 +136,8 @@ already accepted goes on and does not count for the cap until it ends.
 | M21 (Mario, 2026-12-29): the names people read. Numbered sections take a letter for the floor (`101` is "Section A01", `301` is "Section C01"; `name` in the catalogue) and rows are shown as letters (`R05` is row E; the web client does it). `zone_id`, `row_id` and `seat_id` do not change, so tickets already sold and events already published stay valid. The theater and the auditorium keep their words ("Stalls", "Mezzanine left") | Names only, no contract change |
 | K10 (mike, 2026-12-29, PR #6): `POST /v1/friends/requests/{requestId}:reject` (only the recipient, 204; anyone else or an answered request, 404). The sender is not told and may ask again | Contract, additive |
 | K10 (mike, 2026-12-29, PR #6): joining the queue answers `409 already_has_ticket` to whoever already paid for a purchase in the event. Same rule as reservation (one paid purchase per person and event, also after cancelling its tickets), told before waiting. Someone who only holds a ticket paid by a friend can still join | Contract, additive (the code existed) |
+| K11 (mike, 2026-12-29, PR #7): role `artist` (token, `user.registered`, accounts of the seeder), with the permissions of `manager`. Artists and managers get `403 forbidden` in the queue, in the purchase routes of reservation and in `/v1/friends` (SAD R17) | Correction, enum widened |
+| K12 (mike, 2026-12-29, PR #7): `POST /v1/friends/requests` answers `429 daily_request_limit_reached` after 5 requests in 24 h, and one per recipient in 24 h; repeating it gives the same 202. New fields `daily_sent` and `daily_limit` (SAD R18) | Additive |
 
 ## Implementation decisions
 
@@ -313,6 +315,9 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   `seed_events_tickets.py`. The exception is `seeder event` without `--occupied`, because the e2e tests choose fixed seats. An event that a
   manager creates in the web console starts empty: the console never sends `blocked_seats` (a test of catalog checks that
   without them every seat goes on sale). The real events of the final version will be created that way.
+- **IMP-52. What a friend request reveals.** Nothing about the recipient: the 202 and `daily_sent` are the same if the request is
+  unanswered, expired or rejected. So, after 24 h, asking again always counts: an unanswered request is renewed (same row, new dates)
+  and a rejected one is created again.
 - **IMP-51. Demo users through the services.** The seeder creates the accounts, profiles and requests with the APIs of auth and profile.
   Only the friendships are written by profile-service itself (`profile-demo-seed`), because through the API they would be dated now:
   `friends` are 30 days old and `recent_friends` 4 hours, so that R4 can be seen working. The recent ones become valid

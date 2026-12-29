@@ -34,6 +34,7 @@ The platform answers the scalping problem with three mechanisms:
 |-------|-------------|-----------------|
 | Visitor | Browses catalogue, events, prices and availability | No |
 | User | Verified visitor: joins queue, selects/pays seats, manages friends, views/cancels tickets | Yes (email verified) |
+| Artist | Offers their own concerts, with the same permissions as a manager. Cannot buy or have friends (R17) | Yes, role artist |
 | Manager | Creates events (own only): pause/resume sales, change zone prices, cancel event with 100% refund, view sales totals. Cannot close a sale | Yes, role manager |
 | Operator | Reads metrics and logs | Local access only |
 
@@ -85,6 +86,8 @@ The platform answers the scalping problem with three mechanisms:
 | R14 | Prices only changeable while PAUSED or DRAFT; pausing only until 48 h before event | catalog, reservation |
 | R15 | Manager can cancel own event: queue closes, holds released, all sold tickets fully refunded | catalog, reservation, payment |
 | R16 | No ticket is sold once the event has started: the sale closes by itself at `starts_at`, a hold never outlives it, and a started event cannot be created, published or resumed. A payment already under way finishes | reservation (decides), catalog (closes the sale) |
+| R17 | Only user accounts buy tickets and have friends; artists and managers only offer and administer events (403) | queue, reservation, profile |
+| R18 | At most 5 friend requests in 24 h, and one per recipient; the answer never tells whether the account exists or rejected it | profile |
 
 **Event sale states:** `DRAFT → ON_SALE ⇄ PAUSED → CANCELLED`; `CLOSED` set automatically when the event starts (R16); sold out is derived from availability.
 
@@ -437,8 +440,9 @@ All public and internal APIs are HTTP/JSON, specified in OpenAPI 3.1 (`contracts
 | PATCH /v1/profile/me | user | Changes name, phone or city |
 | GET /v1/friends | user | Own friends with friendship date (paginated) |
 | GET /v1/friends/requests | user | Pending requests received |
-| POST /v1/friends/requests | user | Requests friendship by email (always 202) |
+| POST /v1/friends/requests | user | Requests friendship by email (202 whatever the recipient; 429 after 5 in 24 h, R18) |
 | POST /v1/friends/requests/{id}:accept | Receiving user | Accepts; publishes friendship.created |
+| POST /v1/friends/requests/{id}:reject | Receiving user | Rejects; the sender is not told |
 | DELETE /v1/friends/{userId} | user | Removes friendship; publishes friendship.removed |
 
 **queue-service:**
@@ -551,14 +555,15 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 
 ### 3.5 Permission Matrix
 
-| Resource | Visitor | User | Manager | Service |
+| Resource | Visitor | User | Artist / Manager | Service |
 |---------|---------|------|---------|---------|
 | Catalogue and availability | Read | Read | Read | — |
 | Virtual queue | — | Own only | — | — |
 | Hold and order | — | Own only (404 otherwise) | — | — |
 | Ticket | — | View if holder/payer; cancel only if holder | — | — |
 | Account and password | — | Own only | Own only | — |
-| Friends and profile | — | Own only | Own only | — |
+| Profile | — | Own only | Own only | — |
+| Friends | — | Own only | — (403) | — |
 | Create events | — | — | Yes (becomes owner) | — |
 | Pause/resume/prices/cancel/totals | — | — | Owner only (404 for another manager; 403 for user) | — |
 | Payments and refunds | — | — | — | Service token only |

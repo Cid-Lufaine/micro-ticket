@@ -113,6 +113,7 @@ only lets friends of at least 24 h before the sale be chosen. **Every account us
 | `ana@`, `bruno@`, `carla@`, `diego@`, `elena@`, `fabian@ticketguard.test` | Group 1: all friends with each other |
 | `gabriela@`, `hugo@`, `irene@`, `javier@`, `karla@`, `luis@ticketguard.test` | Group 2: all friends with each other |
 | `manager@ticketguard.test` | `manager` role: owns the events and can administer them (`/v1/manager/events`) |
+| `queen@`, `daft.punk@ticketguard.test` and other bands | `artist` role: offer their own concerts. Like the manager, they cannot buy or have friends |
 | `unverified@ticketguard.test` | Unverified: cannot join a queue (R2) |
 
 | Event | Genre | City | Venue | Sale |
