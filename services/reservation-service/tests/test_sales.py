@@ -1,16 +1,13 @@
 """GET /v1/manager/events/{id}/sales (UC20): free, held and sold seats and revenue per zone, for the owner."""
-import time
-
-import jwt
-
 from conftest import uid
 from test_checkout import S, problem
 from test_prices import reprice
 from test_ticket_cancel import cancel
+from ticketguard_common.testing import user_token
 
 
 async def sales(e, user, role="manager", event=None, header=None):
-    token = jwt.encode({"sub": user, "role": role, "verified": True, "exp": time.time() + 600}, "k" * 32)
+    token = user_token(user, role=role)
     return await next(e._next).get(f"/v1/manager/events/{event or e.id}/sales", headers={
         "Authorization": f"Bearer {token}", "X-Event-ID": header or event or e.id})
 

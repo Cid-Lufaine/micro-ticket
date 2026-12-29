@@ -14,10 +14,11 @@ case "${1:-}" in
   verify-h1) cmd=(python verify_h1.py) ;;
   verify-h2) cmd=(python verify_h2.py) ;;
   verify-h3) cmd=(python verify_h3.py) ;;
-  test) cmd=(python -m pytest -q -p no:cacheprovider tests) ;;
+  test) cmd=(python -m pytest -q -p no:cacheprovider -o asyncio_mode=auto tests) ;;
   *) echo "Uso: $0 <seed|seeder|catalog|profile|token|test|psp|verify-h1|verify-h2|verify-h3> [argumentos]" >&2; exit 2 ;;
 esac
 shift
+source scripts/signing-key.sh
 compose=(docker compose --progress quiet --env-file .env -f deploy/platform/compose.yaml --profile tools)
 "${compose[@]}" build -q tools >&2
 exec "${compose[@]}" run --rm -T --no-deps tools "${cmd[@]}" "$@"

@@ -1,13 +1,11 @@
 """catalog-service against real PostgreSQL and Redis: administration, messages and the public catalogue."""
 import json
 import os
-import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
-import jwt
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 from redis.asyncio import Redis
@@ -22,6 +20,7 @@ from app.seed import run as seed, venue_id
 from ticketguard_common.app import create_app
 from ticketguard_common.db import install_db_error_handlers, make_engine, make_sessions, upgrade
 from ticketguard_common.messaging.envelope import Envelope
+from ticketguard_common.testing import user_token
 
 URL, REDIS_URL = os.environ["TEST_DB_URL"], os.environ["TEST_REDIS_URL"]
 SCHEMAS = [json.loads(p.read_text(encoding="utf-8")) for p in Path("/contracts/events").glob("*.json")]
@@ -33,8 +32,7 @@ AUDITORIUM = venue_id("MTY", "Citibanamex Auditorium")
 
 
 def token(role="manager", user=None):
-    claims = {"sub": user or str(uuid.uuid4()), "role": role, "verified": True, "exp": time.time() + 600}
-    return {"Authorization": "Bearer " + jwt.encode(claims, "signature-not-verified-in-the-demo-x", algorithm="HS256")}
+    return {"Authorization": "Bearer " + user_token(user or str(uuid.uuid4()), role=role)}
 
 
 @pytest.fixture(scope="session", autouse=True)

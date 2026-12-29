@@ -2,14 +2,12 @@ import asyncio
 import json
 import os
 import secrets
-import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from itertools import cycle
 from pathlib import Path
 
 import httpx
-import jwt
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
@@ -34,6 +32,7 @@ from ticketguard_common.app import create_app
 from ticketguard_common.db import install_db_error_handlers, make_engine, make_sessions, upgrade
 from ticketguard_common.messaging.envelope import Envelope
 from ticketguard_common.messaging.sql import SqlProcessor
+from ticketguard_common.testing import user_token
 
 URL = os.environ["TEST_DB_URL"]
 SECRET = os.environ["SERVICE_TOKEN_SECRET"]
@@ -129,8 +128,7 @@ class Event:
         return out
 
     def headers(self, user, key=None, pass_id=None, event=None, verified=True):
-        token = jwt.encode({"user_id": user, "role": "user", "verified": verified,
-                            "exp": time.time() + 600}, "k" * 32, algorithm="HS256")
+        token = user_token(user, verified=verified)
         h = {"Authorization": f"Bearer {token}", "X-Event-ID": event or self.id}
         if pass_id:
             h["X-Admission-Pass"] = pass_id

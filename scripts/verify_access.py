@@ -3,7 +3,7 @@
 Run via: bash scripts/verify_access.sh
 
 Exercises every access-control boundary through api-gateway (HTTP -> api-gateway -> event-gateway / services):
-  A. Unauthenticated requests on protected routes -> 401 unauthorized
+  A. Unauthenticated requests on protected routes -> 401 unauthorized; the same for forged tokens (A2, M11)
   B. Another user reading, cancelling or checking out an active hold -> 404 not_found
   C. Another user reading an order or cancelling a ticket -> 404 not_found;
      payer (not holder) cancelling a gifted ticket (R12) -> 403 not_ticket_holder
@@ -14,12 +14,15 @@ Exercises every access-control boundary through api-gateway (HTTP -> api-gateway
 """
 from __future__ import annotations
 
+import base64
+import json
 import os
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import jwt
 
 from stubkit import iso
 from ticketguard_common.auth import issue_service_token
@@ -98,7 +101,7 @@ def create_published_event(gw: httpx.Client, mgr_token: str) -> tuple[str, str]:
             "venue_id": theater["id"],
             "title": f"Access Check {uuid.uuid4().hex[:6]}",
             "genre": "rock",
-            "event_date": starts.date().isoformat(),
+            "event_date": (starts - timedelta(hours=6)).date().isoformat(),
             "starts_at": iso(starts),
             "sale_opens_at": iso(now - timedelta(seconds=5)),
             "queue_opens_at": iso(now - timedelta(seconds=10)),
@@ -200,6 +203,17 @@ def main() -> None:
             # A. Unauthenticated requests -> 401 unauthorized
             for path in ("/v1/profile/me", "/v1/friends", "/v1/tickets?role=holder", "/v1/manager/events"):
                 assert_denied(f"Unauthenticated GET {path}", gw.get(path), 401, "unauthorized")
+
+            # A2. Tokens not signed by auth-service -> 401 (M11)
+            head, payload, signature = ana_tok.split(".")
+            claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+            other = base64.urlsafe_b64encode(json.dumps(claims | {"role": "manager"}).encode()).decode().rstrip("=")
+            for what, forged in (("payload changed to manager", f"{head}.{other}.{signature}"),
+                                 ("signed with another secret", jwt.encode(claims, "x" * 32, algorithm="HS256")),
+                                 ("unsigned", jwt.encode(claims, None, algorithm="none"))):
+                for path in ("/v1/profile/me", "/v1/manager/events", "/v1/tickets?role=holder"):
+                    assert_denied(f"Forged token ({what}) GET {path}", gw.get(path, headers=bearer(forged)),
+                                  401, "unauthorized")
 
             # B. Another user's active hold -> 404 not_found
             hold1 = create_hold(gw, event_id, ana_tok, ana_pass,

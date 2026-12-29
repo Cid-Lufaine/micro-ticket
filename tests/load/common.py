@@ -10,16 +10,16 @@ import time
 import uuid
 
 import gevent
-import jwt
 from geventhttpclient.response import HTTPParseError
 from locust import FastHttpUser, events
+
+from token_stub import make_token
 
 OUT = os.environ.get("OUT", "/load/results/manual")
 with open("/load/results/run/event.json") as f:
     EVENT = json.load(f)
 ID, ROWS = EVENT["event_id"], EVENT["rows"]
 QUEUE = f"/v1/queues/{ID}/entries"
-KEY = "clave-publica-de-demostracion-sin-valor"  # nadie la verifica (SAD 4.5)
 os.makedirs(OUT, exist_ok=True)
 _file = None
 
@@ -48,10 +48,7 @@ class Account:
 
     def __init__(self, client, user=None):
         self.client, self.user = client, user or str(uuid.uuid4())
-        now = int(time.time())
-        token = jwt.encode({"user_id": self.user, "role": "user", "verified": True, "iat": now,
-                            "exp": now + 43_200}, KEY, algorithm="HS256")
-        self.auth = {"Authorization": f"Bearer {token}"}
+        self.auth = {"Authorization": f"Bearer {make_token(self.user)}"}
         self.entry = None
 
     def call(self, *args, **kwargs):

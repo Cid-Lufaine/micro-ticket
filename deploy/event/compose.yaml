@@ -95,7 +95,7 @@ services:
     <<: *service
     image: ticketguard/reservation-service:0.1.0
     build: *build
-    environment: {<<: *env, ROLE: api}
+    environment: {<<: *env, ROLE: api, JWKS_URL: "http://auth-service:8000/.well-known/jwks.json"}
     networks: [event, link, reservation_data]
     mem_limit: 384m
     deploy: {replicas: 2}

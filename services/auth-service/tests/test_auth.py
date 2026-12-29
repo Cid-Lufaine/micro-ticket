@@ -23,6 +23,7 @@ from app.passwords import Passwords
 from app.settings import Settings
 from app.tokens import Signer
 from ticketguard_common.app import create_app
+from ticketguard_common import auth as common_auth
 from ticketguard_common.auth import current_user, issue_service_token, verified_user
 from ticketguard_common.db import install_db_error_handlers, make_engine, make_sessions, upgrade
 from ticketguard_common.errors import ProblemError
@@ -172,8 +173,9 @@ async def test_login_emite_jwt_rs256_verificable_con_el_jwks(make):
     assert claims["sub"] == claims["user_id"] == tokens["user"]["user_id"]
     assert claims["role"] == "user" and claims["verified"] is True
     assert 895 <= claims["exp"] - time.time() <= 900
-    # queue y reservation leen el mismo token sin verificar la firma (SAD 4.5).
-    user = current_user(f"Bearer {tokens['access_token']}")
+    # The other services verify the same token with the published key (M11).
+    common_auth.keys.load(jwks)
+    user = await current_user(f"Bearer {tokens['access_token']}")
     assert verified_user(user).user_id == tokens["user"]["user_id"]
 
 
@@ -353,8 +355,9 @@ async def test_ruta_interna_crea_manager_y_cuenta_sin_verificar(make):
     claims = jwt.decode(tokens["access_token"], options={"verify_signature": False})
     assert claims["verified"] is False and claims["role"] == "user"
     # R2: queue y reservation rechazan la cuenta sin verificar.
+    common_auth.keys.load((await api.http.get("/.well-known/jwks.json")).json())
     with pytest.raises(ProblemError) as err:
-        verified_user(current_user(f"Bearer {tokens['access_token']}"))
+        verified_user(await current_user(f"Bearer {tokens['access_token']}"))
     assert err.value.code == "account_not_verified"
     # No se puede pedir el rol por la ruta pública.
     r = await api.http.post("/v1/auth/register", json=body | {"email": email()})

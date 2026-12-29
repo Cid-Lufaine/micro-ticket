@@ -13,6 +13,7 @@ import seeder  # noqa: E402
 import seed  # noqa: E402
 import stubkit  # noqa: E402
 import token_stub  # noqa: E402
+from ticketguard_common import testing  # noqa: E402
 from ticketguard_common.auth import current_user  # noqa: E402
 from ticketguard_common.errors import ProblemError  # noqa: E402
 
@@ -93,14 +94,15 @@ def test_un_mensaje_fuera_de_contrato_no_se_construye():
         stubkit.message("event.status_changed", "catalog-service", {"event_id": "x"})
 
 
-def test_tokens_los_acepta_la_libreria():
+async def test_the_library_accepts_the_stub_tokens(monkeypatch):
+    monkeypatch.setattr(token_stub, "signing_key", lambda: (testing.KID, testing._key))
     uid = token_stub.user_id("user-0001")
-    user = current_user(f"Bearer {token_stub.make_token(uid)}")
+    user = await current_user(f"Bearer {token_stub.make_token(uid)}")
     assert (user.user_id, user.role, user.verified) == (uid, "user", True)
-    assert not current_user(f"Bearer {token_stub.make_token(uid, verified=False)}").verified
-    assert current_user(f"Bearer {token_stub.make_token(uid, role='manager')}").role == "manager"
+    assert not (await current_user(f"Bearer {token_stub.make_token(uid, verified=False)}")).verified
+    assert (await current_user(f"Bearer {token_stub.make_token(uid, role='manager')}")).role == "manager"
     with pytest.raises(ProblemError):
-        current_user(f"Bearer {token_stub.make_token(uid, ttl_sec=-60)}")
+        await current_user(f"Bearer {token_stub.make_token(uid, ttl_sec=-60)}")
 
 
 def test_seeder_demo_events_and_readable_emails():

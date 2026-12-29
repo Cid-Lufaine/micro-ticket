@@ -1151,7 +1151,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: 'Claims: user_id (o sub), role, verified, exp. La firma no se verifica en la demo (4.5).'
+      description: 'Signed by auth-service (RS256, key in /.well-known/jwks.json). Claims: iss, user_id (or sub), role, verified, exp.'
     serviceToken:
       type: http
       scheme: bearer

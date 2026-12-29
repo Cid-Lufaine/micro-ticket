@@ -1,21 +1,18 @@
 """API por HTTP contra Redis real."""
-import time
 import uuid
 
 import httpx
-import jwt
 import pytest
 from redis.asyncio import Redis
 
 from app.api import install_api, poll_after
 from app.store import QueueStore
 from ticketguard_common.app import create_app
+from ticketguard_common.testing import user_token
 
 
 def auth(user, verified=True):
-    token = jwt.encode({"user_id": user, "role": "user", "verified": verified,
-                        "exp": time.time() + 60}, "k" * 32, algorithm="HS256")
-    return {"Authorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {user_token(user, verified=verified)}"}
 
 
 def client(store):
