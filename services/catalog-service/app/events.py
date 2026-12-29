@@ -313,7 +313,7 @@ class EventService:
     # --- public reads -------------------------------------------------------------------
     async def listing(self, city: str | None, limit: int, cursor: tuple[datetime, uuid.UUID] | None,
                       genre: str | None = None, venue_class: str | None = None,
-                      first: date | None = None, last: date | None = None) -> dict:
+                      first: date | None = None, last: date | None = None, shape: str | None = None) -> dict:
         async with self.sessions() as session:
             query = select(Event).join(Event.venue).where(Event.status != "DRAFT")
             if city:
@@ -322,6 +322,8 @@ class EventService:
                 query = query.where(Event.genre == genre)
             if venue_class:
                 query = query.where(Venue.venue_class == venue_class)
+            if shape:
+                query = query.where(Venue.shape == shape)
             if first:
                 query = query.where(Event.event_date >= first)
             if last:

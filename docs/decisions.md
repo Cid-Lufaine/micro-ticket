@@ -131,6 +131,7 @@ already accepted goes on and does not count for the cap until it ends.
 | M10 (Mario, 2026-12-29): `GET /v1/events/{id}/availability` reads the copy in Redis first, asks the database only for events without one, and each catalog instance reuses its last answer for 0.5 s (`availability_memory_sec`). `as_of` and `stale` keep their meaning. Version 1.2.0 | SAD 3.2, refined; measured in `results.md` |
 | M17 (Mario, 2026-12-29): `Venue.shape` also takes `grand_stadium`, the venue of 20,000 seats of SAD 1.1, one per city. With data already present the seeder adds only the demo events that are missing | SAD 1.1, completed; contract, additive |
 | M18 (Mario, 2026-12-29): `GET /v1/events/{id}/plan?view=sections` (outline, price and seats on sale of each zone, without the seats), `off_sale` in the seat map of a zone, and `zone_id` in `GET /v1/seat-map/{id}`. Without the parameters the answers are the same as before | IMP-46 and IMP-47, completed; contract, additive |
+| M19 (Mario, 2026-12-29): `shape` in `GET /v1/events` (type of venue). `venue_class` stays, but class A holds two types (`stadium` and `grand_stadium`), so the shop filters by `shape`. The shop always sends `from`: today in venue time (UTC-6) unless a later day is chosen | contract, additive |
 
 ## Implementation decisions
 

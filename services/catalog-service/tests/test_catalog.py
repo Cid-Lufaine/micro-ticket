@@ -340,6 +340,9 @@ async def test_filters_by_venue_class_and_date(api):
         return r.json()["items"]
 
     assert {e["venue"]["venue_class"] for e in await listed(venue_class="B")} == {"B"}
+    for shape in ("theater", "stadium", "grand_stadium"):  # class A holds two types: the class cannot tell them apart
+        assert {e["venue"]["shape"] for e in await listed(shape=shape)} <= {shape}
+    assert small["id"] in {e["id"] for e in await listed(shape="theater")}
     day = small["event_date"]
     found = await listed(venue_class="C", **{"from": day, "to": day})  # both ends included
     assert small["id"] in {e["id"] for e in found} and {e["event_date"] for e in found} == {day}
@@ -347,7 +350,7 @@ async def test_filters_by_venue_class_and_date(api):
     before = (datetime.fromisoformat(day) - timedelta(days=1)).date().isoformat()
     assert small["id"] not in {e["id"] for e in await listed(**{"from": after})}
     assert small["id"] not in {e["id"] for e in await listed(to=before)}
-    for bad in ({"venue_class": "Z"}, {"from": "soon"}):
+    for bad in ({"venue_class": "Z"}, {"shape": "circus"}, {"from": "soon"}):
         assert (await api.http.get("/v1/events", params=bad)).status_code == 422
 
 

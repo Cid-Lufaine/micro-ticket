@@ -733,6 +733,7 @@ paths:
         - {name: city, in: query, schema: {type: string, maxLength: 32}}
         - {name: genre, in: query, schema: {$ref: '#/components/schemas/Genre'}}
         - {name: venue_class, in: query, schema: {type: string, enum: [A, B, C]}}
+        - {name: shape, in: query, description: 'Type of venue. Class A holds two: stadium and grand_stadium', schema: {type: string, enum: [theater, auditorium, stadium, grand_stadium]}}
         - {name: from, in: query, description: 'First event_date, included', schema: {type: string, format: date}}
         - {name: to, in: query, description: 'Last event_date, included', schema: {type: string, format: date}}
         - $ref: '#/components/parameters/Limit'

@@ -8,7 +8,7 @@ import {
 import { occupancy, occupancyLegend, overview, takenText } from './venue.js';
 
 const PAGE = 24;
-const FILTERS = ['city', 'genre', 'venue_class', 'from', 'to']; // element ids = query parameters
+const FILTERS = ['city', 'genre', 'shape', 'from', 'to']; // element ids = query parameters
 const GENRES = {
   rock: ['Rock', '#dc2626'], pop: ['Pop', '#db2777'], electronic: ['Electronic', '#7c3aed'],
   indie: ['Indie', '#0d9488'], jazz: ['Jazz & Soul', '#d97706'], acoustic: ['Acoustic', '#ea580c'],
@@ -23,6 +23,8 @@ let cursor = null;
 let turn = 0; // drops the answer of a filter that is no longer selected
 let shown = 0;
 
+/** Today where the venues are (UTC-6, as catalog's event_date), whatever the time zone of the browser. */
+const today = () => new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
 const genreOf = (g) => GENRES[g] || GENRES.other;
 
 function cheapest(zones) {
@@ -98,6 +100,7 @@ function card(e) {
 function query() {
   const q = new URLSearchParams({ limit: PAGE });
   for (const id of FILTERS) if ($(id).value) q.set(id, $(id).value);
+  if (!q.has('from')) q.set('from', today()); // the shop only offers concerts to come
   if (cursor) q.set('cursor', cursor);
   return q;
 }
@@ -138,6 +141,26 @@ function keepFilters() {
   history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`);
 }
 
+/** Only when it changes: writing `min` makes the browser forget what is half typed in the field. */
+function setMin(input, day) {
+  if (input.min !== day) input.min = day;
+}
+
+/** "From" starts today and "To" starts at "From". A "To" left before the new "From" is cleared. */
+function limitDates(changed) {
+  setMin($('from'), today());
+  if ($('from').validity.rangeUnderflow) return; // half-typed year: wait for the rest
+  setMin($('to'), $('from').value || today());
+  if ($('to').validity.rangeUnderflow && changed !== 'to') $('to').value = '';
+}
+
+/** The calendar does not offer a day before the limit, but it can be typed: on leaving the field it becomes the limit. */
+function correctDate(ev) {
+  if (!ev.target.validity.rangeUnderflow) return;
+  ev.target.value = ev.target.min;
+  ev.target.onchange();
+}
+
 async function filters() {
   const wanted = new URLSearchParams(location.search);
   for (const [value, [label]] of Object.entries(GENRES)) {
@@ -152,10 +175,17 @@ async function filters() {
   for (const id of FILTERS) {
     $(id).value = wanted.get(id) || '';
     $(id).onchange = () => {
+      limitDates(id);
+      if ($(id).validity.rangeUnderflow) return;
       keepFilters();
       load(true);
     };
   }
+  setMin($('from'), today());
+  if ($('from').validity.rangeUnderflow) $('from').value = ''; // an old link
+  limitDates();
+  $('from').onblur = correctDate;
+  $('to').onblur = correctDate;
 }
 
 // --- Detail ------------------------------------------------------------------------

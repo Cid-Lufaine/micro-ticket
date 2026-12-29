@@ -86,12 +86,13 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
     async def list_events(response: Response, city: str | None = Query(default=None, max_length=32),
                           genre: Genre | None = None,
                           venue_class: Literal["A", "B", "C"] | None = None,
+                          shape: Literal["theater", "auditorium", "stadium", "grand_stadium"] | None = None,
                           first: Annotated[date | None, Query(alias="from")] = None,
                           last: Annotated[date | None, Query(alias="to")] = None,
                           limit: int = Query(default=20, ge=1, le=100),
                           cursor: str | None = Query(default=None, max_length=100)):
         response.headers["Cache-Control"] = BROWSE_CACHE
-        return await events.listing(city, limit, _cursor(cursor), genre, venue_class, first, last)
+        return await events.listing(city, limit, _cursor(cursor), genre, venue_class, first, last, shape)
 
     @public.get("/events/{event_id}")
     async def get_event(event_id: uuid.UUID, response: Response):
