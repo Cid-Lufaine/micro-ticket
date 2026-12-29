@@ -5,198 +5,224 @@ const PAGE_SIZE = 20;
 const DAY_MS = 24 * 3600 * 1000;
 
 const ctx = await start({ needEvent: false });
-$('r4-bar').style.width = '0%';
 
-let friends = [];
-let friendsCursor = null;
-let requests = [];
-let requestsCursor = null;
+if (ctx.user.role === 'manager') {
+  show('friends-app', false);
+  show('manager-guard', true);
+} else {
+  $('r4-bar').style.width = '0%';
 
-const isEligible24h = (iso) => Boolean(iso) && (Date.now() - Date.parse(iso) >= DAY_MS);
+  let friends = [];
+  let friendsCursor = null;
+  let requests = [];
+  let requestsCursor = null;
 
-function renderKpis() {
-  const count = friends.length;
-  const suffix = friendsCursor ? '+' : '';
-  $('r4-count').textContent = `${count}${suffix} / ${FRIEND_LIMIT}`;
-  const pct = Math.min(100, Math.round((count / FRIEND_LIMIT) * 100));
-  const bar = $('r4-bar');
-  bar.style.width = `${pct}%`;
-  bar.className = `progress-fill${count >= FRIEND_LIMIT ? ' full' : count >= 45 ? ' warn' : ''}`;
+  const isEligible24h = (iso) => Boolean(iso) && (Date.now() - Date.parse(iso) >= DAY_MS);
 
-  const badge = $('r4-badge');
-  if (count >= FRIEND_LIMIT) {
-    badge.className = 'badge badge-bad';
-    badge.textContent = 'Limit reached';
-  } else if (count >= 45) {
-    badge.className = 'badge badge-warn';
-    badge.textContent = `${FRIEND_LIMIT - count} left`;
-  } else {
-    badge.className = 'badge badge-accent';
-    badge.textContent = 'Available';
-  }
+  function renderKpis() {
+    const count = friends.length;
+    const suffix = friendsCursor ? '+' : '';
+    $('r4-count').textContent = `${count}${suffix} / ${FRIEND_LIMIT}`;
+    const pct = Math.min(100, Math.round((count / FRIEND_LIMIT) * 100));
+    const bar = $('r4-bar');
+    bar.style.width = `${pct}%`;
+    bar.className = `progress-fill${count >= FRIEND_LIMIT ? ' full' : count >= 45 ? ' warn' : ''}`;
 
-  $('eligible-count').textContent = `${friends.filter((f) => isEligible24h(f.since)).length}${suffix}`;
-  const reqSuffix = requestsCursor ? '+' : '';
-  $('pending-count').textContent = `${requests.length}${reqSuffix}`;
-  $('pending-pill').textContent = `${requests.length}${reqSuffix} pending`;
-}
-
-function renderRequests() {
-  const box = $('pending-list');
-  box.replaceChildren();
-  show('pending-empty', requests.length === 0);
-  show('pending-more', Boolean(requestsCursor));
-
-  for (const r of requests) {
-    const title = r.sender_name || r.sender_email || r.sender_id;
-    const sub = [r.sender_email, `Sent ${formatDateTime(r.created_at)}`].filter(Boolean).join(' · ');
-    const acceptBtn = el('button', { type: 'button', className: 'primary small', textContent: 'Accept' });
-    acceptBtn.onclick = () => acceptRequest(r.request_id, acceptBtn);
-    box.append(el('div', { className: 'item-row' },
-      el('div', { className: 'item-meta' },
-        el('span', { className: 'item-title', textContent: title }),
-        el('span', { className: 'item-sub', textContent: sub })),
-      el('div', { className: 'row-actions' }, acceptBtn)));
-  }
-}
-
-function renderFriends() {
-  const query = $('friends-search').value.trim().toLowerCase();
-  const visible = query
-    ? friends.filter((f) =>
-      (f.friend_name || '').toLowerCase().includes(query)
-      || (f.friend_email || '').toLowerCase().includes(query))
-    : friends;
-
-  const box = $('friends-list');
-  box.replaceChildren();
-  const empty = $('friends-empty');
-  empty.textContent = friends.length === 0
-    ? 'You have not added any friends yet.'
-    : 'No friends match your filter.';
-  show('friends-empty', visible.length === 0);
-  show('friends-more', Boolean(friendsCursor));
-
-  for (const f of visible) {
-    const eligible = isEligible24h(f.since);
-    const title = f.friend_name || f.friend_email;
-    const sub = [f.friend_email, `Friends since ${formatDateTime(f.since)}`].filter(Boolean).join(' · ');
-    const pill = el('span', {
-      className: `badge ${eligible ? 'badge-ok' : 'badge-warn'}`,
-      textContent: eligible ? '≥ 24 h eligible' : '< 24 h too recent',
-    });
-    const removeBtn = el('button', { type: 'button', className: 'small btn-danger', textContent: 'Remove' });
-    removeBtn.onclick = () => removeFriend(f, removeBtn);
-
-    box.append(el('div', { className: 'item-row' },
-      el('div', { className: 'item-meta' },
-        el('span', { className: 'item-title', textContent: title }),
-        el('span', { className: 'item-sub', textContent: sub })),
-      el('div', { className: 'row-actions' }, pill, removeBtn)));
-  }
-}
-
-async function fetchFriends({ append = false } = {}) {
-  const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
-  if (append && friendsCursor) params.set('cursor', friendsCursor);
-  const { data } = await ctx.api('GET', `/v1/friends?${params}`);
-  friends = append ? [...friends, ...data.items] : data.items;
-  friendsCursor = data.next_cursor;
-  renderKpis();
-  renderFriends();
-}
-
-async function fetchRequests({ append = false } = {}) {
-  const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
-  if (append && requestsCursor) params.set('cursor', requestsCursor);
-  const { data } = await ctx.api('GET', `/v1/friends/requests?${params}`);
-  requests = append ? [...requests, ...data.items] : data.items;
-  requestsCursor = data.next_cursor;
-  renderKpis();
-  renderRequests();
-}
-
-async function loadAll() {
-  notice('');
-  try {
-    await Promise.all([fetchFriends(), fetchRequests()]);
-  } catch (e) {
-    if (e instanceof ApiError && e.retryable) {
-      retryNotice(e, loadAll);
-      return;
+    const badge = $('r4-badge');
+    if (count >= FRIEND_LIMIT) {
+      badge.className = 'badge badge-bad';
+      badge.textContent = 'Limit reached';
+    } else if (count >= 45) {
+      badge.className = 'badge badge-warn';
+      badge.textContent = `${FRIEND_LIMIT - count} left`;
+    } else {
+      badge.className = 'badge badge-accent';
+      badge.textContent = 'Available';
     }
-    notice(explain(e), 'error');
+
+    $('eligible-count').textContent = `${friends.filter((f) => isEligible24h(f.since)).length}${suffix}`;
+    const reqSuffix = requestsCursor ? '+' : '';
+    $('pending-count').textContent = `${requests.length}${reqSuffix}`;
+    $('pending-pill').textContent = `${requests.length}${reqSuffix} pending`;
   }
+
+  function renderRequests() {
+    const box = $('pending-list');
+    box.replaceChildren();
+    show('pending-empty', requests.length === 0);
+    show('pending-more', Boolean(requestsCursor));
+
+    for (const r of requests) {
+      const title = r.sender_name || r.sender_email || r.sender_id;
+      const sub = [r.sender_email, `Sent ${formatDateTime(r.created_at)}`].filter(Boolean).join(' · ');
+      const acceptBtn = el('button', { type: 'button', className: 'primary small', textContent: 'Accept' });
+      const rejectBtn = el('button', { type: 'button', className: 'small btn-danger', textContent: 'Reject' });
+      acceptBtn.onclick = () => acceptRequest(r.request_id, acceptBtn, rejectBtn);
+      rejectBtn.onclick = () => rejectRequest(r.request_id, title, acceptBtn, rejectBtn);
+      box.append(el('div', { className: 'item-row' },
+        el('div', { className: 'item-meta' },
+          el('span', { className: 'item-title', textContent: title }),
+          el('span', { className: 'item-sub', textContent: sub })),
+        el('div', { className: 'row-actions' }, acceptBtn, rejectBtn)));
+    }
+  }
+
+  function renderFriends() {
+    const query = $('friends-search').value.trim().toLowerCase();
+    const visible = query
+      ? friends.filter((f) =>
+        (f.friend_name || '').toLowerCase().includes(query)
+        || (f.friend_email || '').toLowerCase().includes(query))
+      : friends;
+
+    const box = $('friends-list');
+    box.replaceChildren();
+    const empty = $('friends-empty');
+    empty.textContent = friends.length === 0
+      ? 'You have not added any friends yet.'
+      : 'No friends match your filter.';
+    show('friends-empty', visible.length === 0);
+    show('friends-more', Boolean(friendsCursor));
+
+    for (const f of visible) {
+      const eligible = isEligible24h(f.since);
+      const title = f.friend_name || f.friend_email;
+      const sub = [f.friend_email, `Friends since ${formatDateTime(f.since)}`].filter(Boolean).join(' · ');
+      const pill = el('span', {
+        className: `badge ${eligible ? 'badge-ok' : 'badge-warn'}`,
+        textContent: eligible ? '≥ 24 h eligible' : '< 24 h too recent',
+      });
+      const removeBtn = el('button', { type: 'button', className: 'small btn-danger', textContent: 'Remove' });
+      removeBtn.onclick = () => removeFriend(f, removeBtn);
+
+      box.append(el('div', { className: 'item-row' },
+        el('div', { className: 'item-meta' },
+          el('span', { className: 'item-title', textContent: title }),
+          el('span', { className: 'item-sub', textContent: sub })),
+        el('div', { className: 'row-actions' }, pill, removeBtn)));
+    }
+  }
+
+  async function fetchFriends({ append = false } = {}) {
+    const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+    if (append && friendsCursor) params.set('cursor', friendsCursor);
+    const { data } = await ctx.api('GET', `/v1/friends?${params}`);
+    friends = append ? [...friends, ...data.items] : data.items;
+    friendsCursor = data.next_cursor;
+    renderKpis();
+    renderFriends();
+  }
+
+  async function fetchRequests({ append = false } = {}) {
+    const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+    if (append && requestsCursor) params.set('cursor', requestsCursor);
+    const { data } = await ctx.api('GET', `/v1/friends/requests?${params}`);
+    requests = append ? [...requests, ...data.items] : data.items;
+    requestsCursor = data.next_cursor;
+    renderKpis();
+    renderRequests();
+  }
+
+  async function loadAll() {
+    notice('');
+    try {
+      await Promise.all([fetchFriends(), fetchRequests()]);
+    } catch (e) {
+      if (e instanceof ApiError && e.retryable) {
+        retryNotice(e, loadAll);
+        return;
+      }
+      notice(explain(e), 'error');
+    }
+  }
+
+  async function acceptRequest(requestId, acceptBtn, rejectBtn) {
+    acceptBtn.disabled = true;
+    rejectBtn.disabled = true;
+    notice('');
+    try {
+      await ctx.api('POST', `/v1/friends/requests/${requestId}:accept`);
+      notice('Friend request accepted.', 'info');
+      await loadAll();
+    } catch (e) {
+      notice(explain(e), 'error');
+      acceptBtn.disabled = false;
+      rejectBtn.disabled = false;
+    }
+  }
+
+  async function rejectRequest(requestId, senderName, acceptBtn, rejectBtn) {
+    if (!confirm(`Reject friend request from ${senderName}?`)) return;
+    acceptBtn.disabled = true;
+    rejectBtn.disabled = true;
+    notice('');
+    try {
+      await ctx.api('POST', `/v1/friends/requests/${requestId}:reject`);
+      notice('Friend request rejected.', 'info');
+      await loadAll();
+    } catch (e) {
+      notice(explain(e), 'error');
+      acceptBtn.disabled = false;
+      rejectBtn.disabled = false;
+    }
+  }
+
+  async function removeFriend(friend, btn) {
+    if (!confirm(`Remove ${friend.friend_name || friend.friend_email} from your friends list?`)) return;
+    btn.disabled = true;
+    notice('');
+    try {
+      await ctx.api('DELETE', `/v1/friends/${friend.friend_id}`);
+      notice('Friend removed.', 'info');
+      await loadAll();
+    } catch (e) {
+      notice(explain(e), 'error');
+      btn.disabled = false;
+    }
+  }
+
+  $('invite-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const email = $('invite-email').value.trim();
+    if (!email) return;
+    const btn = $('invite-submit');
+    btn.disabled = true;
+    notice('');
+    try {
+      await ctx.api('POST', '/v1/friends/requests', { body: { email } });
+      $('invite-form').reset();
+      notice('Friend request sent (if the address is not registered yet, an invitation was recorded).', 'info');
+    } catch (e) {
+      notice(explain(e), 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('friends-search').addEventListener('input', renderFriends);
+  $('refresh').addEventListener('click', loadAll);
+  $('friends-more').addEventListener('click', async () => {
+    const btn = $('friends-more');
+    btn.disabled = true;
+    try {
+      await fetchFriends({ append: true });
+    } catch (e) {
+      notice(explain(e), 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $('pending-more').addEventListener('click', async () => {
+    const btn = $('pending-more');
+    btn.disabled = true;
+    try {
+      await fetchRequests({ append: true });
+    } catch (e) {
+      notice(explain(e), 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  await loadAll();
 }
-
-async function acceptRequest(requestId, btn) {
-  btn.disabled = true;
-  notice('');
-  try {
-    await ctx.api('POST', `/v1/friends/requests/${requestId}:accept`);
-    notice('Friend request accepted.', 'info');
-    await loadAll();
-  } catch (e) {
-    notice(explain(e), 'error');
-    btn.disabled = false;
-  }
-}
-
-async function removeFriend(friend, btn) {
-  if (!confirm(`Remove ${friend.friend_name || friend.friend_email} from your friends list?`)) return;
-  btn.disabled = true;
-  notice('');
-  try {
-    await ctx.api('DELETE', `/v1/friends/${friend.friend_id}`);
-    notice('Friend removed.', 'info');
-    await loadAll();
-  } catch (e) {
-    notice(explain(e), 'error');
-    btn.disabled = false;
-  }
-}
-
-$('invite-form').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  const email = $('invite-email').value.trim();
-  if (!email) return;
-  const btn = $('invite-submit');
-  btn.disabled = true;
-  notice('');
-  try {
-    await ctx.api('POST', '/v1/friends/requests', { body: { email } });
-    $('invite-form').reset();
-    notice('Friend request sent (if the address is not registered yet, an invitation was recorded).', 'info');
-  } catch (e) {
-    notice(explain(e), 'error');
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-$('friends-search').addEventListener('input', renderFriends);
-$('refresh').addEventListener('click', loadAll);
-$('friends-more').addEventListener('click', async () => {
-  const btn = $('friends-more');
-  btn.disabled = true;
-  try {
-    await fetchFriends({ append: true });
-  } catch (e) {
-    notice(explain(e), 'error');
-  } finally {
-    btn.disabled = false;
-  }
-});
-$('pending-more').addEventListener('click', async () => {
-  const btn = $('pending-more');
-  btn.disabled = true;
-  try {
-    await fetchRequests({ append: true });
-  } catch (e) {
-    notice(explain(e), 'error');
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-await loadAll();

@@ -152,6 +152,21 @@ async def accept_friend_request(
     )
 
 
+# ── POST /v1/friends/requests/{id}:reject ────────────────────────────────────
+
+@router.post("/v1/friends/requests/{request_id}:reject", status_code=status.HTTP_204_NO_CONTENT)
+async def reject_friend_request(
+    request_id: uuid.UUID,
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await friend_service.reject_request(db, request_id, current_user["user_id"])
+    except ValueError:
+        raise _problem(404, "not_found", "Friend request not found.", request)
+
+
 # ── DELETE /v1/friends/{userId} ───────────────────────────────────────────────
 
 @router.delete("/v1/friends/{friend_id}", status_code=status.HTTP_204_NO_CONTENT)

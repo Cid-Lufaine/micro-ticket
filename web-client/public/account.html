@@ -13,17 +13,33 @@
 <header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">My tickets</a><span id="who" class="soft"></span></header>
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-<section class="narrow card">
-  <h1>My account</h1>
-  <p><span id="email"></span> <span id="role" class="soft"></span></p>
-  <h2>Change password</h2>
-  <form id="form" class="stack">
-    <div><label for="current">Current password</label><input id="current" type="password" autocomplete="current-password" required maxlength="128"></div>
-    <div><label for="password">New password (8 to 128 characters)</label><input id="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
-    <div><label for="confirm">Repeat it</label><input id="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
-    <div class="actions"><button class="primary" id="submit">Change password</button></div>
-  </form>
-  <p class="soft">Changing it closes your sessions in other browsers.</p>
+<section class="narrow card stack-gap">
+  <div>
+    <div class="card-head">
+      <h1>My account</h1>
+      <span id="role-badge" class="badge badge-accent">user</span>
+    </div>
+    <p><strong id="email"></strong> <span id="role" class="soft"></span></p>
+  </div>
+
+  <div>
+    <h2>Change password</h2>
+    <form id="form" class="stack">
+      <div><label for="current">Current password</label><input id="current" type="password" autocomplete="current-password" required maxlength="128"></div>
+      <div><label for="password">New password (8 to 128 characters)</label><input id="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
+      <div><label for="confirm">Repeat it</label><input id="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
+      <div class="actions"><button class="primary" id="submit">Change password</button></div>
+    </form>
+    <p class="field-hint">Changing it closes your sessions in other browsers.</p>
+  </div>
+
+  <div class="subbox">
+    <h4>Session</h4>
+    <p class="soft">Sign out of TicketGuard in this browser tab.</p>
+    <div class="actions">
+      <button type="button" id="logout" class="btn-danger">Log out</button>
+    </div>
+  </div>
 </section>
 </main>
 </body>

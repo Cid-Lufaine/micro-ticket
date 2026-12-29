@@ -246,16 +246,27 @@ export async function renderHeader(name) {
       el('span', { className: 'brand-name', textContent: 'TicketGuard' }),
       el('span', { className: 'brand-sub', textContent: 'Named Event Ticketing Platform' })));
 
-  // Center pill navigation
-  const navItems = [
-    ['/', 'Concerts'],
-    ['/tickets.html', 'My tickets'],
-  ];
-  if (user) {
-    navItems.push(['/friends.html', 'Friends'], ['/profile.html', 'Profile']);
-    if (user.role === 'manager') navItems.push(['/manager.html', 'Manager']);
-    navItems.push(['/account.html', 'My account']);
-  }
+  // Center pill navigation (strictly separated between Artist/Manager and regular User portals)
+  const isManager = user?.role === 'manager';
+  const navItems = isManager
+    ? [
+      ['/', 'Concerts'],
+      ['/manager.html', 'Manager'],
+      ['/profile.html', 'Artist Profile'],
+      ['/account.html', 'My account'],
+    ]
+    : user
+      ? [
+        ['/', 'Concerts'],
+        ['/tickets.html', 'My tickets'],
+        ['/friends.html', 'Friends'],
+        ['/profile.html', 'Profile'],
+        ['/account.html', 'My account'],
+      ]
+      : [
+        ['/', 'Concerts'],
+        ['/tickets.html', 'My tickets'],
+      ];
   const nav = el('nav', { className: 'nav-tabs', ariaLabel: 'Main navigation' },
     ...navItems.map(([href, label]) => el('a', {
       href,
@@ -274,7 +285,7 @@ export async function renderHeader(name) {
   }, svgIcon(currentTheme === 'dark' ? 'sun' : 'moon'));
   themeBtn.onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 
-  // Right actions inside #who
+  // Right actions inside #who (Log out lives inside My account)
   box.className = 'topbar-actions';
   header.replaceChildren(brand, nav, box);
 
@@ -287,12 +298,10 @@ export async function renderHeader(name) {
   } else {
     const displayName = name || user.email.split('@')[0];
     const nameEl = el('span', { id: 'username', className: 'user-chip-name', textContent: displayName });
-    const chip = el('div', { className: 'user-chip' },
-      el('span', { className: 'role-badge', textContent: user.role || 'user' }),
+    const chip = el('a', { className: 'user-chip', href: '/account.html', title: 'My account & sign out' },
+      el('span', { className: 'role-badge', textContent: isManager ? 'artist / manager' : 'user' }),
       nameEl);
-    const out = el('button', { type: 'button', className: 'small', id: 'logout', textContent: 'Log out' });
-    out.onclick = logout;
-    box.replaceChildren(chip, themeBtn, out);
+    box.replaceChildren(chip, themeBtn);
     if (!name) {
       const loaded = await loadProfile(user);
       nameEl.textContent = loaded.name;

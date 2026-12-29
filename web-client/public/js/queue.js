@@ -104,6 +104,9 @@ function failed(e) {
   } else if (e.status === 404 && session.entryId) {
     save({ entryId: null, pass: null });
     showEnded('');
+  } else if (e.code === 'already_has_ticket') {
+    show('waiting', false);
+    showEnded('PAID');
   } else {
     show('waiting', false);
     notice(explain(e), 'error');

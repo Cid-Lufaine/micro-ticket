@@ -4,6 +4,10 @@ import {
 
 const STATUS = { ISSUED: 'Issued', CANCELLED: 'Cancelled' };
 const ctx = await start({ needEvent: false });
+if (ctx.user.role === 'manager') {
+  show('tickets-app', false);
+  show('manager-guard', true);
+} else {
 const events = new Map(); // event_id → { event, index } from catalog, or null if it cannot be read
 let role = 'holder';
 let cursor = null;
@@ -91,3 +95,4 @@ for (const b of document.querySelectorAll('[data-role]')) {
 }
 $('more').onclick = () => load(false);
 load(true);
+}

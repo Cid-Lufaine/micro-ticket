@@ -186,7 +186,7 @@ paths:
           description: 'event_not_found'
           content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
         '409':
-          description: 'queue_not_open'
+          description: 'queue_not_open or already_has_ticket'
           content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
         '429': {$ref: '#/components/responses/TooManyRequests'}
         '503':
@@ -1127,6 +1127,18 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {description: friend_limit_reached, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+
+  /v1/friends/requests/{requestId}:reject:
+    parameters:
+      - {name: requestId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [profile]
+      operationId: rejectFriendRequest
+      summary: Only the recipient; marks the pending request as rejected
+      responses:
+        '204': {description: Rejected}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
 
   /v1/friends/{friendId}:
     parameters:

@@ -1,9 +1,13 @@
-import { $, ApiError, currentUser, login, notice, start } from './core.js';
+import { $, ApiError, currentUser, login, logout, notice, start } from './core.js';
 import { onSubmit, samePasswords } from './forms.js';
 
 const ctx = await start({ needEvent: false });
+const isManager = ctx.user.role === 'manager';
 $('email').textContent = ctx.user.email;
-$('role').textContent = ctx.user.role === 'manager' ? '(manager)' : '';
+$('role').textContent = isManager ? '(Artist / Manager)' : '';
+$('role-badge').textContent = isManager ? 'Artist / Manager' : 'User';
+$('logout').onclick = logout;
+
 onSubmit(async () => {
   if (!samePasswords()) return;
   const password = $('password').value;

@@ -269,6 +269,7 @@ with sync_playwright() as p:
     ok("R2: an unverified account cannot enter the queue")
 
     # --- Logout --------------------------------------------------------------------------
+    pending.goto(BASE + "/account.html")
     pending.click("#logout")
     pending.wait_for_url("**/login.html")
     expect(pending.locator("#notice")).to_contain_text("You logged out")
