@@ -1,4 +1,4 @@
-"""auth-service: cuentas, credenciales, tokens y recuperación de contraseña (UC03–UC05)."""
+"""auth-service: accounts, credentials, tokens and password recovery (UC03–UC05)."""
 from pathlib import Path
 
 from ticketguard_common.app import create_app
@@ -25,7 +25,7 @@ accounts = AccountService(sessions, signer, Passwords(settings), settings)
 
 app = create_app(
     settings.service_name, log_level=settings.log_level,
-    checks=[migration_check(engine, MIGRATIONS)],  # no depende del broker (SAD 4.3)
+    checks=[migration_check(engine, MIGRATIONS)],  # does not depend on the broker (SAD 4.3)
     tasks=[accounts.run_cleanup,
            SqlOutboxRelay(settings.service_name, background_sessions, publisher,
                           interval_sec=settings.outbox_interval_sec).run],

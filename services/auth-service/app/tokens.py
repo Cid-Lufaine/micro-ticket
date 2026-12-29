@@ -1,4 +1,4 @@
-"""Clave de firma RS256, access tokens (JWT) y refresh tokens opacos con rotación."""
+"""RS256 signing key, access tokens (JWT) and opaque refresh tokens with rotation."""
 import asyncio
 import hashlib
 import json
@@ -35,7 +35,7 @@ def _generate() -> tuple[str, str, dict]:
 
 
 class Signer:
-    """La clave privada solo existe en auth-service y su base (SAD 4.5). Se crea la primera vez."""
+    """The private key exists only in auth-service and its database (SAD 4.5). Created the first time."""
 
     def __init__(self, sessions: async_sessionmaker[AsyncSession], s: Settings):
         self.sessions, self.s = sessions, s

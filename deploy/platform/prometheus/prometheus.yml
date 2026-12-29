@@ -1,4 +1,4 @@
-# Cada instancia por DNS de Docker: reservation ×2 se alcanza por la red link (TB5).
+# Each instance through Docker's DNS: reservation ×2 is reached over the link network (TB5).
 global: {scrape_interval: 5s, scrape_timeout: 3s}
 scrape_configs:
   - job_name: ticketguard

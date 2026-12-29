@@ -2,12 +2,12 @@ import {
   $, ApiError, el, explain, loadEvent, notice, persist, personName, seatIndex, seatLabel, serverNow, show, start,
 } from './core.js';
 
-const STATUS = { ISSUED: 'Emitido', CANCELLED: 'Cancelado' };
+const STATUS = { ISSUED: 'Issued', CANCELLED: 'Cancelled' };
 const ctx = await start({ needEvent: false });
 const events = new Map(); // event_id → { event, index } from catalog, or null if it cannot be read
 let role = 'holder';
 let cursor = null;
-let turn = 0; // descarta la respuesta de una pestaña que ya no está activa
+let turn = 0; // drops the answer of a tab that is no longer active
 
 /** Reads from catalog, once per event, the events of a page of tickets (name, city and seat labels). */
 async function fetchEvents(tickets) {
@@ -52,10 +52,10 @@ function card(t) {
   const known = events.get(t.event_id);
   const event = known?.event;
   return el('li', { className: 'ticket' },
-    el('strong', { textContent: event ? `${event.name} · ${event.city}` : `Evento ${t.event_id.slice(0, 8)}` }),
+    el('strong', { textContent: event ? `${event.name} · ${event.city}` : `Event ${t.event_id.slice(0, 8)}` }),
     el('span', { textContent: known ? seatLabel(known.index, t.seat_id) : t.seat_id }),
     el('span', { textContent: `Titular: ${personName(ctx.user, t.holder_id)}` }),
-    el('span', { textContent: `Pagado por: ${personName(ctx.user, t.payer_id)}` }),
+    el('span', { textContent: `Paid by: ${personName(ctx.user, t.payer_id)}` }),
     el('span', { className: 'tag', textContent: STATUS[t.status] || t.status }),
     cancellable(t, event) ? cancelButton(t, event) : '');
 }

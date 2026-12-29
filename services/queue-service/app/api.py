@@ -1,4 +1,4 @@
-"""API pública de la fila (UC07, UC08)."""
+"""Public API of the queue (UC07, UC08)."""
 import math
 import uuid
 from datetime import UTC, datetime
@@ -19,7 +19,7 @@ QUEUE_FULL_RETRY_SEC = 120
 
 
 def poll_after(position: int, rate: int) -> int:
-    """De 2 a 10 s: un cuarto de la espera estimada."""
+    """From 2 to 10 s: a quarter of the estimated wait."""
     return min(10, max(2, math.ceil(position / rate / 4)))
 
 
@@ -36,11 +36,11 @@ def present(event: str, entry: Entry) -> dict:
         body |= {"position": entry.position, "poll_after": poll_after(entry.position, entry.rate)}
     elif entry.status == "ADMITTED":
         body["admission_pass"] = f["pass_id"]
-        if "first_hold_seen" not in f:  # después de la primera retención ya no vence por tiempo
+        if "first_hold_seen" not in f:  # after the first hold it no longer expires by time
             body["inactive_expires_at"] = _iso(f["inactive_expires_at"])
     elif "ended_reason" in f:
         body["ended_reason"] = f["ended_reason"]
-    if (s := entry.social) is not None:  # IMP-48: solo en GET, y solo los campos que aplican
+    if (s := entry.social) is not None:  # IMP-48: only in GET, and only the fields that apply
         if s.friends_admitted:
             body["friends_admitted"] = s.friends_admitted
         if s.holder_ticket:
@@ -65,7 +65,7 @@ def install_api(app: FastAPI, store: QueueStore) -> None:
             metrics.QUEUE_FULL.labels(event).inc()
             raise ProblemError(503, "queue_full", "Queue is full", "Try again in a few minutes.",
                                retry_after=QUEUE_FULL_RETRY_SEC)
-        if code == "CREATED" and entry.status == "ADMITTED":  # paso directo
+        if code == "CREATED" and entry.status == "ADMITTED":  # direct entry
             metrics.ADMISSIONS.labels(event).inc()
         response.status_code = 202 if code == "CREATED" else 200
         response.headers["Cache-Control"] = "no-store"

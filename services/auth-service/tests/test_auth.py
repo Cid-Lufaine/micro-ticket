@@ -1,4 +1,4 @@
-"""auth-service contra PostgreSQL real: cuentas, tokens, rotación, recuperación, límites y ruta interna."""
+"""auth-service against real PostgreSQL: accounts, tokens, rotation, recovery, limits and the internal route."""
 import asyncio
 import json
 import logging
@@ -29,7 +29,7 @@ from ticketguard_common.db import install_db_error_handlers, make_engine, make_s
 from ticketguard_common.errors import ProblemError
 
 URL, SECRET = os.environ["TEST_DB_URL"], "s" * 40
-PASSWORD = "contraseña-segura"
+PASSWORD = "sécure-password"
 SCHEMAS = [json.loads(p.read_text(encoding="utf-8")) for p in Path("/contracts/events").glob("*.json")]
 VALIDATOR = Draft202012Validator(
     next(s for s in SCHEMAS if s["title"] == "user.registered"),
@@ -38,7 +38,7 @@ VALIDATOR = Draft202012Validator(
 
 
 def email():
-    return f"persona-{uuid.uuid4().hex[:12]}@ticketguard.test"
+    return f"person-{uuid.uuid4().hex[:12]}@ticketguard.test"
 
 
 def service(scope="accounts:seed", audience="auth-service"):
@@ -126,7 +126,7 @@ def problem(r):
 
 # --- Registro ------------------------------------------------------------------------
 
-async def test_registro_verificado_y_user_registered_en_el_outbox(make):
+async def test_verified_registration_and_user_registered_in_the_outbox(make):
     api = await make()
     address = email()
     r = await api.register(f"  {address.upper()} ")
@@ -139,27 +139,27 @@ async def test_registro_verificado_y_user_registered_en_el_outbox(make):
                             u=account["user_id"])
     VALIDATOR.validate(row.envelope)
     assert row.envelope["data"]["email"] == address
-    assert any(address in m and "verificación" in m for m in api.mail.messages)
+    assert any(address in m and "verification" in m for m in api.mail.messages)
 
 
-async def test_correo_duplicado_sin_importar_mayusculas_y_validaciones(make):
+async def test_duplicated_email_ignoring_case_and_validations(make):
     api = await make()
     address = email()
     assert (await api.register(address)).status_code == 201
     r = await api.register(address.upper())
     assert r.status_code == 409 and problem(r) == "email_taken"
-    for body in ({"email": "sin-arroba", "password": PASSWORD}, {"email": email(), "password": "corta"},
+    for body in ({"email": "no-at-sign", "password": PASSWORD}, {"email": email(), "password": "short"},
                  {"email": email(), "password": "x" * 129}, {"email": email()}):
         r = await api.http.post("/v1/auth/register", json=body)
         assert r.status_code == 422 and problem(r) == "validation_error", body
-    # La respuesta de validación no devuelve la contraseña enviada.
+    # The validation answer does not return the password that was sent.
     r = await api.http.post("/v1/auth/register", json={"email": "x", "password": "secreta1"})
     assert "secreta1" not in r.text
 
 
-# --- Inicio de sesión y tokens -------------------------------------------------------
+# --- Login and tokens ----------------------------------------------------------------
 
-async def test_login_emite_jwt_rs256_verificable_con_el_jwks(make):
+async def test_login_issues_an_rs256_jwt_verifiable_with_the_jwks(make):
     api = await make()
     address, tokens = await api.account()
     assert tokens["token_type"] == "Bearer"
@@ -167,7 +167,7 @@ async def test_login_emite_jwt_rs256_verificable_con_el_jwks(make):
     jwks = (await api.http.get("/.well-known/jwks.json")).json()
     header = jwt.get_unverified_header(tokens["access_token"])
     key = next(k for k in jwks["keys"] if k["kid"] == header["kid"])
-    assert header["alg"] == "RS256" and "d" not in key  # solo la parte pública
+    assert header["alg"] == "RS256" and "d" not in key  # only the public part
     claims = jwt.decode(tokens["access_token"], jwt.PyJWK(key).key, algorithms=["RS256"],
                         issuer="ticketguard-auth")
     assert claims["sub"] == claims["user_id"] == tokens["user"]["user_id"]
@@ -179,38 +179,38 @@ async def test_login_emite_jwt_rs256_verificable_con_el_jwks(make):
     assert verified_user(user).user_id == tokens["user"]["user_id"]
 
 
-async def test_credenciales_invalidas_misma_respuesta(make):
+async def test_invalid_credentials_same_answer(make):
     api = await make()
     address, _ = await api.account()
-    wrong, unknown = await api.login(address, "otra-contraseña"), await api.login(email())
+    wrong, unknown = await api.login(address, "another-password"), await api.login(email())
     assert wrong.status_code == unknown.status_code == 401
     assert problem(wrong) == problem(unknown) == "invalid_credentials"
     assert wrong.json()["detail"] == unknown.json()["detail"]
 
 
-async def test_la_clave_de_firma_se_conserva_entre_reinicios(make):
+async def test_the_signing_key_is_kept_between_restarts(make):
     first, second = await make(), await make()
     assert (await first.http.get("/.well-known/jwks.json")).json() == \
            (await second.http.get("/.well-known/jwks.json")).json()
 
 
-async def test_refresh_rota_y_reutilizar_uno_usado_revoca_la_sesion(make):
+async def test_refresh_rotates_and_reusing_a_used_one_revokes_the_session(make):
     api = await make()
     _, tokens = await api.account()
     r = await api.refresh(tokens["refresh_token"])
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     new = r.json()
     assert new["refresh_token"] != tokens["refresh_token"] and new["access_token"] != tokens["access_token"]
-    # El viejo ya se usó: alguien lo copió. Se cierra toda la sesión, también el nuevo.
+    # The old one was already used: someone copied it. The whole session is closed, the new one too.
     r = await api.refresh(tokens["refresh_token"])
     assert r.status_code == 401 and problem(r) == "invalid_refresh_token"
     assert (await api.refresh(new["refresh_token"])).status_code == 401
-    # Otras sesiones de la misma cuenta siguen.
+    # Other sessions of the same account go on.
     other = (await api.login(tokens["user"]["email"])).json()
     assert (await api.refresh(other["refresh_token"])).status_code == 200
 
 
-async def test_refresh_vencido_inventado_y_concurrente(make):
+async def test_refresh_expired_invented_and_concurrent(make):
     api = await make()
     _, tokens = await api.account()
     await api.rows("UPDATE refresh_tokens SET expires_at = clock_timestamp() - interval '1 s' "
@@ -222,7 +222,7 @@ async def test_refresh_vencido_inventado_y_concurrente(make):
     assert sorted(r.status_code for r in results) == [200, 401, 401, 401, 401]
 
 
-async def test_logout_revoca_la_sesion(make):
+async def test_logout_revokes_the_session(make):
     api = await make()
     _, tokens = await api.account()
     for _ in range(2):  # idempotente
@@ -232,9 +232,9 @@ async def test_logout_revoca_la_sesion(make):
     assert (await api.http.post("/v1/auth/logout", json={"refresh_token": "y" * 43})).status_code == 204
 
 
-# --- Recuperación y cambio de contraseña ---------------------------------------------
+# --- Password recovery and change ----------------------------------------------------
 
-async def test_recuperacion_con_enlace_de_un_solo_uso(make):
+async def test_recovery_with_a_single_use_link(make):
     api = await make()
     address, tokens = await api.account()
     unknown = await api.http.post("/v1/auth/password-reset", json={"email": email()})
@@ -242,19 +242,19 @@ async def test_recuperacion_con_enlace_de_un_solo_uso(make):
     assert (await api.http.post("/v1/auth/password-reset", json={"email": address})).status_code == 202
     token = api.mail.reset_token(address)
     assert token and re.fullmatch(r"[A-Za-z0-9_-]{43}", token)
-    body = {"token": token, "password": "nueva-contraseña"}
+    body = {"token": token, "password": "néw-password"}
     assert (await api.http.post("/v1/auth/password-reset/confirm", json=body)).status_code == 204
     assert (await api.login(address)).status_code == 401
-    assert (await api.login(address, "nueva-contraseña")).status_code == 200
-    assert (await api.refresh(tokens["refresh_token"])).status_code == 401  # sesiones cerradas
+    assert (await api.login(address, "néw-password")).status_code == 200
+    assert (await api.refresh(tokens["refresh_token"])).status_code == 401  # sessions closed
     r = await api.http.post("/v1/auth/password-reset/confirm", json=body)
     assert r.status_code == 410 and problem(r) == "token_expired"
     r = await api.http.post("/v1/auth/password-reset/confirm",
-                            json={"token": "z" * 43, "password": "otra-contraseña"})
+                            json={"token": "z" * 43, "password": "another-password"})
     assert r.status_code == 410
 
 
-async def test_enlace_vencido_y_enlaces_viejos_tras_cambiar(make):
+async def test_expired_link_and_old_links_after_a_change(make):
     api = await make()
     address, _ = await api.account()
     await api.http.post("/v1/auth/password-reset", json={"email": address})
@@ -263,33 +263,33 @@ async def test_enlace_vencido_y_enlaces_viejos_tras_cambiar(make):
     fresh = api.mail.reset_token(address)
     await api.rows("UPDATE password_resets SET expires_at = clock_timestamp() - interval '1 s' "
                    "WHERE token_hash = encode(sha256(convert_to(:t, 'UTF8')), 'hex')", t=old)
-    r = await api.http.post("/v1/auth/password-reset/confirm", json={"token": old, "password": "nueva-1234"})
+    r = await api.http.post("/v1/auth/password-reset/confirm", json={"token": old, "password": "fresh-1234"})
     assert r.status_code == 410
     assert (await api.http.post("/v1/auth/password-reset/confirm",
-                                json={"token": fresh, "password": "nueva-1234"})).status_code == 204
+                                json={"token": fresh, "password": "fresh-1234"})).status_code == 204
 
 
-async def test_cambio_de_contrasena(make):
+async def test_password_change(make):
     api = await make()
     address, tokens = await api.account()
     auth = {"Authorization": f"Bearer {tokens['access_token']}"}
     r = await api.http.post("/v1/auth/password", headers=auth,
-                            json={"current_password": "equivocada", "password": "nueva-contraseña"})
+                            json={"current_password": "wrong", "password": "néw-password"})
     assert r.status_code == 401 and problem(r) == "invalid_credentials"
     r = await api.http.post("/v1/auth/password", headers=auth,
-                            json={"current_password": PASSWORD, "password": "corta"})
+                            json={"current_password": PASSWORD, "password": "short"})
     assert r.status_code == 422
     r = await api.http.post("/v1/auth/password", headers=auth,
-                            json={"current_password": PASSWORD, "password": "nueva-contraseña"})
+                            json={"current_password": PASSWORD, "password": "néw-password"})
     assert r.status_code == 204
     assert (await api.refresh(tokens["refresh_token"])).status_code == 401
-    assert (await api.login(address, "nueva-contraseña")).status_code == 200
+    assert (await api.login(address, "néw-password")).status_code == 200
 
 
-async def test_cambio_de_contrasena_exige_un_token_firmado_por_auth(make):
+async def test_password_change_needs_a_token_signed_by_auth(make):
     api = await make()
     _, tokens = await api.account()
-    body = {"current_password": PASSWORD, "password": "nueva-contraseña"}
+    body = {"current_password": PASSWORD, "password": "néw-password"}
     other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     forged = jwt.encode(jwt.decode(tokens["access_token"], options={"verify_signature": False}),
                         other, algorithm="RS256")
@@ -301,43 +301,43 @@ async def test_cambio_de_contrasena_exige_un_token_firmado_por_auth(make):
         assert r.status_code == 401 and problem(r) == "unauthorized", headers
 
 
-# --- Límites -------------------------------------------------------------------------
+# --- Limits --------------------------------------------------------------------------
 
-async def test_cinco_fallos_bloquean_el_correo_con_429(make):
+async def test_five_failures_block_the_email_with_429(make):
     api = await make()
     address, _ = await api.account()
     for _ in range(5):
-        assert (await api.login(address, "equivocada")).status_code == 401
-    r = await api.login(address)  # aunque ahora sea la correcta
+        assert (await api.login(address, "wrong-password")).status_code == 401
+    r = await api.login(address)  # even if it is the right one now
     assert r.status_code == 429 and problem(r) == "too_many_requests"
     assert 1 <= int(r.headers["retry-after"]) <= 900
-    other, _ = await api.account()  # otra cuenta no se ve afectada
+    other, _ = await api.account()  # another account is not affected
     assert (await api.login(other)).status_code == 200
 
 
-async def test_un_login_correcto_reinicia_los_fallos_y_tope_por_minuto(make):
+async def test_a_right_login_resets_the_failures_and_cap_per_minute(make):
     api = await make(login_attempts_max=8)
-    address, _ = await api.account()  # 1 intento
+    address, _ = await api.account()  # 1 attempt
     for _ in range(4):
-        assert (await api.login(address, "equivocada")).status_code == 401
+        assert (await api.login(address, "wrong-password")).status_code == 401
     assert (await api.login(address)).status_code == 200
-    assert (await api.login(address, "equivocada")).status_code == 401  # 7
+    assert (await api.login(address, "wrong-password")).status_code == 401  # 7
     assert (await api.login(address)).status_code == 200  # 8
     assert (await api.login(address)).status_code == 429
 
 
-async def test_recuperacion_limitada_por_correo(make):
+async def test_recovery_limited_per_email(make):
     api = await make()
-    address = email()  # aunque no exista: la respuesta no lo revela
+    address = email()  # even if it does not exist: the answer does not reveal it
     for _ in range(3):
         assert (await api.http.post("/v1/auth/password-reset", json={"email": address})).status_code == 202
     r = await api.http.post("/v1/auth/password-reset", json={"email": address})
     assert r.status_code == 429 and "retry-after" in r.headers
 
 
-# --- Ruta interna del seeder ---------------------------------------------------------
+# --- Internal route of the seeder ----------------------------------------------------
 
-async def test_ruta_interna_crea_manager_y_cuenta_sin_verificar(make):
+async def test_internal_route_creates_a_manager_and_an_unverified_account(make):
     api = await make()
     body = {"email": email(), "password": PASSWORD, "role": "manager"}
     assert (await api.http.post("/internal/v1/accounts", json=body)).status_code == 401
@@ -354,17 +354,17 @@ async def test_ruta_interna_crea_manager_y_cuenta_sin_verificar(make):
     tokens = (await api.login(pending["email"])).json()
     claims = jwt.decode(tokens["access_token"], options={"verify_signature": False})
     assert claims["verified"] is False and claims["role"] == "user"
-    # R2: queue y reservation rechazan la cuenta sin verificar.
+    # R2: queue and reservation reject the unverified account.
     common_auth.keys.load((await api.http.get("/.well-known/jwks.json")).json())
     with pytest.raises(ProblemError) as err:
         verified_user(await current_user(f"Bearer {tokens['access_token']}"))
     assert err.value.code == "account_not_verified"
-    # No se puede pedir el rol por la ruta pública.
+    # The role cannot be asked for on the public route.
     r = await api.http.post("/v1/auth/register", json=body | {"email": email()})
     assert r.status_code == 201 and r.json()["role"] == "user"
 
 
-async def test_limpieza_borra_lo_vencido_hace_mas_de_un_dia(make):
+async def test_cleanup_deletes_what_expired_over_a_day_ago(make):
     api = await make()
     _, tokens = await api.account()
     user = tokens["user"]["user_id"]

@@ -1,4 +1,4 @@
-"""API por HTTP contra Redis real."""
+"""API over HTTP against real Redis."""
 import uuid
 
 import httpx
@@ -27,7 +27,7 @@ def test_poll_after(position, expected):
     assert poll_after(position, 50) == expected
 
 
-async def test_flujo_http(make):
+async def test_http_flow(make):
     q = make()
     await q.publish()
     user = str(uuid.uuid4())
@@ -44,7 +44,7 @@ async def test_flujo_http(make):
         assert again.status_code == 200 and again.json() == body
         mine = f"{url}/{body['entry_id']}"
         assert (await http.get(mine, headers=auth(user))).json() == body
-        for method in ("GET", "DELETE"):  # ajena: 404, no 403
+        for method in ("GET", "DELETE"):  # somebody else's: 404, not 403
             r = await http.request(method, mine, headers=auth(str(uuid.uuid4())))
             assert (r.status_code, r.json()["code"]) == (404, "not_found")
         await q.status("ON_SALE")
@@ -61,7 +61,7 @@ async def test_flujo_http(make):
         assert (final["status"], final["ended_reason"]) == ("DONE", "LEFT")
 
 
-async def test_errores(make):
+async def test_errors(make):
     q = make()
     async with client(q.store) as http:
         url = f"/v1/queues/{q.event}/entries"
@@ -84,7 +84,7 @@ async def test_errores(make):
         assert (r.status_code, r.json()["code"]) == (422, "validation_error")
 
 
-async def test_redis_caido_responde_503(make):
+async def test_redis_down_answers_503(make):
     dead = Redis(host="127.0.0.1", port=1, decode_responses=True)
     async with client(QueueStore(dead, make().settings)) as http:
         r = await http.post(f"/v1/queues/{uuid.uuid4()}/entries", headers=auth(str(uuid.uuid4())))

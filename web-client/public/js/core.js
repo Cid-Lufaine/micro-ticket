@@ -1,9 +1,9 @@
-// Sesión, llamadas a la API, avisos y cuentas regresivas. Compartido por todas las pantallas.
+// Session, API calls, notices and countdowns. Shared by every screen.
 
-const CLIENT_TIMEOUT_MS = 5000; // SAD 4.4: 5 s; el peor checkout responde en 4,2 s (IMP-25)
+const CLIENT_TIMEOUT_MS = 5000; // SAD 4.4: 5 s; the worst checkout answers in 4.2 s (IMP-25)
 const SESSION = 'ticketguard';
 
-// --- Sesión: por pestaña, para poder usar dos usuarios a la vez ----------------
+// --- Session: per tab, so that two users can be used at once --------------------
 
 export const session = JSON.parse(sessionStorage.getItem(SESSION) || '{}');
 
@@ -12,7 +12,7 @@ export function save(changes = {}) {
   sessionStorage.setItem(SESSION, JSON.stringify(session));
 }
 
-/** Borra todo lo de la compra en curso; la sesión de auth se conserva salvo que se pida. */
+/** Deletes everything about the purchase in progress; auth's session is kept unless asked otherwise. */
 export function resetSession(values = {}, { keepAuth = true } = {}) {
   const { auth } = session;
   for (const k of Object.keys(session)) delete session[k];
@@ -27,7 +27,7 @@ export function go(page, flash) {
 
 const never = () => new Promise(() => {});
 
-/** Muestra el aviso que dejó la pantalla anterior. */
+/** Shows the notice left by the previous screen. */
 export function showFlash() {
   if (session.flash) {
     notice(session.flash.text, session.flash.kind);
@@ -76,9 +76,9 @@ export async function loadEvent(id) {
   };
 }
 
-// --- Sesión de auth-service (SAD 4.5): access token de 15 min, refresh token de 7 días ---
+// --- auth-service session (SAD 4.5): 15 min access token, 7-day refresh token ---
 
-const REFRESH_MARGIN_MS = 60_000; // se renueva si al access token le queda menos de 1 min
+const REFRESH_MARGIN_MS = 60_000; // renewed when the access token has less than 1 min left
 const loggedIn = () => Boolean(session.auth && session.auth.refreshExp > Date.now());
 export const currentUser = () => (loggedIn() ? session.auth.user : null);
 
@@ -92,7 +92,7 @@ function keepTokens(data) {
   });
 }
 
-/** Llamada a /v1/auth sin token de usuario. */
+/** Call to /v1/auth without a user token. */
 export async function authRequest(path, body, headers = {}) {
   let r;
   let data = null;
@@ -104,7 +104,7 @@ export async function authRequest(path, body, headers = {}) {
     const text = await r.text();
     data = text && /json/.test(r.headers.get('content-type') || '') ? JSON.parse(text) : null;
   } catch {
-    throw new ApiError(0, { code: 'network', detail: 'No hubo respuesta del servidor.' }, 5);
+    throw new ApiError(0, { code: 'network', detail: 'The server did not answer.' }, 5);
   }
   if (!r.ok) throw new ApiError(r.status, data || {}, Number(r.headers.get('retry-after')) || null);
   return { status: r.status, data };
@@ -116,14 +116,14 @@ export async function login(email, password) {
   return data.user;
 }
 
-/** La sesión terminó (refresh token vencido o rechazado): a iniciar sesión y volver aquí después. */
-function sessionEnded(text = 'Tu sesión terminó. Inicia sesión de nuevo.') {
+/** The session ended (refresh token expired or rejected): log in and come back here afterwards. */
+function sessionEnded(text = 'Your session ended. Log in again.') {
   resetSession({}, { keepAuth: false });
   go(`/login.html?next=${encodeURIComponent(location.pathname + location.search)}`, { text, kind: 'error' });
   return never();
 }
 
-let refreshing = null; // una sola renovación a la vez, aunque haya llamadas en paralelo
+let refreshing = null; // a single renewal at a time, even with calls in parallel
 async function refreshTokens() {
   refreshing ||= (async () => {
     try {
@@ -131,7 +131,7 @@ async function refreshTokens() {
       keepTokens(data);
     } catch (e) {
       if (e.status === 401 || e.status === 422) return sessionEnded();
-      throw e; // sin respuesta o 503: se reintenta como cualquier otra llamada
+      throw e; // no answer or 503: retried like any other call
     } finally {
       refreshing = null;
     }
@@ -150,7 +150,7 @@ export async function logout() {
   const refresh = session.auth?.refresh;
   resetSession({}, { keepAuth: false });
   if (refresh) await authRequest('logout', { refresh_token: refresh }).catch(() => {});
-  go('/login.html', { text: 'Cerraste sesión.', kind: 'info' });
+  go('/login.html', { text: 'You logged out.', kind: 'info' });
 }
 
 // --- Profile: name and friends of the signed-in user ----------------------------
@@ -181,11 +181,11 @@ export async function renderHeader(name) {
   if (!box) return;
   const user = currentUser();
   if (!user) {
-    box.replaceChildren(el('a', { href: '/login.html', textContent: 'Iniciar sesión' }), ' · ',
-      el('a', { href: '/register.html', textContent: 'Crear cuenta' }));
+    box.replaceChildren(el('a', { href: '/login.html', textContent: 'Log in' }), ' · ',
+      el('a', { href: '/register.html', textContent: 'Create account' }));
     return;
   }
-  const out = el('button', { type: 'button', className: 'small', id: 'logout', textContent: 'Cerrar sesión' });
+  const out = el('button', { type: 'button', className: 'small', id: 'logout', textContent: 'Log out' });
   out.onclick = logout;
   if (!name) name = (await loadProfile(user)).name;
   const links = [
@@ -196,16 +196,16 @@ export async function renderHeader(name) {
   if (user.role === 'manager') {
     links.push(el('a', { href: '/manager.html', textContent: 'Manager' }));
   }
-  links.push(el('a', { href: '/account.html', textContent: 'Mi cuenta' }), out);
+  links.push(el('a', { href: '/account.html', textContent: 'My account' }), out);
   box.replaceChildren(...links);
 }
 
 /**
- * Exige sesión y (salvo needEvent: false) el evento elegido en el catálogo.
- * Devuelve { user, event, api }; user lleva name, friends y names (de profile-service).
+ * Requires a session and (unless needEvent: false) the event chosen in the catalogue.
+ * Returns { user, event, api }; user has name, friends and names (from profile-service).
  */
 export async function start({ needEvent = true } = {}) {
-  if (!loggedIn()) return sessionEnded('Inicia sesión para continuar.');
+  if (!loggedIn()) return sessionEnded('Log in to continue.');
   let event = null;
   if (needEvent) {
     if (!session.eventId) {
@@ -239,13 +239,13 @@ export class ApiError extends Error {
     Object.assign(this, { status, problem, retryAfter, code: problem.code || 'http_error' });
   }
 
-  /** No se sabe si la petición tuvo efecto, o no lo tuvo: se repite con la misma clave. */
+  /** The request may or may not have had an effect: it is repeated with the same key. */
   get retryable() {
     return this.status === 0 || this.status === 429 || this.status >= 500;
   }
 }
 
-let skew = 0; // reloj del servidor − reloj del navegador
+let skew = 0; // server clock − browser clock
 export const serverNow = () => Date.now() + skew;
 
 async function call(event, method, path, options = {}, retried = false) {
@@ -263,15 +263,15 @@ async function call(event, method, path, options = {}, retried = false) {
       signal: AbortSignal.timeout(CLIENT_TIMEOUT_MS),
     });
     const text = await r.text();
-    data = text && /json/.test(r.headers.get('content-type') || '') ? JSON.parse(text) : null; // un 204 no trae cuerpo
+    data = text && /json/.test(r.headers.get('content-type') || '') ? JSON.parse(text) : null; // a 204 has no body
   } catch {
-    throw new ApiError(0, { code: 'network', detail: 'No hubo respuesta del servidor.' }, 5);
+    throw new ApiError(0, { code: 'network', detail: 'The server did not answer.' }, 5);
   }
   const date = Date.parse(r.headers.get('date'));
-  // Date tiene resolución de segundos: solo corrige relojes realmente desajustados.
+  // Date has a resolution of seconds: it only corrects clocks that are really off.
   if (date) skew = Math.abs(date - Date.now()) < 3000 ? 0 : date - Date.now();
   if (r.status === 401 && (data?.code || 'unauthorized') === 'unauthorized') {
-    // Token vencido antes de lo previsto (reloj desajustado): se renueva y se repite una vez.
+    // Token expired earlier than expected (clock off): renewed and repeated once.
     if (retried) return sessionEnded();
     await refreshTokens();
     return call(event, method, path, options, true);
@@ -281,32 +281,32 @@ async function call(event, method, path, options = {}, retried = false) {
 }
 
 const TEXT = {
-  network: 'No hubo respuesta del servidor.',
-  service_unavailable: 'El servicio no está disponible en este momento.',
-  payment_unavailable: 'Los pagos no están disponibles en este momento. Tu retención se conserva.',
-  too_many_requests: 'Demasiadas peticiones seguidas.',
-  queue_not_open: 'La fila todavía no está abierta.',
-  account_not_verified: 'Tu cuenta no está verificada: no puedes comprar.',
-  event_not_found: 'El evento no existe.',
-  sale_not_open: 'La venta no está abierta en este momento.',
-  seats_unavailable: 'Alguno de los asientos ya no está libre. Elige otros.',
-  seats_not_contiguous: 'Elige de 1 a 6 asientos contiguos de la misma fila.',
-  already_has_ticket: 'Ya tienes una compra confirmada para este evento.',
-  beneficiary_already_has_ticket: 'Una de las personas ya tiene asiento en este evento.',
-  admission_expired: 'Tu turno venció por inactividad.',
-  invalid_admission_pass: 'Tu turno ya terminó.',
-  attempts_exhausted: 'Agotaste los 3 intentos de este turno. Puedes volver a la fila.',
-  admission_not_ready: 'Tu turno aún se está registrando.',
-  hold_expired: 'La retención venció y los asientos se liberaron.',
+  network: 'The server did not answer.',
+  service_unavailable: 'The service is not available right now.',
+  payment_unavailable: 'Payments are not available right now. Your hold is kept.',
+  too_many_requests: 'Too many requests in a row.',
+  queue_not_open: 'The queue is not open yet.',
+  account_not_verified: 'Your account is not verified: you cannot buy.',
+  event_not_found: 'The event does not exist.',
+  sale_not_open: 'The sale is not open right now.',
+  seats_unavailable: 'One of the seats is no longer free. Choose others.',
+  seats_not_contiguous: 'Choose 1 to 6 adjacent seats in the same row.',
+  already_has_ticket: 'You already have a confirmed purchase for this event.',
+  beneficiary_already_has_ticket: 'One of the people already has a seat in this event.',
+  admission_expired: 'Your turn expired because of inactivity.',
+  invalid_admission_pass: 'Your turn has ended.',
+  attempts_exhausted: 'You used the 3 attempts of this turn. You can go back to the queue.',
+  admission_not_ready: 'Your turn is still being registered.',
+  hold_expired: 'The hold expired and the seats were released.',
   cancellation_window_closed: 'It is too late to cancel this ticket.',
   not_ticket_holder: 'Only the holder can cancel a ticket.',
-  not_friend: 'Solo puedes asignar asientos a tus amigos.',
-  friendship_too_recent: 'La amistad es demasiado reciente para esta venta.',
-  duplicate_beneficiary: 'Cada asiento necesita una persona distinta.',
-  invalid_credentials: 'El correo o la contraseña no son correctos.',
-  email_taken: 'Ese correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña.',
-  token_expired: 'El enlace venció o ya se usó. Pide uno nuevo.',
-  validation_error: 'Revisa los datos: la contraseña debe tener de 8 a 128 caracteres.',
+  not_friend: 'You can only assign seats to your friends.',
+  friendship_too_recent: 'The friendship is too recent for this sale.',
+  duplicate_beneficiary: 'Each seat needs a different person.',
+  invalid_credentials: 'The email or the password is not correct.',
+  email_taken: 'That email already has an account. Log in or recover your password.',
+  token_expired: 'The link expired or was already used. Ask for a new one.',
+  validation_error: 'Check the data: the password must have 8 to 128 characters.',
   forbidden: 'You do not have permission to perform this action.',
   profile_not_found: 'Your profile is still being created; try again in a moment.',
   friend_limit_reached: 'Friend limit reached (maximum 50 friends per user, R4).',
@@ -345,15 +345,15 @@ export function notice(text, kind = 'info') {
   box.hidden = !text;
 }
 
-/** Aviso con cuenta atrás; al llegar a 0 (o antes, si el usuario lo pide) llama a `retry`. */
+/** Notice with a countdown; at 0 (or earlier, if the user asks) it calls `retry`. */
 export function retryNotice(e, retry, { auto = false } = {}) {
   let left = e.retryAfter || 5;
   notice(explain(e), 'error');
   const label = el('span');
-  const button = el('button', { type: 'button', className: 'small', textContent: 'Reintentar' });
+  const button = el('button', { type: 'button', className: 'small', textContent: 'Retry' });
   const tick = () => {
     button.disabled = left > 0;
-    label.textContent = left > 0 ? ` Reintento disponible en ${left} s. ` : ' ';
+    label.textContent = left > 0 ? ` Retry available in ${left} s. ` : ' ';
     if (left <= 0) {
       clearInterval(noticeTimer);
       if (auto) button.click();
@@ -366,7 +366,7 @@ export function retryNotice(e, retry, { auto = false } = {}) {
   tick();
 }
 
-/** Repite una consulta hasta que responda; muestra el motivo mientras tanto. */
+/** Repeats a query until it answers; shows the reason meanwhile. */
 export async function persist(fn) {
   for (;;) {
     try {
@@ -400,7 +400,7 @@ export function countdown(node, until, onEnd) {
 export const money = (m) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: m.currency })
   .format(m.amount_minor / 100);
 
-/** Índice del plano: seat_id → zona, fila y número. */
+/** Index of the plan: seat_id → zone, row and number. */
 export function seatIndex(event) {
   const index = new Map();
   for (const zone of event.zones) {
@@ -412,15 +412,15 @@ export function seatIndex(event) {
 }
 export function seatLabel(index, id) {
   const s = index.get(id);
-  return s ? `${s.zone.name}, fila ${s.row.row_id.split('-R')[1] ?? s.row.row_id}, asiento ${s.number}` : id;
+  return s ? `${s.zone.name}, row ${s.row.row_id.split('-R')[1] ?? s.row.row_id}, seat ${s.number}` : id;
 }
 /** Name of the user or one of their friends (profile-service); anyone else shows a short id. */
 export function personName(user, id) {
-  if (id === user.user_id) return `${user.name} (tú)`;
+  if (id === user.user_id) return `${user.name} (you)`;
   return user.names.get(id) || `#${id.slice(0, 8)}`;
 }
 
-/** Clave de idempotencia de una operación: la misma mientras no haya respuesta definitiva. */
+/** Idempotency key of an operation: the same one until there is a final answer. */
 export function operationKey(name, body) {
   const signature = JSON.stringify(body);
   const keys = session.keys || {};
@@ -435,7 +435,7 @@ export function endOperation(name) {
   save();
 }
 
-/** El pase terminó: volver a la fila sin que un ADMITTED atrasado devuelva a los asientos. */
+/** The pass ended: back to the queue without a late ADMITTED returning to the seats. */
 export function passEnded(text, kind = 'error') {
   save({ deadPass: session.pass, pass: null });
   go('/queue.html', { text, kind });

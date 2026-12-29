@@ -1,4 +1,4 @@
-"""API pública de auth-service (SAD 3.2) y la ruta interna del seeder."""
+"""Public API of auth-service (SAD 3.2) and the internal route of the seeder."""
 import time
 from typing import Annotated, Literal
 
@@ -14,7 +14,7 @@ from .accounts import AccountService
 from .tokens import Signer
 
 Email = Annotated[str, Field(min_length=3, max_length=254, pattern=r"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$")]
-Password = Annotated[str, Field(min_length=8, max_length=128)]  # NIST 800-63B: longitud, sin reglas
+Password = Annotated[str, Field(min_length=8, max_length=128)]  # NIST 800-63B: length, no composition rules
 Secret = Annotated[str, Field(min_length=16, max_length=128)]
 NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 
@@ -60,11 +60,11 @@ def install_api(app: FastAPI, accounts: AccountService, signer: Signer, secret: 
     router = APIRouter(prefix="/v1/auth")
 
     async def account_id(authorization: Annotated[str | None, Header()] = None) -> str:
-        """auth-service sí verifica la firma de sus propios tokens."""
+        """auth-service verifies its own tokens with the key it holds."""
         scheme, _, token = (authorization or "").partition(" ")
         if scheme.lower() != "bearer" or not token.strip():
             raise _unauthorized("Bearer token required.")
-        await signer.jwks()  # carga la clave
+        await signer.jwks()  # loads the key
         try:
             claims = jwt.decode(token.strip(), signer.private.public_key(), algorithms=["RS256"],
                                 issuer=signer.s.issuer, options={"require": ["exp", "sub"]},
@@ -118,7 +118,7 @@ def install_api(app: FastAPI, accounts: AccountService, signer: Signer, secret: 
 
     @internal.post("", status_code=201)
     async def seed(body: SeedAccount):
-        """Cuentas manager o sin verificar para el seeder; el api-gateway no enruta /internal."""
+        """Manager or unverified accounts for the seeder; api-gateway does not route /internal."""
         return await accounts.register(body.email, body.password, role=body.role,
                                        verified=body.verified)
 

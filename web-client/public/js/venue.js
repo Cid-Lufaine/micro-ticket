@@ -1,6 +1,6 @@
-// Plano de la sala. Las coordenadas de cada asiento (x, y; unidad = separación entre asientos, eje y hacia
-// abajo) y el plano (escenario, campo, punto al que miran los asientos) vienen del catálogo (/v1/events/{id}/plan).
-// Si un evento no las trae, se dibuja una rejilla: una zona detrás de otra frente al escenario.
+// Plan of the venue. The coordinates of each seat (x, y; unit = distance between seats, y axis
+// downwards) and the plan (stage, field, point the seats face) come from the catalogue (/v1/events/{id}/plan).
+// If an event does not have them, a grid is drawn: one zone behind another facing the stage.
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -27,7 +27,7 @@ export function geometry(event) {
     }
     y += 1.5;
   }
-  return { plan: { shape: 'teatro', stage: [-width / 2 + 2, 0, width - 4, 3], focus: [0, 1.5] }, pos };
+  return { plan: { shape: 'theater', stage: [-width / 2 + 2, 0, width - 4, 3], focus: [0, 1.5] }, pos };
 }
 
 function bounds(points) {
@@ -37,8 +37,8 @@ function bounds(points) {
 }
 
 /**
- * Vista general de la sala: un punto por asiento, agrupados por zona. Clic en una zona → onPick(índice).
- * Devuelve { node, paint(zoneIndex, chosen, taken) } para marcar la zona activa y los asientos.
+ * Overview of the venue: one dot per seat, grouped by zone. Click on a zone → onPick(index).
+ * Returns { node, paint(zoneIndex, chosen, taken) } to mark the active zone and the seats.
  */
 export function overview(event, { plan, pos }, onPick) {
   const pts = [...pos.values()];
@@ -62,7 +62,7 @@ export function overview(event, { plan, pos }, onPick) {
     x: stageX + stageW / 2, y: stageY + stageH / 2, class: 'stage-label',
     transform: stageH > stageW ? `rotate(-90 ${stageX + stageW / 2} ${stageY + stageH / 2})` : '',
   });
-  label.textContent = 'ESCENARIO';
+  label.textContent = 'STAGE';
   root.append(label);
 
   const groups = [];
@@ -101,9 +101,9 @@ export function overview(event, { plan, pos }, onPick) {
 }
 
 /**
- * Asientos de una zona listos para dibujar: girados en cuartos de vuelta para que miren hacia arriba
- * (hacia el escenario o el campo) y trasladados para que la esquina superior izquierda quede en (0, 0).
- * Devuelve { seats: [{ seat, x, y }], labels: [{ text, x, y }], width, height }.
+ * Seats of a zone ready to draw: turned in quarter turns so that they face up (towards the
+ * stage or the field) and moved so that the top left corner is at (0, 0).
+ * Returns { seats: [{ seat, x, y }], labels: [{ text, x, y }], width, height }.
  */
 export function zoneLayout(zone, { plan, pos }) {
   const raw = zone.rows.flatMap((r) => r.seats.map((s) => pos.get(s.seat_id)));
@@ -119,7 +119,7 @@ export function zoneLayout(zone, { plan, pos }) {
   for (const r of zone.rows) {
     const placed = r.seats.map((s) => ({ seat: s, p: rotate(pos.get(s.seat_id)) }));
     seats.push(...placed);
-    // La etiqueta de la fila va antes del primer asiento, en la dirección de la fila.
+    // The label of the row goes before the first seat, in the direction of the row.
     const [a, b] = [placed[0].p, placed[1]?.p ?? [placed[0].p[0] + 1, placed[0].p[1]]];
     const step = 1.3 / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
     const p = [a[0] - (b[0] - a[0]) * step, a[1] - (b[1] - a[1]) * step];

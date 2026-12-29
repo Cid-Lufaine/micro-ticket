@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Diagnóstico de POST /v1/holds: descompone el tiempo por petición, por sentencia y por contenedor.
-# Uso: bash tests/load/diag/diag.sh <etiqueta> [plain]   (plain: sin instrumentar, solo carga y CPU)
-# Resultados en tests/load/results/diag/<etiqueta>/. Restaura los servicios al terminar.
+# Diagnosis of POST /v1/holds: splits the time by request, by statement and by container.
+# Usage: bash tests/load/diag/diag.sh <label> [plain]   (plain: not instrumented, only load and CPU)
+# Results in tests/load/results/diag/<label>/. Restores the services at the end.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 export MSYS_NO_PATHCONV=1
@@ -28,9 +28,9 @@ if [ "$mode" = full ]; then
   "${event[@]}" -f tests/load/diag/override.yaml up -d --wait --wait-timeout 120 reservation-db reservation-service
   echo "CREATE EXTENSION IF NOT EXISTS pg_stat_statements; SELECT pg_stat_statements_reset()" | psql_at >/dev/null
 fi
-sleep 10 # health check del gateway
+sleep 10 # health check of the gateway
 if [ "$mode" = full ]; then
-  # En qué está cada conexión, cada 20 ms.
+  # What each connection is doing, every 20 ms.
   psql_at >"$out/activity.txt" 2>/dev/null <<'SQL' &
 SELECT extract(epoch from clock_timestamp()), state, coalesce(wait_event_type,'CPU'), coalesce(wait_event,'-'), left(regexp_replace(query,'\s+',' ','g'),60) FROM pg_stat_activity WHERE backend_type='client backend' AND pid<>pg_backend_pid() AND state<>'idle'
 \watch i=0.02 c=15000

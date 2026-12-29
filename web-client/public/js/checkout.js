@@ -14,26 +14,26 @@ let stop = () => {};
 function lost(text, attemptsLeft) {
   stop();
   save({ attemptsLeft });
-  if (attemptsLeft === 0) passEnded(`${text} Agotaste los 3 intentos de este turno.`);
-  else go('/seats.html', { text: `${text} Te quedan ${attemptsLeft} intentos.`, kind: 'error' });
+  if (attemptsLeft === 0) passEnded(`${text} You used the 3 attempts of this turn.`);
+  else go('/seats.html', { text: `${text} You have ${attemptsLeft} attempts left.`, kind: 'error' });
 }
 
 function closed(hold) {
   if (hold.status === 'CONFIRMED') { go(`/order.html?id=${hold.order_id}`); return; }
   const text = {
-    EXPIRED: 'La retención venció y los asientos se liberaron.',
-    CANCELLED: 'La retención se canceló y los asientos se liberaron.',
-    PAYMENT_DECLINED: 'El pago no se completó y los asientos se liberaron.',
+    EXPIRED: 'The hold expired and the seats were released.',
+    CANCELLED: 'The hold was cancelled and the seats were released.',
+    PAYMENT_DECLINED: 'The payment was not completed and the seats were released.',
   }[hold.status];
   lost(text, hold.attempts_left);
 }
 
 const read = async () => (await ctx.api('GET', path)).data;
 
-/** La cuenta llegó a 0: el barrido cierra la retención en unos segundos. */
+/** The countdown reached 0: the sweeper closes the hold in a few seconds. */
 async function expired() {
   show('actions', false);
-  $('state').textContent = 'Tu tiempo terminó. Liberando los asientos…';
+  $('state').textContent = 'Your time is up. Releasing the seats…';
   for (;;) {
     const hold = await persist(read);
     if (hold.status === 'PAYING') { openHold(hold, true); return; }
@@ -44,34 +44,34 @@ async function expired() {
 
 function busy(text) {
   $('pay').disabled = $('cancel').disabled = Boolean(text);
-  $('pay').textContent = text || 'Pagar';
+  $('pay').textContent = text || 'Pay';
 }
 
 async function pay() {
   notice('');
-  busy('Procesando el pago…');
+  busy('Processing the payment…');
   const key = operationKey(`pay:${id}`, body);
   try {
     const r = await ctx.api('POST', `${path}/checkout`, { body, key });
     endOperation(`pay:${id}`);
     stop();
-    go(`/order.html?id=${r.data.order_id}`); // 200 PAID o 202 incierta: lo dice la orden
+    go(`/order.html?id=${r.data.order_id}`); // 200 PAID or 202 uncertain: the order says which
   } catch (e) {
     if (!(e instanceof ApiError)) throw e;
     if (e.code === 'payment_declined') {
       endOperation(`pay:${id}`);
       lost(e.problem.reason === 'platform_failure'
-        ? 'El pago no se pudo procesar y los asientos se liberaron; este intento no cuenta.'
-        : 'El pago fue rechazado y los asientos se liberaron.', e.problem.attempts_left);
+        ? 'The payment could not be processed and the seats were released; this attempt does not count.'
+        : 'The payment was declined and the seats were released.', e.problem.attempts_left);
     } else if (e.code === 'hold_expired') {
       stop();
       await expired();
     } else if (e.retryable) {
-      if (e.status === 0) { // respuesta perdida: puede haber una orden en curso
+      if (e.status === 0) { // lost answer: there may be an order in progress
         const hold = await read().catch(() => null);
         if (hold?.order_id) { go(`/order.html?id=${hold.order_id}`); return; }
       }
-      retryNotice(e, pay); // misma clave: nunca se cobra dos veces
+      retryNotice(e, pay); // same key: never charged twice
     } else {
       busy('');
       notice(explain(e), 'error');
@@ -80,8 +80,8 @@ async function pay() {
 }
 
 async function cancel() {
-  if (!confirm('Cancelar libera los asientos y gasta uno de tus 3 intentos. ¿Cancelar?')) return;
-  busy('Cancelando…');
+  if (!confirm('Cancelling releases the seats and uses one of your 3 attempts. Cancel?')) return;
+  busy('Cancelling…');
   try {
     await ctx.api('DELETE', path);
   } catch (e) {

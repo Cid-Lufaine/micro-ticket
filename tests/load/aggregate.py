@@ -1,7 +1,7 @@
-"""Tabla de las mediciones finales de la Fase 5. Uso: aggregate.py [desde] (carpeta inicial, por defecto 20261203-103100).
+"""Table of the final measurements of Phase 5. Usage: aggregate.py [from] (first folder, 20261203-103100 by default).
 
-Agrupa results/<fecha>-<nombre>[-<repetición>] por nombre y da mediana [mín.–máx.] de cada indicador.
-Los reinicios son la diferencia de RestartCount con la corrida anterior (restarts.txt es acumulado).
+Groups results/<date>-<name>[-<repetition>] by name and gives the median [min–max] of each indicator.
+The restarts are the difference of RestartCount with the previous run (restarts.txt is cumulative).
 """
 import json
 import os
@@ -21,11 +21,11 @@ def read(d, f):
 
 
 def route(s, n, k):
-    return s["rutas"].get(n, {}).get(k)
+    return s["routes"].get(n, {}).get(k)
 
 
 def codes(s, n, pred):
-    return sum(v for c, v in s["rutas"].get(n, {}).get("codigos", {}).items() if pred(c))
+    return sum(v for c, v in s["routes"].get(n, {}).get("codes", {}).items() if pred(c))
 
 
 def seats(d):
@@ -52,24 +52,24 @@ for d in runs:
     name = re.sub(r"-\d+$", "", name) if name.startswith("e1") else name
     st = seats(d)
     m = {
-        "M2_p95": s.get("M2", {}).get("p95_ms"), "M2_por_s": s.get("M2", {}).get("por_s"),
-        "creadas_por_s": s.get("M2", {}).get("creadas_por_s"),
-        "retener_p95": route(s, "retener", "p95"), "retener_por_s": route(s, "retener", "por_s"),
-        "unirse_p95": route(s, "unirse", "p95"), "sondeo_p95": route(s, "sondeo", "p95"),
-        "sondeo_por_s": route(s, "sondeo", "por_s"),
-        "sondeo_404": codes(s, "sondeo", lambda c: c == "404"),
-        "M3_p95": s.get("M3", {}).get("p95_ms"), "pagar_por_s": s.get("M3", {}).get("por_s"),
+        "M2_p95": s.get("M2", {}).get("p95_ms"), "M2_per_s": s.get("M2", {}).get("per_s"),
+        "created_per_s": s.get("M2", {}).get("created_per_s"),
+        "hold_p95": route(s, "hold", "p95"), "hold_per_s": route(s, "hold", "per_s"),
+        "join_p95": route(s, "join", "p95"), "poll_p95": route(s, "poll", "p95"),
+        "poll_per_s": route(s, "poll", "per_s"),
+        "poll_404": codes(s, "poll", lambda c: c == "404"),
+        "M3_p95": s.get("M3", {}).get("p95_ms"), "pay_per_s": s.get("M3", {}).get("per_s"),
         "M16_pct": s.get("M16", {}).get("pct"),
-        "M15_max_por_s": s.get("M15", {}).get("max_por_s"), "M15_max_activos": s.get("M15", {}).get("max_activos"),
+        "M15_max_per_s": s.get("M15", {}).get("max_per_s"), "M15_max_active": s.get("M15", {}).get("max_active"),
         "M8_max_s": s.get("M8", {}).get("max_s"),
-        "vendidos": st.get("SOLD", 0), "retenidos": st.get("HELD", 0), "tickets": st.get("tickets", 0),
-        "invariantes": len(read(d, "invariants.txt").splitlines()), "reinicios": restarts, "429": s.get("429"),
-        "dueno_doble": s.get("asientos_ganados", {}).get("con_mas_de_un_dueno"),
-        "201": codes(s, "retener", lambda c: c == "201"),
+        "sold": st.get("SOLD", 0), "held": st.get("HELD", 0), "tickets": st.get("tickets", 0),
+        "invariants": len(read(d, "invariants.txt").splitlines()), "restarts": restarts, "429": s.get("429"),
+        "two_owners": s.get("seats_won", {}).get("with_two_owners"),
+        "201": codes(s, "hold", lambda c: c == "201"),
     }
-    full = s["rutas"].get("unirse", {}).get("codigos", {}).get("503 queue_full")
+    full = s["routes"].get("join", {}).get("codes", {}).get("503 queue_full")
     if full:
-        m["fila_llena"] = full
+        m["queue_full"] = full
     rows[name].append((d, m))
 
 

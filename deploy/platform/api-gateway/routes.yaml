@@ -1,9 +1,9 @@
-# Rutas del api-gateway (SAD 4.2). Lo que no está aquí (/internal, /psp, /metrics...) responde 404.
-# Límites por cuenta (cabecera Authorization). Cada instancia lleva su contador: estos valores son la mitad
-# del total previsto, para 2 réplicas (IMP-26). Cambiarlos si cambia deploy.replicas.
+# Routes of api-gateway (SAD 4.2). What is not here (/internal, /psp, /metrics...) answers 404.
+# Limits per account (Authorization header). Each instance keeps its own counter: these values are half of
+# the intended total, for 2 replicas (IMP-26). Change them if deploy.replicas changes.
 http:
   routers:
-    # La ruta real la publican las etiquetas de queue-service; esta responde si no queda ninguna instancia sana.
+    # queue-service's labels publish the real route; this one answers when no healthy instance is left.
     queues-unavailable:
       rule: PathPrefix(`/v1/queues`)
       priority: 1
@@ -21,14 +21,14 @@ http:
       entryPoints: [web]
       service: profile-or-problem
       middlewares: [bad-gateway, limited, account]
-    # auth-service (Fase 6). Sin el límite por Authorization (login no la lleva): auth limita por correo y
-    # sus 429 pasan tal cual (IMP-39).
+    # auth-service (Phase 6). Without the limit by Authorization (login does not send it): auth limits by email and
+    # its 429 pass as they are (IMP-39).
     auth:
       rule: PathPrefix(`/v1/auth`) || Path(`/.well-known/jwks.json`)
       entryPoints: [web]
       service: auth-or-problem
       middlewares: [bad-gateway]
-    # Más estricto: intentos de retención.
+    # Stricter: hold attempts.
     holds-create:
       rule: Method(`POST`) && Path(`/v1/holds`) && HeaderRegexp(`X-Event-ID`, `^[0-9a-fA-F-]{36}$`)
       priority: 1000
@@ -52,7 +52,7 @@ http:
       entryPoints: [web]
       service: event-or-problem
       middlewares: [bad-gateway, limited, account]
-    # "Mis tickets" no lleva X-Event-ID; en la demo hay un solo stack de evento.
+    # "My tickets" has no X-Event-ID; the demo has a single event stack.
     my-tickets:
       rule: Path(`/v1/tickets`)
       entryPoints: [web]
@@ -72,7 +72,7 @@ http:
         period: 2s
         burst: 5
         sourceCriterion: {requestHeaderName: Authorization}
-    # Ningún servicio responde 429, 502 ni 504: solo se reescribe lo que produce el gateway.
+    # No service answers 429, 502 or 504: only what the gateway produces is rewritten.
     limited:
       errors:
         status: ["429"]

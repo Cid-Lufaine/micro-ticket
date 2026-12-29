@@ -1,4 +1,4 @@
-"""POST/GET/DELETE /v1/holds por HTTP contra PostgreSQL real."""
+"""POST/GET/DELETE /v1/holds over HTTP against real PostgreSQL."""
 import asyncio
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,9 +19,9 @@ def problem(r):
     return r.json()["code"]
 
 
-# --- Respuesta y mensajes -----------------------------------------------------
+# --- Answer and messages --------------------------------------------------------
 
-async def test_retencion_creada(make):
+async def test_hold_created(make):
     e = await make()
     [(user, pass_id, people)] = await e.buyers(1, friends=2)
     before = datetime.now(UTC)
@@ -42,7 +42,7 @@ async def test_retencion_creada(make):
     assert (await e.list(user, status="active")).json() == {"items": [body], "next_cursor": None}
 
 
-async def test_lectura_y_cancelacion_solo_del_dueno(make):
+async def test_only_the_owner_reads_and_cancels(make):
     e = await make()
     [(user, pass_id, _), (other, _, _)] = await e.buyers(2)
     hold = (await e.hold(user, pass_id, S[:1])).json()["id"]
@@ -56,7 +56,7 @@ async def test_lectura_y_cancelacion_solo_del_dueno(make):
     assert problem(r) == "event_mismatch"
 
 
-async def test_lista_paginada(make):
+async def test_paginated_list(make):
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
     ids = []
@@ -70,13 +70,13 @@ async def test_lista_paginada(make):
     assert second["next_cursor"] is None
     assert [h["id"] for h in (await e.list(user, status="active")).json()["items"]] == ids[:1]
     assert problem(await e.list(user, cursor="???")) == "validation_error"
-    assert problem(await e.list(user, status="otro")) == "validation_error"
+    assert problem(await e.list(user, status="other")) == "validation_error"
 
 
-# --- Orden de las validaciones ------------------------------------------------
+# --- Order of the validations ---------------------------------------------------
 
-async def test_orden_exacto_de_las_validaciones(make):
-    """Una petición con todos los defectos; se corrigen uno a uno en el orden del plan."""
+async def test_exact_order_of_the_validations(make):
+    """A request with every defect; they are fixed one by one in the order of the plan."""
     e = await make(selling=False)
     [(user, _, _), (rival, rival_pass, _)] = await e.buyers(2)
     stranger, used = uid(), uid()
@@ -90,26 +90,26 @@ async def test_orden_exacto_de_las_validaciones(make):
         assert problem(r) == expected
         return r
 
-    # 1. Una clave ya usada con otro cuerpo prevalece sobre todo lo demás.
+    # 1. A key already used with another body wins over everything else.
     other = await make()
     other_pass = await other.admit(user)
     assert (await other.hold(user, other_pass, S[:1], key=used)).status_code == 201
     await attempt("idempotency_key_reuse", key=used)
-    # 2. Evento
+    # 2. Event
     await attempt("event_mismatch")
-    # 3. Pase
+    # 3. Pass
     h = {"header": e.id}
     await attempt("missing_header", **h, pass_id=None)
     await attempt("invalid_admission_pass", **h)
-    await attempt("invalid_admission_pass", **h, pass_id="corto")
+    await attempt("invalid_admission_pass", **h, pass_id="short")
     r = await attempt("admission_not_ready", **h, pass_id=new_pass())
     assert (r.status_code, r.headers["retry-after"]) == (403, "1")
     await attempt("admission_expired", **h, pass_id=await e.admit(user, inactive_in=-1))
     h["pass_id"] = await e.admit(user)
-    # 4. Venta
+    # 4. Sale
     await attempt("sale_not_open", **h)
     await e.status()
-    await attempt("sale_not_open", **h)  # ON_SALE, pero aún sin event.published
+    await attempt("sale_not_open", **h)  # ON_SALE, but still without event.published
     await e.publish()
     # 5. Contigüidad
     await attempt("seats_not_contiguous", **h)
@@ -119,7 +119,7 @@ async def test_orden_exacto_de_las_validaciones(make):
     await e.befriend(user, stranger, hours=23)
     assert (await attempt("invalid_beneficiary", **h)).json()["reason"] == "friendship_too_recent"
     await e.befriend(user, stranger, hours=24)
-    # 7. Claims antes que asientos
+    # 7. Claims before seats
     await e.befriend(rival, stranger)
     taken = (await e.hold(rival, rival_pass, good, [rival, stranger])).json()["id"]
     await attempt("beneficiary_already_has_ticket", **h)
@@ -131,7 +131,7 @@ async def test_orden_exacto_de_las_validaciones(make):
     assert r.status_code == 201
 
 
-async def test_cuenta_sin_verificar_y_cabeceras_obligatorias(make):
+async def test_unverified_account_and_required_headers(make):
     e = await make()
     user = uid()
     body = {"event_id": e.id, "seats": [{"seat_id": S[0], "beneficiary_id": user}]}
@@ -150,7 +150,7 @@ async def test_cuenta_sin_verificar_y_cabeceras_obligatorias(make):
 
 # --- Idempotencia -------------------------------------------------------------
 
-async def test_repeticion_antes_que_el_pase_y_que_la_venta(make):
+async def test_repetition_before_the_pass_and_the_sale(make):
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
     key = uid()
@@ -163,12 +163,12 @@ async def test_repeticion_antes_que_el_pase_y_que_la_venta(make):
         assert again.headers["idempotent-replayed"] == "true"
     r = await e.hold(user, pass_id, S[1:2], key=key)
     assert (r.status_code, problem(r)) == (422, "idempotency_key_reuse")
-    # La clave es por usuario: la de otra persona no revela su respuesta.
+    # The key is per user: someone else's does not reveal their answer.
     [(other, other_pass, _)] = await e.buyers(1)
     assert problem(await e.hold(other, other_pass, S[:1], key=key)) == "sale_not_open"
 
 
-async def test_la_clave_vence_a_las_24_h_y_se_purga(make):
+async def test_the_key_expires_after_24_h_and_is_purged(make):
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
     key = uid()
@@ -184,21 +184,21 @@ async def test_la_clave_vence_a_las_24_h_y_se_purga(make):
     assert await e.rows("SELECT 1 FROM idempotency_keys WHERE key = :k", k=key) == []
 
 
-async def test_otra_clave_devuelve_la_reserva_existente(make):
+async def test_another_key_returns_the_existing_reservation(make):
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
     first = (await e.hold(user, pass_id, S[:1])).json()
     key = uid()
     r = await e.hold(user, pass_id, S[5:6], key=key)
     assert (r.status_code, r.json()) == (200, first)
-    # La repetición de ese 200 tampoco crea nada, aunque la reserva ya haya terminado.
+    # Repeating that 200 creates nothing either, even if the reservation has ended.
     await e.cancel(user, first["id"])
     r = await e.hold(user, pass_id, S[5:6], key=key)
     assert (r.status_code, r.json()["id"]) == (200, first["id"])
     assert r.headers["idempotent-replayed"] == "true" and not await e.seats("HELD")
 
 
-async def test_con_reserva_confirmada_responde_already_has_ticket(make, psp):
+async def test_with_a_confirmed_reservation_answers_already_has_ticket(make, psp):
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
     hold = (await e.hold(user, pass_id, S[:1])).json()["id"]
@@ -209,7 +209,7 @@ async def test_con_reserva_confirmada_responde_already_has_ticket(make, psp):
 
 # --- Intentos (R10, D4) -------------------------------------------------------
 
-async def test_tres_intentos_agotan_el_pase_y_uno_nuevo_empieza_en_cero(make):
+async def test_three_attempts_use_up_the_pass_and_a_new_one_starts_at_zero(make):
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
     for n in range(1, 4):
@@ -229,7 +229,7 @@ async def test_tres_intentos_agotan_el_pase_y_uno_nuevo_empieza_en_cero(make):
     assert {m["pass_id"] for m in closed} == {pass_id}
     r = await e.hold(user, pass_id, S[:1])
     assert (r.status_code, problem(r), r.json()["attempts_left"]) == (403, "attempts_exhausted", 0)
-    await e.end(user, pass_id, "ATTEMPTS_EXHAUSTED")  # IMP-6: sigue prevaleciendo
+    await e.end(user, pass_id, "ATTEMPTS_EXHAUSTED")  # IMP-6: still prevails
     assert problem(await e.hold(user, pass_id, S[:1])) == "attempts_exhausted"
     assert (await e.rows("SELECT count FROM attempts WHERE event_id = :e AND pass_id = :p",
                          p=pass_id)) == [(3,)]
@@ -237,7 +237,7 @@ async def test_tres_intentos_agotan_el_pase_y_uno_nuevo_empieza_en_cero(make):
     assert (r.status_code, r.json()["attempts_left"]) == (201, 3)
 
 
-async def test_la_inactividad_solo_afecta_a_la_primera_retencion(make):
+async def test_inactivity_only_affects_the_first_hold(make):
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
     hold = (await e.hold(user, pass_id, S[:1])).json()["id"]
@@ -247,12 +247,12 @@ async def test_la_inactividad_solo_afecta_a_la_primera_retencion(make):
     assert (await e.hold(user, pass_id, S[:1])).status_code == 201
 
 
-async def test_evento_cancelado_libera_sin_contar_intento(make):
+async def test_cancelled_event_frees_without_counting_an_attempt(make):
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
     hold = (await e.hold(user, pass_id, S[:1])).json()["id"]
     await e.status("PAUSED")
-    assert await e.sweeper.step() == 0  # en pausa la retención sigue
+    assert await e.sweeper.step() == 0  # while paused the hold goes on
     await e.status("CANCELLED")
     await e.sweeper.step()
     assert (await e.get(user, hold)).json()["status"] == "CANCELLED"
@@ -262,7 +262,7 @@ async def test_evento_cancelado_libera_sin_contar_intento(make):
     assert not await e.seats("HELD")
 
 
-async def test_expiracion_por_configuracion(make):
+async def test_expiry_by_configuration(make):
     e = await make(hold_duration_sec=0.2)
     [(user, pass_id, people)] = await e.buyers(1, friends=5)
     hold = (await e.hold(user, pass_id, S[:6], people)).json()["id"]
@@ -275,7 +275,7 @@ async def test_expiracion_por_configuracion(make):
     await e.sweeper.measure()
 
 
-# --- Reglas puras y contrato --------------------------------------------------
+# --- Pure rules and contract ----------------------------------------------------
 
 @pytest.mark.parametrize("seats,ok", [
     ([("a", "Z", "R", 1)], True),
@@ -286,7 +286,7 @@ async def test_expiracion_por_configuracion(make):
     ([(str(n), "Z", "R", n) for n in range(1, 7)], True),
     ([(str(n), "Z", "R", n) for n in range(1, 8)], False),
     ([], False)])
-def test_contiguidad(seats, ok):
+def test_contiguity(seats, ok):
     found = [Seat(*s, 100) for s in seats]
     ids = [s.seat_id for s in found]
     if ok:
@@ -295,18 +295,18 @@ def test_contiguidad(seats, ok):
         check_seats(ids, found, 6)
 
 
-def test_asientos_repetidos_o_inexistentes():
+def test_repeated_or_missing_seats():
     found = [Seat("a", "Z", "R", 1, 100)]
     for ids in (["a", "a"], ["a", "b"]):
         with pytest.raises(ProblemError, match="seats_not_contiguous"):
             check_seats(ids, found, 6)
 
 
-def test_beneficiarios():
+def test_beneficiaries():
     opens = datetime(2026, 12, 5, tzinfo=UTC)
     limit = opens - timedelta(hours=24)
     check_beneficiaries("a", ["b", "a"], {"b": limit}, opens)
-    check_beneficiaries("a", ["b"], {"b": limit}, opens)  # el comprador puede no ir
+    check_beneficiaries("a", ["b"], {"b": limit}, opens)  # the buyer may not attend
     for people, friends, reason in (
             (["a", "a"], {}, "duplicate_beneficiary"), (["b"], {}, "not_friend"),
             (["b"], {"b": limit + timedelta(microseconds=1)}, "friendship_too_recent")):
@@ -315,7 +315,7 @@ def test_beneficiarios():
         assert exc.value.extra["reason"] == reason
 
 
-async def test_todo_codigo_usado_esta_documentado_en_post_holds(make):
+async def test_every_code_in_use_is_documented_in_post_holds(make):
     spec = Path("/contracts/openapi/ticketguard-v1.yaml").read_text(encoding="utf-8")
     for code in ("admission_expired", "attempts_exhausted", "duplicate_beneficiary"):
         assert code in spec

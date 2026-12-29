@@ -1,4 +1,4 @@
--- ARGV: evento, usuario, entry_id, pase, inactividad_ms, margen_ms, correlation_id
+-- ARGV: event, user, entry_id, pass, inactivity_ms, margin_ms, correlation_id
 local user = ARGV[2]
 local key = entry_key(user)
 local m = meta()
@@ -12,7 +12,7 @@ if st == 'UNKNOWN' then return {'NOT_FOUND'} end
 if st == 'CLOSED' then return {'NOT_OPEN'} end
 local waiting = redis.call('ZCARD', WAITING)
 if waiting + redis.call('SCARD', ADMITTED) >= tonumber(m.max_entries) then return {'FULL'} end
--- Entrada nueva al final, también desde un estado final (D5).
+-- New entry at the end, also from a final state (D5).
 local seq = redis.call('HINCRBY', META, 'seq', 1)
 redis.call('DEL', key)
 redis.call('HSET', key, 'entry_id', ARGV[3], 'status', 'WAITING', 'seq', seq,

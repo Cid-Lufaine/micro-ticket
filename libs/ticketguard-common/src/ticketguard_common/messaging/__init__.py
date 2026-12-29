@@ -1,1 +1,1 @@
-"""Mensajería: exchange ticketguard.events, outbox y consumidores idempotentes."""
+"""Messaging: exchange ticketguard.events, outbox and idempotent consumers."""

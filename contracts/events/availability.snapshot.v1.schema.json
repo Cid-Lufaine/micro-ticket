@@ -62,7 +62,7 @@
               "version": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Monótona por zona; el consumidor descarta versiones menores o iguales."
+                "description": "Monotonic per zone; the consumer drops lower or equal versions."
               },
               "as_of": {
                 "type": "string",

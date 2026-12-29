@@ -1,4 +1,4 @@
-"""Bucle común de los relays de outbox: publicar, confirmar, marcar."""
+"""Common loop of the outbox relays: publish, confirm, mark."""
 import asyncio
 import logging
 
@@ -15,7 +15,7 @@ class BaseRelay:
         self.interval, self.batch = interval_sec, batch
 
     async def flush(self) -> int:
-        """Publica un lote; devuelve cuántos. Si falla, el lote sigue pendiente."""
+        """Publishes a batch and returns how many. If it fails, the batch stays pending."""
         raise NotImplementedError
 
     async def lag_seconds(self) -> float:
@@ -30,11 +30,11 @@ class BaseRelay:
                 delay = self.interval
             except Exception as exc:
                 delay = min(delay * 2, 5)
-                log.warning("Outbox pendiente: %s: %s", type(exc).__name__, exc)
+                log.warning("Outbox pending: %s: %s", type(exc).__name__, exc)
             try:
                 OUTBOX_LAG.labels(self.service).set(await self.lag_seconds())
             except Exception as exc:
-                log.warning("No se pudo medir el outbox: %s", exc)
+                log.warning("The outbox could not be measured: %s", exc)
             OUTBOX_PUBLISHED.labels(self.service).inc(sent)
             if sent < self.batch:
                 await asyncio.sleep(delay)

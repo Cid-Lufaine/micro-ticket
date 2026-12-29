@@ -1,7 +1,7 @@
 import { $, currentUser, go, login, renderHeader, showFlash } from './core.js';
 import { nextPage, onSubmit } from './forms.js';
 
-// "Crear cuenta" (en la página y en la cabecera) conserva la página de destino.
+// "Create account" (in the page and in the header) keeps the destination page.
 const keepNext = () => {
   for (const a of document.querySelectorAll('a[href^="/register.html"]')) a.search = location.search;
 };

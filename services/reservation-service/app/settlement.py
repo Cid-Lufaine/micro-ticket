@@ -1,6 +1,6 @@
-"""Desenlace de una orden: una sola ruta para la respuesta síncrona, payment.completed y el
-reconciliador. La puerta es el UPDATE condicional de la reserva (I5): el primero decide y el resto no
-tiene efecto (I4)."""
+"""Outcome of an order: a single path for the synchronous answer, payment.completed and the
+reconciler. The gate is the conditional UPDATE of the reservation (I5): the first one decides and the rest
+have no effect (I4)."""
 import logging
 import uuid
 
@@ -19,16 +19,16 @@ log = logging.getLogger("ticketguard.settlement")
 
 async def settle(session: AsyncSession, order_id: uuid.UUID, payment: Payment, *,
                  max_attempts: int) -> list[dict]:
-    """Aplica un resultado definitivo. Tras el commit, quien llama pasa lo devuelto a closing.count."""
+    """Applies a final result. After the commit, the caller passes what is returned to closing.count."""
     if not payment.decided:
-        raise ValueError(f"resultado no definitivo: {payment.status}")
+        raise ValueError(f"result not final: {payment.status}")
     order = (await session.execute(text(
         "SELECT o.reservation_id, r.pass_id FROM orders o JOIN reservations r "
         "ON r.id = o.reservation_id WHERE o.id = :o"), {"o": order_id})).first()
-    if order is None:  # de otro stack de evento
-        log.warning("Pago de una orden desconocida", extra={"order_id": str(order_id)})
+    if order is None:  # from another event stack
+        log.warning("Payment of an unknown order", extra={"order_id": str(order_id)})
         return []
-    # El pase antes que la reserva: mismo orden que la retención y el cierre.
+    # The pass before the reservation: same order as the hold and the closing.
     await session.execute(text("SELECT 1 FROM admissions WHERE pass_id = :p FOR NO KEY UPDATE"),
                           {"p": order.pass_id})
     if payment.status == "SUCCEEDED":
@@ -36,7 +36,7 @@ async def settle(session: AsyncSession, order_id: uuid.UUID, payment: Payment, *
         if not messages:
             await _compensate(session, order_id, payment.id)
         return messages
-    # R10: una falla de la plataforma no cuenta como intento (IMP-19).
+    # R10: a failure of the platform does not count as an attempt (IMP-19).
     reason = "PLATFORM_FAILURE" if payment.platform_failure else "PAYMENT_DECLINED"
     return await closing.release(
         session, [order.reservation_id], "PAYMENT_DECLINED", reason, source="PAYING",
@@ -66,8 +66,8 @@ async def _confirm(session: AsyncSession, order_id, reservation_id, payment_id) 
         "RETURNING id, seat_id, holder_id"),
         args | {"buyer": r.buyer_id, "at": r.closed_at})).all()
     if len(paid) != 1 or not tickets or len(sold) != len(tickets):
-        raise InvariantError(f"{len(paid)} órdenes, {len(sold)} asientos, {len(tickets)} tickets")
-    # Los claims se conservan: son de los tickets (I2).
+        raise InvariantError(f"{len(paid)} orders, {len(sold)} seats, {len(tickets)} tickets")
+    # The claims are kept: they belong to the tickets (I2).
     await session.execute(text(
         "INSERT INTO availability_changes (event_id, zone_id) VALUES (:e, :z)"),
         [{"e": r.event_id, "z": z} for z in set(sold)])
@@ -86,9 +86,9 @@ async def _confirm(session: AsyncSession, order_id, reservation_id, payment_id) 
 
 
 async def _compensate(session: AsyncSession, order_id, payment_id) -> None:
-    """Pago exitoso sobre una orden ya cerrada sin venta: se anota su reembolso (S2 paso 7).
+    """Successful payment of an order already closed without a sale: its refund is noted (S2 step 7).
 
-    Si la orden está PAID es el segundo aviso del mismo pago y no se hace nada.
+    If the order is PAID it is the second notice of the same payment and nothing is done.
     """
     asked = (await session.execute(text(
         "UPDATE orders SET refund_status = 'REQUESTED', payment_id = :p, "
@@ -96,4 +96,4 @@ async def _compensate(session: AsyncSession, order_id, payment_id) -> None:
         "AND status IN ('PAYMENT_FAILED','EXPIRED_UNPAID') RETURNING 1"),
         {"o": order_id, "p": payment_id})).first()
     if asked:
-        log.warning("Pago tardío: se reembolsa", extra={"order_id": str(order_id)})
+        log.warning("Late payment: refunded", extra={"order_id": str(order_id)})

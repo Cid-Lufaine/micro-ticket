@@ -1,4 +1,4 @@
-"""Worker de admisión: una sola instancia activa (lock en Redis, verificado dentro de cada tick)."""
+"""Admission worker: a single active instance (lock in Redis, checked inside each tick)."""
 import asyncio
 import logging
 import time
@@ -28,11 +28,11 @@ class AdmissionWorker:
             self._lost()
             try:
                 await self.store.unlock(self.token)
-            except Exception:  # sin Redis, el lock vence solo
+            except Exception:  # without Redis, the lock expires by itself
                 pass
 
     def _lost(self) -> None:
-        """Solo el dueño del lock publica los medidores."""
+        """Only the owner of the lock publishes the gauges."""
         self._since = None
         for gauge in GAUGES:
             gauge.clear()
@@ -44,8 +44,8 @@ class AdmissionWorker:
             return False
         if self._since is None:
             self._since = time.monotonic()
-            log.info("Lock de admisión obtenido")
-        # Tras un arranque, primero se consumen los hold.created atrasados (D4b).
+            log.info("Admission lock acquired")
+        # After a start, the overdue hold.created are consumed first (D4b).
         expire = time.monotonic() - self._since >= self.s.inactivity_grace_sec
         for event in await self.store.redis.smembers(EVENTS_KEY):
             code, *rest = await self.store.tick(self.token, event, expire=expire)

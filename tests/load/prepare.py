@@ -1,6 +1,6 @@
-"""Evento nuevo para un escenario. Uso: prepare.py <clase> [--closed]; imprime su id.
+"""New event for a scenario. Usage: prepare.py <class> [--closed]; prints its id.
 
-  prepare.py status <evento> <estado>   cambia el estado de la venta
+  prepare.py status <event> <status>   changes the status of the sale
 """
 import asyncio
 import json
@@ -24,7 +24,7 @@ async def main(args: list[str]) -> None:
         return
     data = catalog.published(f"load-{uuid.uuid4().hex[:8]}", args[0], datetime.now(UTC))
     await publish([message("event.published", catalog.PRODUCER, data)])
-    if "--closed" not in args:  # cerrada: se puede hacer fila, pero no se admite
+    if "--closed" not in args:  # closed: joining the queue is possible, but nobody is admitted
         await status(data["event_id"], "ON_SALE")
     out = Path("/load/results/run")
     out.mkdir(parents=True, exist_ok=True)

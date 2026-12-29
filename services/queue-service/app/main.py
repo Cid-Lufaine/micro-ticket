@@ -1,4 +1,4 @@
-"""queue-service: fila virtual, admisión y pases (Fase 1)."""
+"""queue-service: virtual queue, admission and passes (Phase 1)."""
 from redis.asyncio import BlockingConnectionPool, Redis
 
 from ticketguard_common.app import create_app
@@ -22,7 +22,7 @@ def _client(max_connections: int) -> Redis:
         max_connections=max_connections, timeout=2))
 
 
-# Conexiones separadas: un pico de peticiones no detiene la admisión ni el relay.
+# Separate connections: a peak of requests does not stop the admission nor the relay.
 redis, background = _client(settings.redis_max_connections), _client(20)
 publisher = Publisher(settings.rabbitmq_url)
 store = QueueStore(background, settings)

@@ -1,4 +1,4 @@
-# Logs de los contenedores de los dos stacks (SAD 4.6). request_id y demás campos no son etiquetas: cardinalidad.
+# Logs of the containers of both stacks (SAD 4.6). request_id and other fields are not labels: cardinality.
 server: {http_listen_port: 9080, grpc_listen_port: 0, log_level: warn}
 positions: {filename: /positions/positions.yaml}
 clients: [{url: "http://loki:3100/loki/api/v1/push"}]

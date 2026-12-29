@@ -26,7 +26,7 @@ def validator(name):
     return Draft202012Validator(SCHEMAS[name], registry=REGISTRY, format_checker=FormatChecker())
 
 
-def test_todos_los_mensajes_de_la_seccion():
+def test_every_message_of_the_section():
     assert {n.removesuffix(".v1.schema.json") for n in MESSAGES} == {
         "event.published", "event.status_changed", "friendship.created", "friendship.removed",
         "admission.granted", "admission.ended", "hold.created", "hold.closed", "payment.completed",
@@ -35,21 +35,21 @@ def test_todos_los_mensajes_de_la_seccion():
 
 
 @pytest.mark.parametrize("name", MESSAGES)
-def test_esquema_y_ejemplo_validos(name):
+def test_valid_schema_and_example(name):
     Draft202012Validator.check_schema(SCHEMAS[name])
     for example in SCHEMAS[name]["examples"]:
         validator(name).validate(example)
 
 
 @pytest.mark.parametrize("name", MESSAGES)
-def test_lo_que_produce_la_libreria_cumple_el_contrato(name):
+def test_what_the_library_produces_meets_the_contract(name):
     ex = SCHEMAS[name]["examples"][0]
     envelope = Envelope(type=ex["type"], producer=ex["producer"], data=ex["data"])
     validator(name).validate(json.loads(envelope.model_dump_json()))
 
 
 @pytest.mark.parametrize("name", MESSAGES)
-def test_rechaza_campos_faltantes_y_uuid_invalido(name):
+def test_rejects_missing_fields_and_invalid_uuid(name):
     schema = SCHEMAS[name]
     for field in schema["properties"]["data"]["required"]:
         bad = deepcopy(schema["examples"][0])
@@ -61,15 +61,15 @@ def test_rechaza_campos_faltantes_y_uuid_invalido(name):
 
 
 @pytest.mark.parametrize("name", MESSAGES)
-def test_cambios_aditivos_permitidos(name):
+def test_additive_changes_allowed(name):
     ex = deepcopy(SCHEMAS[name]["examples"][0])
-    ex["nuevo"] = 1
-    ex["data"]["nuevo"] = 1
+    ex["new"] = 1
+    ex["data"]["new"] = 1
     validator(name).validate(ex)
     assert Envelope.model_validate(ex).event_id == uuid.UUID(ex["event_id"])
 
 
-def test_openapi_valido_y_posts_criticos_con_idempotencia():
+def test_valid_openapi_and_critical_posts_with_idempotency():
     spec = yaml.safe_load((CONTRACTS / "openapi/ticketguard-v1.yaml").read_text(encoding="utf-8"))
     validate(spec)
     assert spec["openapi"].startswith("3.1")
@@ -81,7 +81,7 @@ def test_openapi_valido_y_posts_criticos_con_idempotencia():
     assert len(ids) == len(set(ids))
 
 
-def test_todo_codigo_de_error_usado_esta_en_el_openapi():
+def test_every_error_code_in_use_is_in_the_openapi():
     spec = yaml.safe_load((CONTRACTS / "openapi/ticketguard-v1.yaml").read_text(encoding="utf-8"))
     documented = {c["const"] for c in spec["components"]["schemas"]["ErrorCode"]["oneOf"]}
     used = set(_HTTP_CODES.values())

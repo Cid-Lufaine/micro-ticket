@@ -19,7 +19,7 @@ from ticketguard_common.logs import JsonFormatter, user_hash
 from ticketguard_common import auth
 from ticketguard_common.testing import KID, user_token
 
-SECRET = "secreto-de-prueba-de-al-menos-32-bytes"
+SECRET = "test-secret-of-at-least-32-bytes"
 UID = str(uuid.uuid4())
 
 
@@ -46,9 +46,9 @@ def client():
 
     async def check():
         if not state["ok"]:
-            raise RuntimeError("caída")
+            raise RuntimeError("down")
 
-    app = create_app("prueba", checks=[check])
+    app = create_app("test", checks=[check])
     guard = require_service_scope(SECRET, "payment-service", "payments:write")
 
     @app.get("/me")
@@ -65,7 +65,7 @@ def client():
 
     @app.get("/boom")
     def boom():
-        raise RuntimeError("detalle secreto")
+        raise RuntimeError("secret detail")
 
     @app.get("/problem")
     def problem():
@@ -91,27 +91,27 @@ def assert_problem(r, status, code):
     return body
 
 
-def test_usuario_valido_por_user_id_o_sub(client):
+def test_valid_user_by_user_id_or_sub(client):
     assert client.get("/me", headers=bearer(token())).json() == {"id": UID}
     assert client.get("/me", headers=bearer(token(user_id=None, sub=UID))).json() == {"id": UID}
 
 
 @pytest.mark.parametrize("headers", [
-    {}, {"Authorization": "Basic abc"}, bearer("basura"), bearer(token(exp=1)),
+    {}, {"Authorization": "Basic abc"}, bearer("garbage"), bearer(token(exp=1)),
     bearer(token(exp=None)), bearer(token(user_id="no-uuid")), bearer(token(user_id=None)),
     bearer(token(role=None)), bearer(token(role="root")), service(),
     bearer(token(key=OTHER_KEY)), bearer(token(kid="unknown")), bearer(token(iss="someone-else")), bearer(token(iss=None)),
     bearer(jwt.encode(CLAIMS, "x" * 32, algorithm="HS256", headers={"kid": KID})),
     bearer(jwt.encode(CLAIMS, None, algorithm="none", headers={"kid": KID})),
 ])
-def test_token_de_usuario_invalido(client, headers):
+def test_invalid_user_token(client, headers):
     r = client.get("/me", headers=headers)
     assert_problem(r, 401, "unauthorized")
     assert r.headers["www-authenticate"] == "Bearer"
 
 
 @pytest.mark.parametrize("value", [False, None, "true", 1])
-def test_cuenta_no_verificada(client, value):
+def test_unverified_account(client, value):
     r = client.get("/verified", headers=bearer(token(verified=value)))
     assert_problem(r, 403, "account_not_verified")
 
@@ -149,27 +149,27 @@ async def test_public_keys_are_cached_and_read_again(monkeypatch):
     assert await keys.get("k2") is not None and await keys.get("k1") is None  # rotation
 
 
-def test_token_de_servicio(client):
+def test_service_token(client):
     assert client.get("/internal", headers=service()).json() == {"caller": "reservation-service"}
-    assert_problem(client.get("/internal", headers=service(scope="otro")), 403, "insufficient_scope")
-    for bad in (service(secret="y" * 40), service(audience="otro"), service(ttl_sec=-10),
+    assert_problem(client.get("/internal", headers=service(scope="other")), 403, "insufficient_scope")
+    for bad in (service(secret="y" * 40), service(audience="other"), service(ttl_sec=-10),
                 bearer(token())):
         assert_problem(client.get("/internal", headers=bad), 401, "unauthorized")
 
 
-def test_errores(client):
+def test_errors(client):
     r = client.get("/boom")
-    assert "secreto" not in r.text
+    assert "secret" not in r.text
     assert_problem(r, 500, "internal_error")
     r = client.get("/problem")
     assert assert_problem(r, 503, "queue_full")["retry_after"] == 30
     assert r.headers["retry-after"] == "30"
-    assert_problem(client.get("/nada"), 404, "not_found")
+    assert_problem(client.get("/nothing"), 404, "not_found")
     assert_problem(client.post("/key"), 400, "missing_header")
     assert_problem(client.post("/key", headers={"Idempotency-Key": "x"}), 422, "validation_error")
 
 
-def test_request_id_se_conserva_o_se_genera(client):
+def test_request_id_is_kept_or_created(client):
     r = client.get("/me", headers={"X-Request-ID": "abc-1"})
     assert r.headers["x-request-id"] == "abc-1"
     for bad in ("a b", "x" * 129, 'a"}'):
@@ -185,7 +185,7 @@ def test_a_draining_instance_is_not_ready_but_still_answers(client, monkeypatch,
     assert client.get("/health/live").status_code == 200 and client.get("/me", headers=bearer(token())).status_code == 200
 
 
-def test_health_y_metricas(client):
+def test_health_and_metrics(client):
     assert client.get("/health/ready").status_code == 200
     client.probe["ok"] = False
     assert_problem(client.get("/health/ready"), 503, "service_unavailable")
@@ -195,8 +195,8 @@ def test_health_y_metricas(client):
     assert 'route="/me"' in text and "http_request_duration_seconds_bucket" in text
 
 
-def test_log_json_sin_user_id():
+def test_json_log_without_user_id():
     record = logging.makeLogRecord(
-        {"msg": "hola", "levelname": "INFO", "user_hash": user_hash(UID)})
+        {"msg": "hello", "levelname": "INFO", "user_hash": user_hash(UID)})
     line = JsonFormatter("s").format(record)
     assert json.loads(line)["user_hash"] == user_hash(UID) and UID not in line

@@ -1,4 +1,4 @@
-"""API pública de retenciones, checkout, órdenes y tickets (SAD 3.2)."""
+"""Public API of holds, checkout, orders and tickets (SAD 3.2)."""
 import uuid
 from typing import Annotated, Literal
 
@@ -28,7 +28,7 @@ class SeatAssignment(BaseModel):
 
 class HoldRequest(BaseModel):
     event_id: uuid.UUID
-    # El límite de 6 es el paso 5 de la validación, no del formato; 100 solo acota el cuerpo.
+    # The limit of 6 is step 5 of the validation, not of the format; 100 only bounds the body.
     seats: list[SeatAssignment] = Field(max_length=100)
 
 
@@ -48,7 +48,7 @@ def install_api(app: FastAPI, holds: HoldService, checkout: CheckoutService,
 
     @router.post("")
     async def create(body: HoldRequest, user: VerifiedUser, event_id: EventHeader, key: KeyHeader,
-                     # Opcional aquí: la clave se comprueba ANTES que el pase.
+                     # Optional here: the key is checked BEFORE the pass.
                      admission: Annotated[str | None, Header(alias="X-Admission-Pass")] = None):
         status, content, replayed = await holds.create(
             user.user_id, key, str(event_id), admission, body.model_dump(mode="json"))

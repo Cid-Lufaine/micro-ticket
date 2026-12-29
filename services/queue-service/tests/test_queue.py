@@ -1,4 +1,4 @@
-"""Scripts de la fila contra Redis real."""
+"""Scripts of the queue against real Redis."""
 import asyncio
 import json
 import uuid
@@ -21,7 +21,7 @@ def validate(message):
 
 # --- Entrada -----------------------------------------------------------------
 
-async def test_evento_desconocido_y_fila_sin_abrir(make):
+async def test_unknown_event_and_queue_not_open(make):
     q = make(queue_opens_before_sale_min=15)
     assert (await q.join())[1] == "NOT_FOUND"
     await q.publish(opens_in=16 * 60)
@@ -30,7 +30,7 @@ async def test_evento_desconocido_y_fila_sin_abrir(make):
     assert (await q.join())[1] == "CREATED"
 
 
-async def test_fila_abierta_una_hora_antes_con_queue_opens_at(make):
+async def test_queue_open_one_hour_earlier_with_queue_opens_at(make):
     q = make(queue_opens_before_sale_min=15)
     await q.publish(opens_in=3600, opens_before_ms=3_600_000)
     _, code, entry = await q.join()
@@ -39,7 +39,7 @@ async def test_fila_abierta_una_hora_antes_con_queue_opens_at(make):
     assert (await q.join())[1] == "NOT_OPEN"
 
 
-async def test_misma_entrada_y_posicion_al_refrescar(make):
+async def test_same_entry_and_position_on_refresh(make):
     q = make()
     await q.publish()
     joined = [await q.join() for _ in range(5)]
@@ -49,7 +49,7 @@ async def test_misma_entrada_y_posicion_al_refrescar(make):
         assert await q.store.get(q.event, user, entry.fields["entry_id"]) == entry
 
 
-async def test_altas_simultaneas_del_mismo_usuario_crean_una_entrada(make):
+async def test_simultaneous_joins_of_one_user_create_one_entry(make):
     q = make()
     await q.publish()
     user = str(uuid.uuid4())
@@ -59,14 +59,14 @@ async def test_altas_simultaneas_del_mismo_usuario_crean_una_entrada(make):
     assert await q.redis.zcard(q.key("waiting")) == 1
 
 
-async def test_carrera_por_el_ultimo_lugar_de_la_fila(make):
+async def test_race_for_the_last_place_in_the_queue(make):
     q = make()
     await q.publish(capacity=10)
     codes = [r[1] for r in await asyncio.gather(*(q.join() for _ in range(80)))]
     assert codes.count("CREATED") == 30 and codes.count("FULL") == 50
 
 
-async def test_el_limite_cuenta_admitidos_y_se_libera(make):
+async def test_the_limit_counts_the_admitted_and_is_freed(make):
     q = make()
     await q.publish(capacity=1)
     users = [(await q.join())[0] for _ in range(3)]
@@ -74,21 +74,21 @@ async def test_el_limite_cuenta_admitidos_y_se_libera(make):
     await q.tick()
     assert await q.active() == 3
     assert (await q.join())[1] == "FULL"
-    # Quien ya está dentro sigue recibiendo su entrada con la fila llena.
+    # Whoever is already inside still receives their entry when the queue is full.
     assert (await q.join(users[1]))[1] == "EXISTING"
     await q.store.leave(q.event, users[0], (await q.entry(users[0]))["entry_id"])
     assert (await q.join())[1] == "CREATED"
 
 
-async def test_paso_directo_solo_sin_espera_y_con_presupuesto(make):
+async def test_direct_entry_only_without_a_wait_and_with_budget(make):
     q = make(admission_cap_active_passes=2)
     await q.publish()
-    assert (await q.join())[2].status == "WAITING"  # aún no hay ON_SALE
+    assert (await q.join())[2].status == "WAITING"  # there is no ON_SALE yet
     await q.status("ON_SALE")
-    assert (await q.join())[2].status == "WAITING"  # hay alguien delante
+    assert (await q.join())[2].status == "WAITING"  # there is someone ahead
     await q.tick()
     assert await q.active() == 2
-    assert (await q.join())[2].status == "WAITING"  # tope alcanzado
+    assert (await q.join())[2].status == "WAITING"  # cap reached
 
     q = make()
     await q.selling()
@@ -99,15 +99,15 @@ async def test_paso_directo_solo_sin_espera_y_con_presupuesto(make):
     validate(granted[0])
 
 
-# --- Admisión ----------------------------------------------------------------
+# --- Admission ---------------------------------------------------------------
 
-async def test_tasa_en_ventana_deslizante_y_orden_de_llegada(make):
+async def test_rate_in_a_sliding_window_and_arrival_order(make):
     q = make(admission_rate_per_sec=20)
     await q.publish()
     users = [(await q.join())[0] for _ in range(60)]
     await q.status("ON_SALE")
     async with asyncio.timeout(10):
-        while await q.active() < 60:  # mucho más rápido que el worker real
+        while await q.active() < 60:  # much faster than the real worker
             await asyncio.gather(q.tick(), q.tick())
     entries = [await q.entry(u) for u in users]
     times = [int(e["admitted_at"]) for e in entries]
@@ -118,15 +118,15 @@ async def test_tasa_en_ventana_deslizante_y_orden_de_llegada(make):
     assert len({e["pass_id"] for e in entries}) == 60
 
 
-async def test_paso_directo_comparte_la_tasa(make):
+async def test_direct_entry_shares_the_rate(make):
     q = make(admission_rate_per_sec=10)
     await q.selling()
     users = [(await q.join())[0] for _ in range(50)]
     statuses = [(await q.entry(u))["status"] for u in users]
-    assert statuses == ["ADMITTED"] * 2 + ["WAITING"] * 48  # ráfaga: 0,2 s de tasa
+    assert statuses == ["ADMITTED"] * 2 + ["WAITING"] * 48  # burst: 0.2 s of rate
 
 
-async def test_el_tope_nunca_se_supera_y_el_hueco_se_reutiliza(make):
+async def test_the_cap_is_never_exceeded_and_the_gap_is_reused(make):
     q = make(admission_rate_per_sec=1000, admission_cap_active_passes=7)
     await q.publish()
     users = [(await q.join())[0] for _ in range(20)]
@@ -140,7 +140,7 @@ async def test_el_tope_nunca_se_supera_y_el_hueco_se_reutiliza(make):
     assert await q.active() == 7 and (await q.entry(users[7]))["status"] == "ADMITTED"
 
 
-async def test_admision_espera_a_on_sale_y_a_la_hora_y_se_pausa(make):
+async def test_admission_waits_for_on_sale_and_the_time_and_pauses(make):
     q = make()
     await q.publish()
     await q.join()
@@ -150,12 +150,12 @@ async def test_admision_espera_a_on_sale_y_a_la_hora_y_se_pausa(make):
     await asyncio.sleep(0.35)
     await q.status("PAUSED")
     assert (await q.tick())[1:3] == ["PAUSED", 0]
-    assert (await q.join())[1] == "CREATED"  # en pausa se puede hacer fila
+    assert (await q.join())[1] == "CREATED"  # joining is allowed while paused
     await q.status("ON_SALE")
     assert (await q.tick())[1:3] == ["ADMITTING", 2]
 
 
-async def test_mensajes_emitidos_con_id_unico_y_fecha_correcta(make):
+async def test_messages_sent_with_a_unique_id_and_the_right_date(make):
     q = make()
     await q.selling()
     for _ in range(8):
@@ -170,19 +170,19 @@ async def test_mensajes_emitidos_con_id_unico_y_fecha_correcta(make):
             assert round(datetime.fromisoformat(text).timestamp() * 1000) == int(e[field])
 
 
-# --- Fin del pase ------------------------------------------------------------
+# --- End of the pass ---------------------------------------------------------
 
-async def test_salir(make):
+async def test_leave(make):
     q = make()
     await q.publish()
     a, _, ea = await q.join()
     b, _, eb = await q.join()
-    assert not await q.store.leave(q.event, b, ea.fields["entry_id"])  # ajena
+    assert not await q.store.leave(q.event, b, ea.fields["entry_id"])  # somebody else's
     assert await q.store.leave(q.event, a, ea.fields["entry_id"])
     assert (await q.entry(a))["status"] == "LEFT" and not await q.outbox()
     await q.status("ON_SALE")
     await q.tick()
-    for _ in range(2):  # repetible
+    for _ in range(2):  # repeatable
         assert await q.store.leave(q.event, b, eb.fields["entry_id"])
     e = await q.entry(b)
     assert e["status"] == "DONE" and await q.active() == 0
@@ -191,7 +191,7 @@ async def test_salir(make):
     validate(ended[0])
 
 
-async def test_reingreso_al_final_con_entrada_nueva(make):
+async def test_joining_again_at_the_end_with_a_new_entry(make):
     q = make()
     await q.publish()
     user, _, old = await q.join()
@@ -205,19 +205,19 @@ async def test_reingreso_al_final_con_entrada_nueva(make):
     assert await q.store.get(q.event, user, old.fields["entry_id"]) is None
 
 
-async def test_inactividad_con_margen_y_la_retencion_la_detiene(make):
+async def test_inactivity_with_margin_and_the_hold_stops_it(make):
     q = make(inactivity_limit_sec=0.2, inactivity_grace_sec=0.6)
     await q.selling()
     idle, _, _ = await q.join()
     busy, _, e2 = await q.join()
     closed, _, e3 = await q.join()
     await q.hold(busy, e2.fields["pass_id"])
-    # hold.closed adelantado a hold.created: también prueba que hubo retención.
+    # hold.closed ahead of hold.created: it also proves that there was a hold.
     await q.hold(closed, e3.fields["pass_id"], "closed", "EXPIRED", 1)
-    await asyncio.sleep(0.3)  # pasado el límite, dentro del margen
+    await asyncio.sleep(0.3)  # past the limit, inside the margin
     assert (await q.tick())[3] == 0
     await asyncio.sleep(0.6)
-    assert (await q.tick(expire=False))[3] == 0  # arranque: aún no se vence a nadie
+    assert (await q.tick(expire=False))[3] == 0  # start: nobody is expired yet
     assert (await q.tick())[3] == 1
     assert [(await q.entry(u))["status"] for u in (idle, busy, closed)] == [
         "EXPIRED", "ADMITTED", "ADMITTED"]
@@ -225,7 +225,7 @@ async def test_inactividad_con_margen_y_la_retencion_la_detiene(make):
     assert [(m["data"]["user_id"], m["data"]["reason"]) for m in ended] == [(idle, "INACTIVE")]
 
 
-async def test_hold_closed_termina_el_pase_solo_con_paid_o_tres_intentos(make):
+async def test_hold_closed_ends_the_pass_only_with_paid_or_three_attempts(make):
     q = make()
     await q.selling()
     paid, _, a = await q.join()
@@ -243,7 +243,7 @@ async def test_hold_closed_termina_el_pase_solo_con_paid_o_tres_intentos(make):
         validate(m)
 
 
-async def test_d6_un_pase_no_vigente_no_tiene_ningun_efecto(make):
+async def test_d6_a_pass_that_is_not_valid_has_no_effect(make):
     q = make()
     await q.selling()
     user, _, first = await q.join()
@@ -260,26 +260,26 @@ async def test_d6_un_pase_no_vigente_no_tiene_ningun_efecto(make):
                                 ("closed", "PAID", 0), ("closed", "PAYMENT_DECLINED", 3)):
             message = str(uuid.uuid4())
             assert await q.hold(user, old, kind, reason, n, message) == "IGNORED"
-            assert await q.redis.exists(f"processed:{message}")  # registrado
+            assert await q.redis.exists(f"processed:{message}")  # recorded
             assert await q.hold(user, old, kind, reason, n, message) == "DUPLICATE"
         assert await snapshot() == before
 
-    await ignored()  # DONE: el pase coincide, pero ya no es vigente
+    await ignored()  # DONE: the pass matches, but it is no longer valid
     await q.status("PAUSED")
     await q.join(user)
     await ignored()  # WAITING
     await q.status("ON_SALE")
     await q.tick()
     assert (await q.entry(user))["status"] == "ADMITTED"
-    await ignored()  # ADMITTED con otro pase
-    assert await q.hold(str(uuid.uuid4()), old) == "IGNORED"  # usuario sin entrada
+    await ignored()  # ADMITTED with another pass
+    assert await q.hold(str(uuid.uuid4()), old) == "IGNORED"  # user without an entry
 
 
-# --- Ciclo de vida del evento ------------------------------------------------
+# --- Life cycle of the event -------------------------------------------------
 
-async def test_mensajes_duplicados_y_fuera_de_orden(make):
+async def test_duplicated_and_out_of_order_messages(make):
     q = make()
-    assert await q.status("ON_SALE", at=1000) == "OK"  # antes que published
+    assert await q.status("ON_SALE", at=1000) == "OK"  # before published
     assert (await q.join())[1] == "NOT_FOUND"
     assert await q.publish(capacity=5, at=900, message="m") == "OK"
     assert await q.publish(capacity=9, at=900, message="m") == "DUPLICATE"
@@ -290,13 +290,13 @@ async def test_mensajes_duplicados_y_fuera_de_orden(make):
     assert (meta["capacity"], meta["max_entries"], meta["sale_status"]) == ("5", "15", "ON_SALE")
 
 
-async def test_un_tick_antes_de_conocer_la_capacidad_no_falla(make):
+async def test_a_tick_before_the_capacity_is_known_does_not_fail(make):
     q = make()
     await q.status("ON_SALE")
     assert (await q.tick())[1:3] == ["UNKNOWN", 0]
 
 
-async def test_cancelacion_cierra_la_fila_y_termina_los_pases_por_lotes(make):
+async def test_cancellation_closes_the_queue_and_ends_the_passes_in_batches(make):
     q = make(admission_cap_active_passes=5, admission_rate_per_sec=1000)
     await q.publish()
     users = [(await q.join())[0] for _ in range(450)]
@@ -317,7 +317,7 @@ async def test_cancelacion_cierra_la_fila_y_termina_los_pases_por_lotes(make):
     assert (await q.join())[1] == "NOT_OPEN"
 
 
-async def test_cierre_de_venta_no_termina_los_pases(make):
+async def test_closing_the_sale_does_not_end_the_passes(make):
     q = make(admission_cap_active_passes=1)
     await q.publish()
     a, b = [(await q.join())[0] for _ in range(2)]

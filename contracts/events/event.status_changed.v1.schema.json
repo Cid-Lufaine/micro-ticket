@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketguard.example/schemas/events/event.status_changed.v1.schema.json",
   "title": "event.status_changed",
-  "description": "Cambio del estado de venta.",
+  "description": "Change of the sale status.",
   "allOf": [
     {
       "$ref": "envelope.v1.schema.json"

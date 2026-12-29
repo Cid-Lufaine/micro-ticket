@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketguard.example/schemas/events/admission.granted.v1.schema.json",
   "title": "admission.granted",
-  "description": "Pase de admisión emitido (D1). Fecha límite común de inactividad (D4b).",
+  "description": "Admission pass issued (D1). Common inactivity deadline (D4b).",
   "allOf": [
     {
       "$ref": "envelope.v1.schema.json"
@@ -38,7 +38,7 @@
         "pass_id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{22,64}$",
-          "description": "Valor opaco del pase de admisión (X-Admission-Pass). No registrar en logs."
+          "description": "Opaque value of the admission pass (X-Admission-Pass). Do not log it."
         },
         "inactive_expires_at": {
           "type": "string",

@@ -44,7 +44,7 @@ El repositorio **no incluye** `.env` (secretos) ni datos generados: cada persona
 
 ### Windows
 
-Doble clic en **`iniciar.cmd`**. El script:
+Doble clic en **`start.cmd`**. El script:
 
 1. abre Docker Desktop si está cerrado y espera a que responda;
 2. crea `.env` con contraseñas aleatorias (solo si no existe);
@@ -87,11 +87,11 @@ Los eventos iniciales tienen fechas relativas al primer arranque. Para crear uno
 la fila y cuándo empieza la venta (segundos desde ahora):
 
 ```bash
-bash scripts/nuevo-evento.sh <seg_fila> <seg_venta> [ciudad]
+bash scripts/new-event.sh <seg_fila> <seg_venta> [ciudad]
 
-bash scripts/nuevo-evento.sh 0 3600      # fila abierta ya, venta en 1 hora
-bash scripts/nuevo-evento.sh 60 300      # fila en 1 minuto, venta en 5 minutos
-bash scripts/nuevo-evento.sh 0 40        # fila abierta ya, venta en 40 segundos
+bash scripts/new-event.sh 0 3600      # fila abierta ya, venta en 1 hora
+bash scripts/new-event.sh 60 300      # fila en 1 minuto, venta en 5 minutos
+bash scripts/new-event.sh 0 40        # fila abierta ya, venta en 40 segundos
 ```
 
 `seg_fila` no puede ser mayor que `seg_venta`. El evento aparece al principio de la tienda al recargar.
@@ -104,9 +104,9 @@ Mientras la venta no empieza, quien hace fila conserva su lugar; al llegar la ho
 
 | Acción                       | Windows                | Git Bash / Linux             |
 |------------------------------|------------------------|------------------------------|
-| Detener (conserva los datos) | `detener.cmd`          | `bash deploy/down.sh`        |
-| Borrar todo y empezar de cero | `reiniciar-datos.cmd` | `bash deploy/reset-data.sh`  |
-| Aplicar cambios en un servicio | `iniciar.cmd`        | `bash deploy/up.sh`          |
+| Detener (conserva los datos) | `stop.cmd`          | `bash deploy/down.sh`        |
+| Borrar todo y empezar de cero | `reset-data.cmd` | `bash deploy/reset-data.sh`  |
+| Aplicar cambios en un servicio | `start.cmd`        | `bash deploy/up.sh`          |
 
 Los cambios en `web-client/public` se ven al recargar el navegador, sin reiniciar nada.
 
@@ -128,9 +128,9 @@ Servicios con pruebas: `auth-service`, `queue-service`, `reservation-service`, `
 
 | Síntoma                                         | Solución |
 |-------------------------------------------------|----------|
-| `Falta .env`                                    | `cp .env.example .env` y cambiar los `change-me`, o usar `iniciar.cmd`. |
+| `Falta .env`                                    | `cp .env.example .env` y cambiar los `change-me`, o usar `start.cmd`. |
 | Puerto 80/443 ocupado                           | Cambiar `EDGE_HTTP_PORT` y `EDGE_HTTPS_PORT` en `.env`; la tienda queda en `https://localhost:<puerto>`. |
-| Error de autenticación en Postgres tras cambiar `.env` | Las bases conservan la contraseña con la que se crearon: `reiniciar-datos.cmd` / `bash deploy/reset-data.sh`. |
+| Error de autenticación en Postgres tras cambiar `.env` | Las bases conservan la contraseña con la que se crearon: `reset-data.cmd` / `bash deploy/reset-data.sh`. |
 | `$'\r': command not found` en un `.sh`          | El archivo quedó con finales CRLF (p. ej. lo guardó un editor). `.gitattributes` fuerza LF al clonar; para arreglarlo: `sed -i 's/\r$//' <archivo>.sh`. |
 | La primera página da `404 page not found`       | Traefik aún cargaba rutas: esperar unos segundos y recargar. |
 | Contenedores que se reinician o van muy lentos  | Dar más memoria a Docker Desktop (Settings → Resources). |

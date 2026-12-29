@@ -1,4 +1,4 @@
-# Stack platform (SAD 2.4). Arrancar con ./deploy/up.sh platform (crea la red link).
+# Platform stack (SAD 2.4). Start with ./deploy/up.sh platform (creates the link network).
 # The seeder creates the test data on start, through auth, catalog and profile.
 name: ticketguard-platform
 
@@ -46,7 +46,7 @@ services:
     networks: [edge, edge_socket]
     depends_on: [socket-proxy]
 
-  # Traefik (expuesto) no monta docker.sock: solo puede leer contenedores a través de este proxy.
+  # Traefik (exposed) does not mount docker.sock: it can only read containers through this proxy.
   socket-proxy:
     <<: *service
     image: tecnativa/docker-socket-proxy:v0.4.2@sha256:1f3a6f303320723d199d2316a3e82b2e2685d86c275d5e3deeaf182573b47476
@@ -72,7 +72,7 @@ services:
       - --global.sendAnonymousUsage=false
       - --global.checkNewVersion=false
       - --log.format=json
-      # Log de acceso: solo estos campos, nunca Authorization ni la IP (SAD 4.6).
+      # Access log: only these fields, never Authorization nor the IP (SAD 4.6).
       - --accessLog=true
       - --accessLog.format=json
       - --accessLog.fields.defaultMode=drop
@@ -109,7 +109,7 @@ services:
       - traefik.http.middlewares.ip-limited.errors.query=/too-many-requests
       - traefik.http.services.api.loadBalancer.server.port=8080
 
-  # Cuerpos problem+json de 503 y 429 que produce el propio gateway.
+  # problem+json bodies of the 503 and 429 that the gateway itself produces.
   problem:
     <<: *service
     image: nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
@@ -151,7 +151,7 @@ services:
       - traefik.http.routers.web-client.entryPoints=websecure
       - traefik.http.services.web-client.loadBalancer.server.port=80
 
-  # --- Servicios -----------------------------------------------------------
+  # --- Services ------------------------------------------------------------
   queue-service:
     <<: *service
     image: ticketguard/queue-service:0.1.0
@@ -226,7 +226,7 @@ services:
     networks: [app]
     mem_limit: 128m
 
-  # --- auth-service (Fase 6): una instancia, 384 MB por Argon2id (tabla 2.4) ---------
+  # --- auth-service (Phase 6): one instance, 384 MB because of Argon2id (table 2.4) --
   auth-migrate:
     image: ticketguard/auth-service:0.1.0
     build: &auth-build {context: ../.., dockerfile: services/auth-service/Dockerfile}
@@ -392,8 +392,8 @@ services:
       retries: 3
       start_period: 20s
 
-  # Datos de prueba (scripts/seeder.py): cuentas por auth-service, amistades y eventos simulados.
-  # Un solo uso; si las cuentas ya existen no hace nada. Reiniciar los datos: deploy/reset-data.sh.
+  # Test data (scripts/seeder.py): accounts through auth-service, friendships and simulated events.
+  # One-shot; does nothing if the accounts already exist. To restart the data: deploy/reset-data.sh.
   seeder:
     image: ticketguard/tools:0.1.0
     build: {context: ../.., dockerfile: scripts/Dockerfile}
@@ -431,7 +431,7 @@ services:
       seeder: {condition: service_completed_successfully}
       profile-service: {condition: service_healthy}
 
-  # Stubs, tokens y seed (scripts/run.sh). No arranca con el stack.
+  # Stubs, tokens and seed (scripts/run.sh). Does not start with the stack.
   tools:
     profiles: [tools]
     image: ticketguard/tools:0.1.0
@@ -448,7 +448,7 @@ services:
     volumes: ["../../scripts:/scripts","../../contracts:/contracts:ro","../../scripts/out/demo:/demo"]
     networks: [app]
 
-  # Generador de carga (tests/load/run.sh), con cuota de CPU para no quitársela al sistema medido.
+  # Load generator (tests/load/run.sh), with a CPU quota so as not to take it from the measured system.
   load:
     profiles: [tools]
     image: ticketguard/load:0.1.0
@@ -461,7 +461,7 @@ services:
     cpus: ${LOAD_CPUS:-4}
     mem_limit: 2g
 
-  # Navegador real para el hito H4 (scripts/verify_h4.sh). No arranca con el stack.
+  # Real browser for milestone H4 (scripts/verify_h4.sh). Does not start with the stack.
   e2e:
     profiles: [tools]
     image: ticketguard/e2e:0.1.0
@@ -492,7 +492,7 @@ services:
       retries: 3
       start_period: 20s
 
-  # Solo en 127.0.0.1 y en modo lectura: sin cuentas ni contraseñas.
+  # Only on 127.0.0.1 and read-only: no accounts and no passwords.
   grafana:
     <<: *service
     image: grafana/grafana:11.6.1@sha256:52c3e20686b860c6dc1f623811565773cf51eefa378817a4896dfc863c3c82c8
@@ -503,7 +503,7 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/apertura.json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/opening.json
     ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
@@ -518,7 +518,7 @@ services:
       retries: 3
       start_period: 40s
 
-  # Logs de los dos stacks. Sin puerto publicado: se consultan en Grafana.
+  # Logs of both stacks. No published port: they are read in Grafana.
   loki:
     <<: *service
     image: grafana/loki:3.5.8@sha256:00981fd9455db8589c3aa6d06744af3138c4b2c32fdec62101e92c7a704b2642
@@ -531,7 +531,7 @@ services:
       interval: 5s
       timeout: 2s
       retries: 3
-      start_period: 60s # responde 503 los primeros 15 s
+      start_period: 60s # answers 503 for the first 15 s
 
   promtail:
     <<: *service
@@ -548,7 +548,7 @@ services:
       retries: 3
       start_period: 30s
 
-  # Promtail tampoco monta docker.sock (IMP-5).
+  # Promtail does not mount docker.sock either (IMP-5).
   logs-socket-proxy:
     <<: *service
     image: tecnativa/docker-socket-proxy:v0.4.2@sha256:1f3a6f303320723d199d2316a3e82b2e2685d86c275d5e3deeaf182573b47476
@@ -569,7 +569,7 @@ services:
     networks: [payment_data]
     mem_limit: 256m
     healthcheck:
-      # -h 127.0.0.1: el servidor temporal de initdb solo escucha en el socket.
+      # -h 127.0.0.1: initdb's temporary server only listens on the socket.
       test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 2s
@@ -594,7 +594,7 @@ services:
   rabbitmq:
     <<: *service
     image: rabbitmq:3.13-management-alpine@sha256:606d8c0d6b3c18d1da9afc53bc7cdb2a8d5486df91b5a9830e9e07626c9ae281
-    hostname: rabbitmq # el directorio de datos depende del nombre del nodo
+    hostname: rabbitmq # the data directory depends on the node name
     environment:
       BROKER_USER: ${RABBITMQ_USER:?}
       BROKER_PASSWORD: ${RABBITMQ_PASSWORD:?}
@@ -606,7 +606,7 @@ services:
     networks: [app, link]
     mem_limit: 512m
     healthcheck:
-      # La CLI de Erlang tarda más de 2 s en arrancar: excepción a los tiempos del SAD 4.3.
+      # Erlang's CLI takes more than 2 s to start: exception to the times of SAD 4.3.
       test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
       interval: 10s
       timeout: 10s
@@ -625,7 +625,7 @@ networks:
   profile_data: {internal: true}
   metrics: {internal: true}
   logs_socket: {internal: true}
-  grafana_host: {} # sin otros contenedores: solo para publicar el puerto
+  grafana_host: {} # no other containers: only to publish the port
 
 volumes:
   payment_db: {}

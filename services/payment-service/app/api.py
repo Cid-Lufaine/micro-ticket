@@ -1,4 +1,4 @@
-"""API interna (SAD 3.2): sin ruta pública y con token de servicio."""
+"""Internal API (SAD 3.2): no public route, and a service token."""
 import uuid
 from typing import Annotated, Literal
 

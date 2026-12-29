@@ -8,9 +8,9 @@ from ..context import current_correlation_id
 
 
 class Envelope(BaseModel):
-    """Sobre común. Campos desconocidos se ignoran (cambios aditivos)."""
+    """Common envelope. Unknown fields are ignored (additive changes)."""
 
-    event_id: uuid.UUID = Field(default_factory=uuid.uuid4)  # id del MENSAJE
+    event_id: uuid.UUID = Field(default_factory=uuid.uuid4)  # id of the MESSAGE
     type: str
     schema_version: int = Field(default=1, ge=1)
     occurred_at: AwareDatetime = Field(default_factory=lambda: datetime.now(UTC))

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketguard.example/schemas/events/hold.created.v1.schema.json",
   "title": "hold.created",
-  "description": "Retención creada; detiene la inactividad si pass_id es el del pase vigente (D4b, D6).",
+  "description": "Hold created; stops the inactivity timer if pass_id is that of the valid pass (D4b, D6).",
   "allOf": [
     {
       "$ref": "envelope.v1.schema.json"
@@ -44,7 +44,7 @@
         "pass_id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{22,64}$",
-          "description": "Valor opaco del pase de admisión (X-Admission-Pass). No registrar en logs."
+          "description": "Opaque value of the admission pass (X-Admission-Pass). Do not log it."
         },
         "created_at": {
           "type": "string",

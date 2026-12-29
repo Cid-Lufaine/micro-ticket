@@ -1,7 +1,7 @@
-"""Reconciliación de pagos inciertos (UC22, S2). Corre en todas las instancias.
+"""Reconciliation of uncertain payments (UC22, S2). Runs in the worker.
 
-Tres tareas separadas para que una consulta lenta a payment no retrase el vencimiento (M12). Las filas se
-toman con SKIP LOCKED y un plazo (next_check_at); la llamada HTTP se hace sin transacción abierta.
+Three separate tasks, so that a slow query to payment does not delay the expiry (M12). Rows are
+taken with SKIP LOCKED and a due time (next_check_at); the HTTP call is made with no transaction open.
 """
 import asyncio
 import logging
@@ -40,7 +40,7 @@ class Reconciler:
                 await asyncio.sleep(1)
 
     async def check(self) -> int:
-        """Consulta por clave cada 10 s. También recoge las órdenes de una instancia caída."""
+        """Query by key every 10 s. It also picks up the orders of an instance that died."""
         async with self.sessions.begin() as session:
             due = (await session.execute(text(
                 "UPDATE orders SET status = 'PAYMENT_UNCERTAIN', "
@@ -54,16 +54,16 @@ class Reconciler:
         found = await asyncio.gather(*(self.client.find(o) for o in due))
         for order_id, payment in zip(due, found, strict=True):
             if payment is None or not payment.decided:
-                continue  # sin respuesta o PENDING: se repite hasta la fecha límite
+                continue  # no answer or PENDING: repeated until the deadline
             async with self.sessions.begin() as session:
                 messages = await settle(session, order_id, payment,
                                         max_attempts=self.s.max_failed_attempts)
             closing.count(messages)
-            log.info("Orden reconciliada: %s", payment.status, extra={"order_id": str(order_id)})
+            log.info("Order reconciled: %s", payment.status, extra={"order_id": str(order_id)})
         return len(due)
 
     async def expire(self) -> int:
-        """S2 6c: se agotó el plazo sin respuesta. No cuenta como intento (R10)."""
+        """S2 6c: the time ran out with no answer. It does not count as an attempt (R10)."""
         async with self.sessions.begin() as session:
             due = (await session.execute(text(
                 "SELECT r.id FROM reservations r JOIN admissions a ON a.pass_id = r.pass_id "
@@ -77,7 +77,7 @@ class Reconciler:
         return len(due)
 
     async def refund(self) -> int:
-        """Reembolsos anotados por settlement. payment los hace idempotentes."""
+        """Refunds noted by settlement. payment makes them idempotent."""
         async with self.sessions.begin() as session:
             due = (await session.execute(text(
                 "UPDATE orders SET refund_next_at = clock_timestamp() + :wait WHERE id IN ("

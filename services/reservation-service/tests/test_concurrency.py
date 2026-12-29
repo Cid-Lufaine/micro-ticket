@@ -1,7 +1,7 @@
-"""Concurrencia contra PostgreSQL real, con dos instancias (E1; M5, M6).
+"""Concurrency against real PostgreSQL, with two instances (E1; M5, M6).
 
-Se comprueba la invariante, no el reparto de códigos: con la máquina cargada una petición puede recibir
-503 (lock_timeout o pool agotado), que no deja rastro y se puede repetir.
+The invariant is checked, not the split of codes: on a loaded machine a request may receive a
+503 (lock_timeout or exhausted pool), which leaves no trace and can be repeated.
 """
 import asyncio
 import random
@@ -19,14 +19,14 @@ def codes(responses):
 
 
 def only(responses, *allowed):
-    """Solo los códigos esperados o 503; devuelve el recuento."""
+    """Only the expected codes or 503; returns the count."""
     got = codes(responses)
     assert set(got) <= {*allowed, BUSY}, got
     return got
 
 
 async def check_winners(e, responses, limit=None):
-    """Sin solapamiento: lo retenido es exactamente lo de los 201. Devuelve cuántos hubo."""
+    """No overlap: what is held is exactly what the 201s say. Returns how many there were."""
     won = [r.json() for r in responses if r.status_code == 201]
     taken = [s["seat_id"] for h in won for s in h["seats"]]
     assert len(taken) == len(set(taken)) and set(taken) == await e.seats("HELD")
@@ -37,15 +37,15 @@ async def check_winners(e, responses, limit=None):
     return len(won)
 
 
-async def test_200_peticiones_por_el_mismo_bloque_de_6(make):
+async def test_200_requests_for_the_same_block_of_6(make):
     e = await make()
     buyers = await e.buyers(200, friends=5)
     got = await asyncio.gather(*(e.hold(u, p, ROW[:6], people) for u, p, people in buyers))
     only(got, 201, "seats_unavailable")
-    if not await check_winners(e, got, limit=1):  # todos 503: el bloque sigue libre
+    if not await check_winners(e, got, limit=1):  # all 503: the block is still free
         u, p, people = buyers[0]
         assert (await e.hold(u, p, ROW[:6], people)).status_code == 201
-    # Ni un 409 ni un 503 dejan clave o reserva: el perdedor puede elegir otros asientos.
+    # Neither a 409 nor a 503 leaves a key or a reservation: the loser can choose other seats.
     for status in (409, 503):
         for (u, p, people), r in zip(buyers[1:], got[1:], strict=True):
             if r.status_code == status:
@@ -54,7 +54,7 @@ async def test_200_peticiones_por_el_mismo_bloque_de_6(make):
                 break
 
 
-async def test_200_peticiones_aleatorias_sobre_10_asientos_no_se_solapan(make):
+async def test_200_random_requests_on_10_seats_do_not_overlap(make):
     e = await make(selling=False)
     await e.publish(rows=1, seats=10)
     await e.status()
@@ -73,7 +73,7 @@ async def test_200_peticiones_aleatorias_sobre_10_asientos_no_se_solapan(make):
     await check_winners(e, got)
 
 
-async def test_bloques_solapados_en_orden_inverso_no_se_interbloquean(make):
+async def test_overlapping_blocks_in_reverse_order_do_not_deadlock(make):
     e = await make()
     buyers = await e.buyers(100, friends=5)
     got = await asyncio.gather(*(
@@ -83,13 +83,13 @@ async def test_bloques_solapados_en_orden_inverso_no_se_interbloquean(make):
     await check_winners(e, got, limit=1)
 
 
-async def test_50_reintentos_simultaneos_con_la_misma_clave(make):
+async def test_50_simultaneous_retries_with_the_same_key(make):
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
     key = uid()
     got = await asyncio.gather(*(e.hold(user, pass_id, ROW[:1], key=key) for _ in range(50)))
     only(got, 201)
-    again = await e.hold(user, pass_id, ROW[:1], key=key)  # la clave sigue siendo utilizable
+    again = await e.hold(user, pass_id, ROW[:1], key=key)  # the key can still be used
     assert again.status_code == 201
     got = [r for r in got if r.status_code == 201] + [again]
     assert len({r.text for r in got}) == 1
@@ -97,7 +97,7 @@ async def test_50_reintentos_simultaneos_con_la_misma_clave(make):
     assert len(await e.outbox("hold.created")) == 1
 
 
-async def test_50_peticiones_con_claves_distintas_crean_una_reserva(make):
+async def test_50_requests_with_different_keys_create_one_reservation(make):
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
     got = await asyncio.gather(*(e.hold(user, pass_id, [s]) for s in ROW * 2))
@@ -106,7 +106,7 @@ async def test_50_peticiones_con_claves_distintas_crean_una_reserva(make):
     assert len(ids) <= 1 and len(await e.seats("HELD")) == len(ids)
 
 
-async def test_dos_pases_del_mismo_usuario_crean_una_reserva(make):
+async def test_two_passes_of_one_user_create_one_reservation(make):
     e = await make()
     user = uid()
     passes = [await e.admit(user) for _ in range(20)]
@@ -116,8 +116,8 @@ async def test_dos_pases_del_mismo_usuario_crean_una_reserva(make):
     assert len(await e.seats("HELD")) <= 1
 
 
-async def test_una_persona_no_queda_en_dos_retenciones(make):
-    """I2: grupos de amigos que se incluyen unos a otros en distinto orden."""
+async def test_a_person_is_not_in_two_holds(make):
+    """I2: groups of friends that include one another in different order."""
     e = await make()
     people = [uid() for _ in range(6)]
     for i, a in enumerate(people):
@@ -132,8 +132,8 @@ async def test_una_persona_no_queda_en_dos_retenciones(make):
     await check_winners(e, got, limit=1)
 
 
-async def test_dos_compradores_con_el_mismo_beneficiario(make):
-    """I2: el único solape es un amigo común; asientos y compradores son distintos."""
+async def test_two_buyers_with_the_same_beneficiary(make):
+    """I2: the only overlap is a friend in common; seats and buyers are different."""
     for _ in range(15):
         e = await make()
         a, b, shared = uid(), uid(), uid()
@@ -152,11 +152,11 @@ async def test_dos_compradores_con_el_mismo_beneficiario(make):
         assert await e.seats("HELD") == set(seats[won])
         claims = await e.rows("SELECT user_id::text FROM claims WHERE event_id = :e")
         assert {u for u, in claims} == {(a, b)[won], shared} and len(claims) == 2
-        # El perdedor no deja rastro: sin el amigo común, el perdedor sí retiene los mismos asientos.
+        # The loser leaves no trace: without the friend in common, the loser does hold the same seats.
         assert (await e.hold((a, b)[lost], passes[lost], seats[lost][:1])).status_code == 201
 
 
-async def test_cancelar_y_expirar_a_la_vez_cuenta_un_solo_cierre(make):
+async def test_cancelling_and_expiring_at_once_counts_one_closing(make):
     e = await make(max_failed_attempts=3)
     buyers = await e.buyers(20)
     holds = [(await e.hold(u, p, [s])).json()["id"]
@@ -174,7 +174,7 @@ async def test_cancelar_y_expirar_a_la_vez_cuenta_un_solo_cierre(make):
     assert {m["attempts"] for m in closed} == {1} and not await e.seats("HELD")
 
 
-async def test_dos_barridos_a_la_vez_liberan_todo_una_vez(make):
+async def test_two_sweeps_at_once_free_everything_once(make):
     e = await make()
     await e.publish(rows=10, seats=25)
     seats = sorted(await e.seats("FREE"))
@@ -190,8 +190,8 @@ async def test_dos_barridos_a_la_vez_liberan_todo_una_vez(make):
     assert not await e.seats("HELD") and len(await e.outbox("hold.closed")) == held
 
 
-async def test_el_tercer_cierre_y_una_retencion_nueva_no_se_cruzan(make):
-    """Una petición que leyó attempts = 2 no puede retener después del tercer cierre."""
+async def test_the_third_closing_and_a_new_hold_do_not_cross(make):
+    """A request that read attempts = 2 cannot hold after the third closing."""
     e = await make()
     for _ in range(8):
         user = uid()
@@ -211,8 +211,8 @@ async def test_el_tercer_cierre_y_una_retencion_nueva_no_se_cruzan(make):
         assert not await e.seats("HELD")
 
 
-async def test_contencion_con_admission_ended(make):
-    """admission.ended a la vez que la retención: o gana la retención completa o un 403 limpio."""
+async def test_contention_with_admission_ended(make):
+    """admission.ended at the same time as the hold: either the whole hold wins or a clean 403."""
     e = await make()
     buyers = await e.buyers(20)
     got = await asyncio.gather(
@@ -222,8 +222,8 @@ async def test_contencion_con_admission_ended(make):
     assert len(await e.seats("HELD")) == codes(got[:20])[201]
 
 
-async def test_un_fallo_interno_deshace_todo_y_no_cuenta_intento(make):
-    """R9: lock_timeout (500 ms) sobre un asiento bloqueado por otra transacción."""
+async def test_an_internal_failure_undoes_everything_and_counts_no_attempt(make):
+    """R9: lock_timeout (500 ms) on a seat locked by another transaction."""
     e = await make()
     [(user, pass_id, _)] = await e.buyers(1)
     key = uid()
@@ -240,7 +240,7 @@ async def test_un_fallo_interno_deshace_todo_y_no_cuenta_intento(make):
     assert r.status_code == 201 and "idempotent-replayed" not in r.headers
 
 
-async def test_pase_de_otra_persona_no_bloquea_ni_sirve(make):
+async def test_someone_elses_pass_neither_blocks_nor_works(make):
     e = await make()
     [(_, pass_id, _)] = await e.buyers(1)
     thief = uid()

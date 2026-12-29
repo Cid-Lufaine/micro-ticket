@@ -1,4 +1,4 @@
-"""Registra admission.* de un evento en un JSONL. Uso: watch.py <evento> <archivo>."""
+"""Records the admission.* of an event in a JSONL file. Usage: watch.py <event> <file>."""
 import asyncio
 import json
 import os

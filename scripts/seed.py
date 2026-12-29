@@ -1,7 +1,7 @@
-"""Seed mínimo: evento C (1 000), evento B (5 000), usuarios con amigos y tokens.
+"""Minimal seed: event C (1,000), event B (5,000), users with friends, and tokens.
 
-Repetible: los identificadores son estables; cada ejecución publica mensajes nuevos, que los
-consumidores deben aplicar de forma idempotente. Escribe scripts/out/seed.json y tokens.csv.
+Repeatable: the identifiers are stable; each run publishes new messages, which the consumers
+must apply idempotently. Writes scripts/out/seed.json and tokens.csv.
 """
 import argparse
 import asyncio
@@ -15,7 +15,7 @@ import profile_stub
 from stubkit import OUT, iso, message, publish, stable_id
 from token_stub import make_token
 
-GROUP = 6  # cada grupo son amigos entre sí: permite retenciones de 1 a 6 (R7)
+GROUP = 6  # each group are friends with one another: allows holds of 1 to 6 (R7)
 
 
 def build(users: int, opens_in: int, now: datetime) -> tuple[list, dict, list]:
@@ -33,7 +33,7 @@ def build(users: int, opens_in: int, now: datetime) -> tuple[list, dict, list]:
     for start in range(0, users, GROUP):
         for a, b in combinations(names[start:start + GROUP], 2):
             befriend(a, b, now - timedelta(days=30))
-    # Amistad demasiado reciente (R4): para probar friendship_too_recent.
+    # Friendship made too recently (R4): to try friendship_too_recent.
     recent = [names[0], names[GROUP]] if users > GROUP else None
     if recent:
         befriend(*recent, now)
@@ -54,10 +54,10 @@ def build(users: int, opens_in: int, now: datetime) -> tuple[list, dict, list]:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="seed")
     parser.add_argument("--users", type=int, default=5000)
-    parser.add_argument("--opens-in", type=int, default=1200, help="segundos hasta la apertura")
+    parser.add_argument("--opens-in", type=int, default=1200, help="seconds until the opening")
     args = parser.parse_args()
     if not 1 <= args.users <= 100_000:
-        parser.error("--users debe estar entre 1 y 100000")
+        parser.error("--users must be between 1 and 100000")
     envelopes, manifest, tokens = build(args.users, args.opens_in, datetime.now(UTC))
     asyncio.run(publish(envelopes))
     OUT.mkdir(parents=True, exist_ok=True)

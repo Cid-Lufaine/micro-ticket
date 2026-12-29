@@ -1,4 +1,4 @@
-"""Cobro idempotente por order_id, resolución de cobros PENDING y reembolso."""
+"""Idempotent charge by order_id, resolution of PENDING charges and refund."""
 import asyncio
 import hashlib
 import json
@@ -36,8 +36,8 @@ class PaymentService:
         self.sessions, self.psp, self.s = sessions, psp, settings
 
     async def create(self, order_id: uuid.UUID, amount: int, method: dict) -> tuple[dict, bool]:
-        """(pago, repetido). El cobro queda registrado PENDING antes de llamar a la pasarela."""
-        # Solo el hash del cuerpo: los datos del medio de pago no se guardan (R11).
+        """(payment, repeated). The charge is recorded PENDING before the payment provider is called."""
+        # Only the hash of the body: the data of the payment method is not stored (R11).
         digest = hashlib.sha256(json.dumps(
             [str(order_id), amount, method], sort_keys=True).encode()).hexdigest()
         wait = timedelta(seconds=self.s.psp_timeout_sec + self.s.psp_resolve_interval_sec)
@@ -60,7 +60,7 @@ class PaymentService:
         return await self._complete(new.id, result), False
 
     async def _complete(self, payment_id: uuid.UUID, result: Result) -> dict:
-        """PENDING → final una sola vez, con payment.completed en la misma transacción."""
+        """PENDING → final only once, with payment.completed in the same transaction."""
         final, changed = FINAL.get(result), None
         async with self.sessions.begin() as session:
             if final is not None:
@@ -79,7 +79,7 @@ class PaymentService:
                 f"SELECT {COLUMNS} FROM payments WHERE id = :id"), {"id": payment_id})).one()
         if changed is not None:
             metrics.PAYMENTS.labels(changed.status, changed.failure_code or "").inc()
-            log.info("Cobro %s", changed.status, extra={"order_id": str(changed.order_id)})
+            log.info("Charge %s", changed.status, extra={"order_id": str(changed.order_id)})
         return present(row)
 
     async def find(self, *, payment_id: uuid.UUID | None = None,
@@ -100,7 +100,7 @@ class PaymentService:
                 {"id": payment_id})).first()
         if row is not None:
             metrics.REFUNDS.inc()
-            log.info("Reembolso", extra={"order_id": str(row.order_id)})
+            log.info("Refund", extra={"order_id": str(row.order_id)})
             return present(row)
         found = await self.find(payment_id=payment_id)
         if found["status"] != "REFUNDED":
@@ -174,7 +174,7 @@ class PaymentService:
             "order_id": str(order_id), "ticket_id": str(ticket_id),
             "amount_minor": amount_minor, "reason": reason})
 
-    # --- Cobros PENDING (tarea de fondo) ---------------------------------------
+    # --- PENDING charges (background task) -------------------------------------
 
     async def run_resolver(self) -> None:
         while True:
@@ -182,7 +182,7 @@ class PaymentService:
             await asyncio.sleep(self.s.psp_resolve_interval_sec / 2)
 
     async def resolve(self) -> int:
-        """Pregunta a la pasarela por los cobros sin resultado (también tras una caída propia)."""
+        """Asks the provider about the charges without a result (also after a crash of our own)."""
         async with self.sessions.begin() as session:
             due = (await session.execute(text(
                 "UPDATE payments SET next_check_at = clock_timestamp() + :wait WHERE id IN ("
@@ -194,7 +194,7 @@ class PaymentService:
                  "settled": timedelta(seconds=self.s.psp_not_found_after_sec)})).all()
         results = await asyncio.gather(*(self.psp.find(r.id) for r in due))
         for r, result in zip(due, results, strict=True):
-            # Un 404 reciente podría ser un cobro que todavía viaja hacia la pasarela.
+            # A recent 404 could be a charge still on its way to the provider.
             if result is Result.UNKNOWN or (result is Result.NOT_CHARGED and not r.settled):
                 continue
             token = correlation_id.set(r.correlation_id)

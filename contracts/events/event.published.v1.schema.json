@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketguard.example/schemas/events/event.published.v1.schema.json",
   "title": "event.published",
-  "description": "Evento publicado con su distribución de asientos. La capacidad es el número total de asientos.",
+  "description": "Event published with its seat layout. The capacity is the total number of seats.",
   "allOf": [
     {
       "$ref": "envelope.v1.schema.json"
@@ -68,7 +68,7 @@
           "type": "string",
           "format": "date-time",
           "pattern": "Z$",
-          "description": "Opcional. Apertura de la fila; no puede ser posterior a sale_opens_at. Si falta, la fila abre QUEUE_OPENS_BEFORE_SALE_MIN antes de sale_opens_at."
+          "description": "Optional. Opening of the queue; it cannot be after sale_opens_at. If missing, the queue opens QUEUE_OPENS_BEFORE_SALE_MIN before sale_opens_at."
         },
         "starts_at": {
           "type": "string",
@@ -137,12 +137,12 @@
                           "seat_id": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "Único dentro del evento."
+                            "description": "Unique within the event."
                           },
                           "number": {
                             "type": "integer",
                             "minimum": 1,
-                            "description": "Posición en la fila; contiguos = números consecutivos."
+                            "description": "Position in the row; adjacent = consecutive numbers."
                           }
                         }
                       }
@@ -168,14 +168,14 @@
         "event_id": "b3a1f0d2-7c44-4e0a-9a6e-1d2c3b4a5f60",
         "owner_id": "7a1c9a50-13a3-4d0e-8c5e-2f6d1b0a9c11",
         "venue_id": "11111111-2222-4333-8444-555555555555",
-        "name": "Concierto de prueba",
+        "name": "Test concert",
         "venue_class": "C",
         "sale_opens_at": "2026-12-05T20:00:00Z",
         "starts_at": "2027-01-15T02:00:00Z",
         "zones": [
           {
             "zone_id": "B1",
-            "name": "Balcón 1",
+            "name": "Balcony 1",
             "price": {
               "amount_minor": 120000,
               "currency": "MXN"

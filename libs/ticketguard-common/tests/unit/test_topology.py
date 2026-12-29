@@ -17,14 +17,14 @@ def load(service):
     return module
 
 
-def test_exchange_y_sin_credenciales():
+def test_exchange_and_no_credentials():
     assert [(e["name"], e["type"], e["durable"]) for e in DEFS["exchanges"]] == [(EXCHANGE, "topic", True)]
     assert "users" not in DEFS
 
 
 @pytest.mark.parametrize("service", ["queue-service", "reservation-service", "catalog-service",
                                      "profile-service", "payment-service"])
-def test_definitions_coincide_con_el_servicio(service):
+def test_definitions_match_the_service(service):
     topology = load(service)
     bound = [b["routing_key"] for b in DEFS["bindings"] if b["destination"] == topology.QUEUE]
     assert sorted(bound) == sorted(topology.TYPES)
@@ -35,6 +35,6 @@ def test_definitions_coincide_con_el_servicio(service):
             "x-dead-letter-routing-key": topology.QUEUE}
 
 
-def test_toda_clave_enlazada_tiene_contrato():
+def test_every_bound_key_has_a_contract():
     for binding in DEFS["bindings"]:
         assert Path(f"/contracts/events/{binding['routing_key']}.v1.schema.json").exists()

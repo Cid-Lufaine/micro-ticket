@@ -9,11 +9,11 @@ from redis.asyncio import BlockingConnectionPool, Redis
 from app.settings import Settings
 from app.store import LOCK_KEY, QueueStore
 
-TOKEN = "prueba"
+TOKEN = "test"
 
 
 class Queue:
-    """Un evento con su fila, sobre Redis real."""
+    """One event with its queue, on real Redis."""
 
     def __init__(self, redis, **overrides):
         self.redis, self.event = redis, str(uuid.uuid4())

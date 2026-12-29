@@ -1,4 +1,4 @@
-"""Errores application/problem+json (RFC 9457) con `code` estable."""
+"""application/problem+json errors (RFC 9457) with a stable `code`."""
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -24,7 +24,7 @@ class ProblemError(Exception):
 
 
 def not_found(detail: str = "") -> ProblemError:
-    """También para recursos ajenos: 404, nunca 403."""
+    """Also for someone else's resources: 404, never 403."""
     return ProblemError(404, "not_found", "Resource not found", detail)
 
 
@@ -72,7 +72,7 @@ def install_error_handlers(app: FastAPI) -> None:
         if missing:
             return problem_response(ProblemError(
                 400, "missing_header", "Missing header", f"Header {missing[0]} is required."))
-        # No se devuelve `input`: podría contener datos sensibles.
+        # `input` is not returned: it could hold sensitive data.
         errors = [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
         return problem_response(ProblemError(
             422, "validation_error", "Invalid request", "The request is not valid.", errors=errors))

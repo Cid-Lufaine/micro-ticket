@@ -1,8 +1,8 @@
-"""E1. Últimos asientos. SCENARIO = a | b | c | e.
+"""E1. Last seats. SCENARIO = a | b | c | e.
 
-a: 200 cuentas, el mismo bloque de 6.  b: 200 bloques aleatorios sobre 10 asientos.
-c: 40 cuentas, cada una 5 veces a la vez con la misma clave.  (d): en a, b y c los ganadores pagan, dos
-veces a la vez con la misma clave.  e: 1 500 compradores para 1 000 asientos, hasta agotar.
+a: 200 accounts, the same block of 6.  b: 200 random blocks on 10 seats.
+c: 40 accounts, each 5 times at once with the same key.  (d): in a, b and c the winners pay, twice
+at once with the same key.  e: 1,500 buyers for 1,000 seats, until they run out.
 """
 import os
 import random
@@ -28,7 +28,7 @@ class Buyer(Base):
     def on_start(self):
         self.i = state["next"]
         state["next"] += 1
-        # a-c: el primero de cada grupo de 6 amigos del seed, sin compartir grupos; e: cuentas nuevas.
+        # a-c: the first of each group of 6 friends of the seed, without sharing groups; e: new accounts.
         group = {"a": 0, "b": 200, "c": 400}.get(S, 0) + self.i
         self.people = [seed_user(group * 6 + m) for m in range(6)]
         self.a = Account(self.client, None if S == "e" else self.people[0])
@@ -54,10 +54,10 @@ class Buyer(Base):
     def burst(self):
         ok = self.admitted() and self.a.ready()
         if not ok:
-            record("sin_admision", 0, 0, 0)
+            record("not_admitted", 0, 0, 0)
         state["arrived"] += 1
         if state["arrived"] >= N:
-            gevent.spawn_later(12, GO.set)  # recarga del límite por cuenta
+            gevent.spawn_later(12, GO.set)  # refill of the limit per account
         if not GO.wait(240) or not ok:
             return
         n, first = 6, 0
@@ -72,16 +72,16 @@ class Buyer(Base):
         won = [t.value[1] for t in tries if t.value and t.value[0] in (200, 201)]
         holds = {d["id"] for d in won}
         if S == "c":
-            record("reservas_por_clave", 0, 0, len(holds))
+            record("holds_per_key", 0, 0, len(holds))
         for seat in (s["seat_id"] for s in (won[0]["seats"] if won else [])):
-            record("asiento_ganado", 0, 0, 0, seat)
+            record("seat_won", 0, 0, 0, seat)
         for hold in holds:
             gevent.sleep(random.random() * 2)
             pkey = str(uuid.uuid4())
             pays = [gevent.spawn(self.a.pay, hold, pkey) for _ in range(2)]
             gevent.joinall(pays)
             ends = [self.a.settle(*p.value) for p in pays]
-            record("pago_final", 0, 0, 0, ends[0], "" if ends[0] == ends[1] else f"distinto {ends}")
+            record("final_payment", 0, 0, 0, ends[0], "" if ends[0] == ends[1] else f"different {ends}")
 
     def sellout(self):
         gevent.sleep(random.random() * 5)
@@ -90,22 +90,22 @@ class Buyer(Base):
         for _ in range(60):
             if state["sold"] >= CAPACITY:
                 break
-            if not free:  # todo retenido: alguien puede rechazar
+            if not free:  # everything held: someone may be declined
                 gevent.sleep(1)
                 continue
-            seat = random.choice(free)  # mapa con retraso: dos cuentas pueden elegir el mismo
+            seat = random.choice(free)  # late map: two accounts may choose the same one
             gevent.sleep(random.random())
             status, data = self.a.hold_retry([seat])
             if status not in (200, 201):
                 if data.get("code") in ("attempts_exhausted", "invalid_admission_pass"):
-                    record("sin_intentos", 0, 0, 0)
+                    record("no_attempts", 0, 0, 0)
                     return
                 gevent.sleep(2.2)
                 continue
             if seat in free:
                 free.remove(seat)
             end = self.a.settle(*self.a.pay(data["id"]))
-            record("pago_final", 0, 0, 0, end)
+            record("final_payment", 0, 0, 0, end)
             if end == "PAID":
                 state["sold"] += 1
                 return

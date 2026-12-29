@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketguard.example/schemas/events/availability.changed.v1.schema.json",
   "title": "availability.changed",
-  "description": "Disponibilidad de una zona, agrupada cada 1 s.",
+  "description": "Availability of a zone, grouped every 1 s.",
   "allOf": [
     {
       "$ref": "envelope.v1.schema.json"
@@ -53,7 +53,7 @@
         "version": {
           "type": "integer",
           "minimum": 0,
-          "description": "Monótona por zona; el consumidor descarta versiones menores o iguales."
+          "description": "Monotonic per zone; the consumer drops lower or equal versions."
         },
         "as_of": {
           "type": "string",

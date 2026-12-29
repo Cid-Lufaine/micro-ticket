@@ -1,4 +1,4 @@
-"""PostgreSQL: motor con los límites del SAD 4.4, readiness y migraciones."""
+"""PostgreSQL: engine with the limits of SAD 4.4, readiness and migrations."""
 from pathlib import Path
 
 from alembic import command
@@ -26,7 +26,7 @@ def make_sessions(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
 
 
 def install_db_error_handlers(app: FastAPI) -> None:
-    """lock/statement timeout, pool agotado o base caída → 503 con Retry-After."""
+    """lock/statement timeout, exhausted pool or database down → 503 with Retry-After."""
 
     async def unavailable(_, exc):
         return problem_response(service_unavailable(retry_after=1))
@@ -74,14 +74,14 @@ def upgrade(migrations: Path, url: str) -> None:
 
 
 def run_env(metadata: MetaData) -> None:
-    """Cuerpo de migrations/env.py de cada servicio."""
+    """Body of migrations/env.py in every service."""
     from alembic import context
 
     engine = create_engine(context.config.attributes["url"], poolclass=pool.NullPool)
     with engine.connect() as conn:
         context.configure(connection=conn, target_metadata=metadata)
         with context.begin_transaction():
-            # Serializa migraciones concurrentes.
+            # Serialises concurrent migrations.
             conn.execute(text("SELECT pg_advisory_xact_lock(727461)"))
             context.run_migrations()
         conn.commit()

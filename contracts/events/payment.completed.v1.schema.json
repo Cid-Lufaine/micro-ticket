@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketguard.example/schemas/events/payment.completed.v1.schema.json",
   "title": "payment.completed",
-  "description": "Resultado definitivo del cobro. failure_code es null si SUCCEEDED.",
+  "description": "Final result of the charge. failure_code is null if SUCCEEDED.",
   "allOf": [
     {
       "$ref": "envelope.v1.schema.json"

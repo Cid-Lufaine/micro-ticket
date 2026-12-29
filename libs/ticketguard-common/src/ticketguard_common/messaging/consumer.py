@@ -1,4 +1,4 @@
-"""Consumidor idempotente: ack manual tras el commit, reintentos 1/5/30 s y DLQ."""
+"""Idempotent consumer: manual ack after the commit, retries at 1/5/30 s and a DLQ."""
 import asyncio
 import logging
 from collections.abc import Callable, Mapping, Sequence
@@ -19,7 +19,7 @@ RETRY_HEADER = "x-ticketguard-retry"
 
 
 class PermanentError(Exception):
-    """El mensaje nunca podrá procesarse: va directo a la DLQ."""
+    """The message can never be processed: it goes straight to the DLQ."""
 
 
 class Consumer:
@@ -29,7 +29,7 @@ class Consumer:
         self.handlers, self.prefetch, self.delays = dict(handlers), prefetch, tuple(delays)
 
     async def run(self) -> None:
-        # connect (no robust): si se cae, supervise() reinicia run().
+        # connect (not robust): if it drops, supervise() restarts run().
         connection = await aio_pika.connect(self.url, timeout=PUBLISH_TIMEOUT_SEC)
         async with connection:
             channel = await connection.channel(publisher_confirms=True, on_return_raises=True)
@@ -40,10 +40,10 @@ class Consumer:
                 await self._on_message(channel, message)
 
             await queue.consume(on_message)
-            log.info("Consumiendo", extra={"queue": self.queue})
+            log.info("Consuming", extra={"queue": self.queue})
             while True:
                 if connection.is_closed or channel.is_closed:
-                    raise ConnectionError("conexión con el broker cerrada")
+                    raise ConnectionError("connection to the broker closed")
                 discarded = await channel.get_queue(dlq(self.queue), ensure=True)
                 DLQ_DEPTH.labels(self.queue).set(discarded.declaration_result.message_count)
                 await asyncio.sleep(5)
@@ -56,7 +56,7 @@ class Consumer:
                 kind = envelope.type if envelope.type in self.handlers else "unknown"
                 token = correlation_id.set(envelope.correlation_id)
                 if kind == "unknown":
-                    raise PermanentError(f"tipo sin manejador: {envelope.type}")
+                    raise PermanentError(f"type without a handler: {envelope.type}")
                 if envelope.schema_version != 1:
                     raise PermanentError(f"schema_version {envelope.schema_version}")
                 fresh = await self.processor.process(envelope, self.handlers[envelope.type])
@@ -70,8 +70,8 @@ class Consumer:
             await message.ack()
             MESSAGES.labels(self.queue, kind, result).inc()
         except Exception:
-            # No se pudo reenviar ni confirmar: el broker lo reentregará.
-            log.exception("Mensaje devuelto al broker", extra={"queue": self.queue})
+            # It could not be resent nor confirmed: the broker will deliver it again.
+            log.exception("Message returned to the broker", extra={"queue": self.queue})
             if not channel.is_closed:
                 await asyncio.sleep(1)
                 await message.nack(requeue=True)
@@ -89,7 +89,7 @@ class Consumer:
         return "dead"
 
     async def _forward(self, channel, message, target: str, exc: Exception, retry: int = 0) -> None:
-        # Solo el tipo: el texto de la excepción puede incluir el cuerpo (p. ej. pass_id).
+        # Only the type: the text of the exception may include the body (e.g. pass_id).
         log.warning("%s → %s: %s", message.message_id, target, type(exc).__name__,
                     extra={"queue": self.queue, "retry": retry})
         async with asyncio.timeout(PUBLISH_TIMEOUT_SEC):

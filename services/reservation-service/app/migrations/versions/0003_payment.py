@@ -1,4 +1,4 @@
-"""Checkout, órdenes y tickets (Fase 3)."""
+"""Checkout, orders and tickets (Phase 3)."""
 from alembic import op
 
 revision = "0003"
@@ -20,7 +20,7 @@ CREATE TABLE orders (
     uncertain_at timestamptz,
     resolved_at timestamptz,
     next_check_at timestamptz NOT NULL,
-    -- Compensación (S2 paso 7): se anota con el hallazgo y la ejecuta una tarea.
+    -- Compensation (S2 step 7): noted together with the finding; a task carries it out.
     payment_id uuid,
     refund_status varchar(10)
         CONSTRAINT ck_orders_refund CHECK (refund_status IN ('REQUESTED','DONE')),

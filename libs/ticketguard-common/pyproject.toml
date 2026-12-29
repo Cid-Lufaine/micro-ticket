@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ticketguard-common"
 version = "0.1.0"
-description = "Base común de los servicios TicketGuard"
+description = "Common base of the TicketGuard services"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115,<1",

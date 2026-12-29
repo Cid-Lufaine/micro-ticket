@@ -1,6 +1,6 @@
--- ARGV: usuario menor, usuario mayor, since (ms), 1 = alta | 0 = baja, occurred_at (µs)
--- Amigos de cada usuario: ZSET con la fecha de la amistad como puntuación (R4: 24 h antes de la venta).
--- Un mensaje más viejo que el último aplicado a la pareja no cambia nada (llegan sin orden garantizado).
+-- ARGV: lower user, higher user, since (ms), 1 = created | 0 = removed, occurred_at (µs)
+-- Friends of each user: ZSET with the date of the friendship as score (R4: 24 h before the sale).
+-- A message older than the last one applied to the pair changes nothing (they arrive in no guaranteed order).
 local a, b = ARGV[1], ARGV[2]
 local pair = a .. ':' .. b
 local last = redis.call('HGET', 'q:friendship:changed', pair)

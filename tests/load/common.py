@@ -1,6 +1,6 @@
-"""Base de los escenarios: cuentas, llamadas a la API por Traefik y registro de cada petición.
+"""Base of the scenarios: accounts, API calls through Traefik and a record of each request.
 
-Cada cuenta se usa poco (IMP-26): un 429 es un error del generador y aparece en el resumen.
+Each account is used little (IMP-26): a 429 is an error of the generator and appears in the summary.
 """
 import csv
 import hashlib
@@ -25,7 +25,7 @@ _file = None
 
 
 def record(name, start, ms, status, code="", extra=""):
-    """Una línea por petición; cada proceso de Locust escribe su archivo."""
+    """One line per request; each Locust process writes its own file."""
     global _file
     if _file is None:
         _file = open(f"{OUT}/requests-{os.getpid()}.csv", "a", buffering=1, newline="")
@@ -44,7 +44,7 @@ def seed_user(n: int) -> str:
 
 
 class Account:
-    """Un usuario: su entrada en la fila y sus llamadas. Varias cuentas comparten un cliente HTTP."""
+    """A user: their entry in the queue and their calls. Several accounts share an HTTP client."""
 
     def __init__(self, client, user=None):
         self.client, self.user = client, user or str(uuid.uuid4())
@@ -52,12 +52,12 @@ class Account:
         self.entry = None
 
     def call(self, *args, **kwargs):
-        """Una respuesta cortada a medias cuenta como sin respuesta (estado 0)."""
+        """An answer cut halfway counts as no answer (status 0)."""
         start = time.time()
         try:
             return self._call(*args, **kwargs)
         except (HTTPParseError, OSError, AttributeError):
-            record(args[0], start, (time.time() - start) * 1000, 0, "respuesta_cortada")
+            record(args[0], start, (time.time() - start) * 1000, 0, "cut_answer")
             return 0, {}
 
     def _call(self, name, method, path, body=None, headers=None, extra=""):
@@ -72,7 +72,7 @@ class Account:
             if not isinstance(data, dict):
                 data = {}
             code = data.get("code", "")
-            # Los 4xx y 503 queue_full son resultados esperados; se cuentan en el análisis.
+            # 4xx and 503 queue_full are expected results; they are counted in the analysis.
             if r.status_code in (0, 429) or r.status_code >= 500 and code != "queue_full":
                 r.failure(f"{r.status_code} {code}")
             else:
@@ -81,20 +81,20 @@ class Account:
         record(name, start, ms, status, code, extra)
         return status, data
 
-    def join(self, name="unirse"):
+    def join(self, name="join"):
         status, data = self.call(name, "POST", QUEUE)
         if status in (200, 202):
             self.entry = data
         return status, data
 
     def poll(self):
-        status, data = self.call("sondeo", "GET", f"{QUEUE}/{self.entry['entry_id']}")
+        status, data = self.call("poll", "GET", f"{QUEUE}/{self.entry['entry_id']}")
         if status == 200:
             self.entry = data
         return status, data
 
     def leave(self):
-        return self.call("salir", "DELETE", f"{QUEUE}/{self.entry['entry_id']}")
+        return self.call("leave", "DELETE", f"{QUEUE}/{self.entry['entry_id']}")
 
     def wait_admitted(self, limit=180):
         end = time.time() + limit
@@ -103,7 +103,7 @@ class Account:
             self.poll()
         return self.entry["status"] == "ADMITTED"
 
-    def hold(self, seats, people=None, key=None, name="retener", extra=""):
+    def hold(self, seats, people=None, key=None, name="hold", extra=""):
         body = {"event_id": ID, "seats": [
             {"seat_id": s, "beneficiary_id": p}
             for s, p in zip(seats, [self.user] if people is None else people, strict=True)]}
@@ -112,16 +112,16 @@ class Account:
             "X-Admission-Pass": self.entry.get("admission_pass", "x" * 22)}, extra)
 
     def ready(self):
-        """Sonda sin asientos: espera a que reservation conozca el pase."""
+        """Probe without seats: waits until reservation knows the pass."""
         for _ in range(20):
-            _, data = self.hold([], [], name="sonda")
+            _, data = self.hold([], [], name="probe")
             if data.get("code") == "seats_not_contiguous":
                 return True
             gevent.sleep(1.5)
         return False
 
     def hold_retry(self, seats):
-        """Repite mientras el pase no haya llegado a reservation (el contrato pide esperar 1 s)."""
+        """Repeats while the pass has not reached reservation (the contract asks to wait 1 s)."""
         for _ in range(8):
             status, data = self.hold(seats)
             if data.get("code") != "admission_not_ready":
@@ -130,15 +130,15 @@ class Account:
         return status, data
 
     def cancel(self, hold):
-        return self.call("cancelar", "DELETE", f"/v1/holds/{hold}")
+        return self.call("cancel", "DELETE", f"/v1/holds/{hold}")
 
     def pay(self, hold, key=None):
-        return self.call("pagar", "POST", f"/v1/holds/{hold}/checkout",
+        return self.call("pay", "POST", f"/v1/holds/{hold}/checkout",
                          {"payment_method": {"type": "simulated_card", "token": "tok_ok"}},
                          {"Idempotency-Key": key or str(uuid.uuid4())})
 
     def settle(self, status, data):
-        """Resultado final de un checkout. Sigue la orden si quedó incierta."""
+        """Final result of a checkout. Follows the order if it was left uncertain."""
         if status == 402:
             return "declined"
         if status not in (200, 202):
@@ -146,7 +146,7 @@ class Account:
         order, state, end = data["order_id"], data["status"], time.time() + 130
         while state in ("PENDING_PAYMENT", "PAYMENT_UNCERTAIN") and time.time() < end:
             gevent.sleep(5)
-            state = self.call("orden", "GET", f"/v1/orders/{order}")[1].get("status", state)
+            state = self.call("order", "GET", f"/v1/orders/{order}")[1].get("status", state)
         return "declined" if state == "PAYMENT_FAILED" else state
 
 

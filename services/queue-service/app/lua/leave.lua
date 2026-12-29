@@ -1,4 +1,4 @@
--- ARGV: evento, usuario, entry_id, correlation_id
+-- ARGV: event, user, entry_id, correlation_id
 local user = ARGV[2]
 local e = redis.call('HMGET', entry_key(user), 'entry_id', 'status')
 if e[1] ~= ARGV[3] then return 'NOT_FOUND' end

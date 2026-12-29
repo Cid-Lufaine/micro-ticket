@@ -1,4 +1,4 @@
-"""GET /v1/seat-map/{eventId} (IMP-46): asientos no libres de un evento."""
+"""GET /v1/seat-map/{eventId} (IMP-46): seats of an event that are not free."""
 from conftest import uid
 
 S = [f"Z1-R1-S{n:02}" for n in range(1, 26)]
@@ -8,7 +8,7 @@ async def seat_map(e, user, event=None, header=None):
     return await e.clients[0].get(f"/v1/seat-map/{event or e.id}", headers=e.headers(user, event=header))
 
 
-async def test_marca_retenidos_y_vendidos_y_libera_al_cancelar(make, psp):
+async def test_marks_held_and_sold_and_frees_on_cancel(make, psp):
     e = await make(seat_map_cache_sec=0)
     viewer = uid()
     r = await seat_map(e, viewer)
@@ -22,15 +22,15 @@ async def test_marca_retenidos_y_vendidos_y_libera_al_cancelar(make, psp):
     assert (await seat_map(e, viewer)).json()["unavailable"] == [S[5]]
 
 
-async def test_respuesta_en_cache_un_instante(make):
+async def test_answer_cached_for_a_moment(make):
     e = await make(seat_map_cache_sec=60)
     viewer = uid()
     assert (await seat_map(e, viewer)).json()["unavailable"] == []
     await e.held(S[:1])
-    assert (await seat_map(e, viewer)).json()["unavailable"] == []  # misma instancia, dentro del TTL
+    assert (await seat_map(e, viewer)).json()["unavailable"] == []  # same instance, within the TTL
 
 
-async def test_evento_desconocido_o_cabecera_distinta(make):
+async def test_unknown_event_or_different_header(make):
     e = await make()
     other = uid()
     r = await seat_map(e, uid(), event=other, header=other)

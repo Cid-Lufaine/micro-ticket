@@ -11,15 +11,15 @@ class Settings(CommonSettings, BrokerSettings):
     db_pool_background: int = Field(default=3, ge=1)
     issuer: str = "ticketguard-auth"
     access_ttl_sec: int = Field(default=900, ge=1)            # SAD 4.5: 15 min
-    refresh_ttl_sec: int = Field(default=7 * 86_400, ge=1)    # 7 días
-    reset_ttl_sec: int = Field(default=1800, ge=60)           # enlace de recuperación: 30 min
-    public_url: str = "https://localhost"                     # para el enlace que se escribe en el log
-    # Argon2id: mínimos de OWASP (m = 19 MiB, t = 2, p = 1); 8 a la vez caben en 384 MB.
+    refresh_ttl_sec: int = Field(default=7 * 86_400, ge=1)    # 7 days
+    reset_ttl_sec: int = Field(default=1800, ge=60)           # recovery link: 30 min
+    public_url: str = "https://localhost"                     # for the link written to the log
+    # Argon2id: OWASP minimums (m = 19 MiB, t = 2, p = 1); 8 at a time fit in 384 MB.
     argon2_memory_kib: int = Field(default=19_456, ge=8)
     argon2_time_cost: int = Field(default=2, ge=1)
     argon2_parallelism: int = Field(default=1, ge=1)
     hash_concurrency: int = Field(default=8, ge=1)
-    # Límites (429): por correo, ventana deslizante.
+    # Limits (429): per email, sliding window.
     login_failures_max: int = Field(default=5, ge=1)
     login_failures_window_sec: int = Field(default=900, ge=1)
     login_attempts_max: int = Field(default=30, ge=1)

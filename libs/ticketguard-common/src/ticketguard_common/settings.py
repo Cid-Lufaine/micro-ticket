@@ -2,7 +2,7 @@ from pydantic_settings import BaseSettings
 
 
 class CommonSettings(BaseSettings):
-    """Variables de entorno comunes; cada servicio hereda y añade las suyas."""
+    """Common environment variables; each service inherits them and adds its own."""
 
     service_name: str
     log_level: str = "INFO"

@@ -20,7 +20,7 @@ def fail(b, n):
         b.acquire().failure()
 
 
-def test_abre_con_5_fallos_en_10_s(breaker):
+def test_opens_with_5_failures_in_10_s(breaker):
     fail(breaker, 4)
     assert breaker.state == CLOSED
     fail(breaker, 1)
@@ -30,14 +30,14 @@ def test_abre_con_5_fallos_en_10_s(breaker):
     assert e.value.retry_after == 30
 
 
-def test_los_fallos_fuera_de_la_ventana_no_cuentan(breaker):
+def test_failures_outside_the_window_do_not_count(breaker):
     fail(breaker, 4)
     breaker.clock.now += 10
     fail(breaker, 4)
     assert breaker.state == CLOSED
 
 
-def test_una_sola_sonda_a_los_30_s(breaker):
+def test_a_single_probe_after_30_s(breaker):
     fail(breaker, 5)
     breaker.clock.now += 29.9
     with pytest.raises(BreakerOpen):
@@ -53,7 +53,7 @@ def test_una_sola_sonda_a_los_30_s(breaker):
     assert breaker.state == CLOSED
 
 
-def test_la_sonda_fallida_reabre_otros_30_s(breaker):
+def test_a_failed_probe_opens_it_again_for_30_s(breaker):
     fail(breaker, 5)
     breaker.clock.now += 30
     breaker.acquire().failure()
@@ -63,7 +63,7 @@ def test_la_sonda_fallida_reabre_otros_30_s(breaker):
         breaker.acquire()
 
 
-def test_una_sonda_que_no_llego_a_llamar_deja_el_turno_libre(breaker):
+def test_a_probe_that_never_called_leaves_the_turn_free(breaker):
     fail(breaker, 5)
     breaker.clock.now += 30
     breaker.acquire().release()
@@ -71,7 +71,7 @@ def test_una_sonda_que_no_llego_a_llamar_deja_el_turno_libre(breaker):
     assert breaker.state == CLOSED
 
 
-def test_una_llamada_anterior_no_decide_con_el_breaker_abierto(breaker):
+def test_an_earlier_call_does_not_decide_with_the_breaker_open(breaker):
     late, later = breaker.acquire(), breaker.acquire()
     fail(breaker, 5)
     late.success()
@@ -81,7 +81,7 @@ def test_una_llamada_anterior_no_decide_con_el_breaker_abierto(breaker):
     assert breaker.acquire().probe
 
 
-def test_un_permiso_termina_una_sola_vez(breaker):
+def test_a_permit_ends_only_once(breaker):
     permit = breaker.acquire()
     for _ in range(9):
         permit.failure()

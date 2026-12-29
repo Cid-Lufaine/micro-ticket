@@ -191,7 +191,7 @@ def main() -> None:
             ana_tok, ana_id = login(gw, "ana@ticketguard.test")
             bruno_tok, bruno_id = login(gw, "bruno@ticketguard.test")
             gab_tok, _ = login(gw, "gabriela@ticketguard.test")
-            mgr1_tok, _ = login(gw, "gerente@ticketguard.test")
+            mgr1_tok, _ = login(gw, "manager@ticketguard.test")
             mgr2_tok, _ = seed_account(auth, gw, f"access-mgr-{run_id}@ticketguard.test", "manager")
             fresh_email = f"access-usr-{run_id}@ticketguard.test"
             fresh_tok, _ = seed_account(auth, gw, fresh_email, "user")

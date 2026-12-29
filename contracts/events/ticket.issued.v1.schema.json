@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketguard.example/schemas/events/ticket.issued.v1.schema.json",
   "title": "ticket.issued",
-  "description": "Ticket nominativo emitido.",
+  "description": "Named ticket issued.",
   "allOf": [
     {
       "$ref": "envelope.v1.schema.json"

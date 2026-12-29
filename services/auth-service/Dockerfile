@@ -1,7 +1,7 @@
-# Contexto: raíz del repositorio (necesita libs/ticketguard-common).
+# Context: root of the repository (needs libs/ticketguard-common).
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
-# Argon2id pide 19 MiB por hash desde hilos: con el umbral fijo de mmap cada búfer vuelve al sistema al liberarse
-# (con el umbral dinámico de glibc quedaba retenido en las arenas y el proceso llegaba a 384 MB, IMP-38).
+# Argon2id asks for 19 MiB per hash from threads: with a fixed mmap threshold each buffer returns to the system when
+# freed (with glibc's dynamic threshold it stayed in the arenas and the process reached 384 MB, IMP-38).
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MALLOC_MMAP_THRESHOLD_=1048576 MALLOC_ARENA_MAX=2
 WORKDIR /srv
 COPY libs/ticketguard-common /tmp/common

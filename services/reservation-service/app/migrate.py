@@ -1,4 +1,4 @@
-"""python -m app.migrate: aplica las migraciones (contenedor de un solo uso)."""
+"""python -m app.migrate: applies the migrations (one-shot container)."""
 from app.main import MIGRATIONS
 from app.settings import Settings
 from ticketguard_common.db import upgrade

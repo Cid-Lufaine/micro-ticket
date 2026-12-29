@@ -1,4 +1,4 @@
-"""Outbox transaccional y processed_messages sobre PostgreSQL."""
+"""Transactional outbox and processed_messages on PostgreSQL."""
 from collections.abc import Awaitable, Callable
 
 from sqlalchemy import (BigInteger, Column, DateTime, Identity, Index, MetaData, String, Table, Uuid,
@@ -35,19 +35,19 @@ def processed_messages_table(metadata: MetaData) -> Table:
         Column("processed_at", DateTime(timezone=True), nullable=False, server_default=func.now()))
 
 
-# Vistas internas, independientes de la metadata del servicio.
+# Internal views, independent of the metadata of the service.
 _meta = MetaData()
 OUTBOX, PROCESSED = outbox_table(_meta), processed_messages_table(_meta)
 
 
 async def add_to_outbox(session: AsyncSession, envelope: Envelope) -> None:
-    """Llamar dentro de la misma transacción que el cambio de estado."""
+    """Call it inside the same transaction as the state change."""
     await session.execute(insert(OUTBOX).values(
         event_id=envelope.event_id, type=envelope.type, envelope=envelope.model_dump(mode="json")))
 
 
 class SqlOutboxRelay(BaseRelay):
-    """SKIP LOCKED permite varias instancias. Una caída entre publicar y marcar duplica: es válido."""
+    """SKIP LOCKED allows several instances. A crash between publishing and marking duplicates: that is valid."""
 
     def __init__(self, service: str, sessions: async_sessionmaker[AsyncSession],
                  publisher: Publisher, **kwargs):
@@ -55,7 +55,7 @@ class SqlOutboxRelay(BaseRelay):
         self.sessions = sessions
 
     async def flush(self) -> int:
-        await self.publisher.ensure()  # sin broker no se abre transacción
+        await self.publisher.ensure()  # no transaction is opened without a broker
         async with self.sessions.begin() as session:
             rows = (await session.execute(
                 select(OUTBOX.c.id, OUTBOX.c.envelope).where(OUTBOX.c.published_at.is_(None))
@@ -75,7 +75,7 @@ class SqlOutboxRelay(BaseRelay):
 
 
 class SqlProcessor:
-    """Registra event_id y ejecuta el manejador en UNA transacción."""
+    """Records event_id and runs the handler in ONE transaction."""
 
     def __init__(self, consumer: str, sessions: async_sessionmaker[AsyncSession]):
         self.consumer, self.sessions = consumer, sessions

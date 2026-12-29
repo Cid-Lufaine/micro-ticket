@@ -62,12 +62,12 @@ cd micro-ticket
 `.env` holds the passwords; it is never committed. It is created from `.env.example`, replacing every `change-me`
 with a random value:
 
-- **Windows:** `iniciar.cmd` does it on its first run (step 4).
+- **Windows:** `start.cmd` does it on its first run (step 4).
 - **Linux, Mac or Git Bash:** `bash deploy/make-env.sh`
 
 ### 4. Build and start every container
 
-- **Windows:** double-click **`iniciar.cmd`**. It starts Docker Desktop if needed, creates `.env`, builds the
+- **Windows:** double-click **`start.cmd`**. It starts Docker Desktop if needed, creates `.env`, builds the
   images, starts both stacks, waits for the test data and opens <https://localhost>.
 - **Linux, Mac or Git Bash:**
 
@@ -113,8 +113,8 @@ only lets friends of at least 24 h before the sale be chosen. **Every account us
 |---|---|
 | `ana@`, `bruno@`, `carla@`, `diego@`, `elena@`, `fabian@ticketguard.test` | Group 1: all friends with each other |
 | `gabriela@`, `hugo@`, `irene@`, `javier@`, `karla@`, `luis@ticketguard.test` | Group 2: all friends with each other |
-| `gerente@ticketguard.test` | `manager` role: owns the events and can administer them (`/v1/manager/events`) |
-| `sinverificar@ticketguard.test` | Unverified: cannot join a queue (R2) |
+| `manager@ticketguard.test` | `manager` role: owns the events and can administer them (`/v1/manager/events`) |
+| `unverified@ticketguard.test` | Unverified: cannot join a queue (R2) |
 
 | Event | Genre | City | Venue | Sale |
 |---|---|---|---|---|
@@ -123,7 +123,7 @@ only lets friends of at least 24 h before the sale be chosen. **Every account us
 | Symphony Orchestra | classical | Guadalajara | Diana Theater (900 seats) | opens 2 h after start-up |
 
 About 20 % of each venue starts as taken (`blocked_seats`). The queue opens 15 min before the sale. Quick test
-event, created in catalog in the city's theater: `bash scripts/nuevo-evento.sh <queue_in_sec> <sale_in_sec> [CDMX|MTY|GDL]`.
+event, created in catalog in the city's theater: `bash scripts/new-event.sh <queue_in_sec> <sale_in_sec> [CDMX|MTY|GDL]`.
 The seeder also writes `scripts/out/demo/demo.json` (accounts, friends, events) for the verifiers and e2e tests;
 the web client does not use it.
 No emails are sent: the password-reset link is written to the auth-service log. The PSP approves 70 % of charges;
@@ -148,9 +148,9 @@ running databases by `bash scripts/data-model.sh` (run it again after a migratio
 
 | | Windows | Linux / Git Bash |
 |---|---|---|
-| Stop (keeps the data) | `detener.cmd` | `bash deploy/down.sh` |
-| Start again | `iniciar.cmd` | `bash deploy/up.sh` |
-| **Delete every account, purchase and event** and start from scratch | `reiniciar-datos.cmd` | `bash deploy/reset-data.sh` |
+| Stop (keeps the data) | `stop.cmd` | `bash deploy/down.sh` |
+| Start again | `start.cmd` | `bash deploy/up.sh` |
+| **Delete every account, purchase and event** and start from scratch | `reset-data.cmd` | `bash deploy/reset-data.sh` |
 
 ### 8. Back up and restore
 
@@ -221,7 +221,7 @@ Follow this sequence when a route returns `503 service_unavailable`, latency spi
    - **Logs (Loki / Promtail):** open the **Logs** dashboard (`deploy/platform/grafana/dashboards/logs.json`) and
      filter by container/service or search by the `request_id` returned in every RFC 9457 error response (which
      propagates across services and RabbitMQ envelopes as `correlation_id`).
-   - **Metrics (Prometheus):** open **Apertura de venta** (`apertura.json`) to inspect p95 latency per route, 4xx/5xx
+   - **Metrics (Prometheus):** open **Sale opening** (`opening.json`) to inspect p95 latency per route, 4xx/5xx
      rates, admission rate, outbox lag, and DLQ depth.
    - Quick CLI tail for a single container:
      ```bash

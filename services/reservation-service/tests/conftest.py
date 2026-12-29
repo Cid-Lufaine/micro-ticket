@@ -67,7 +67,7 @@ def schema():
 
 
 class Event:
-    """Un evento publicado y en venta, atendido por dos instancias del servicio."""
+    """An event published and on sale, served by two instances of the service."""
 
     def __init__(self, instances, sessions, settings):
         self.id, self.sessions, self.settings = uid(), sessions, settings
@@ -114,7 +114,7 @@ class Event:
             "since": z(self.opens - timedelta(hours=hours))}, producer="profile-service", **kwargs)
 
     async def buyers(self, n, friends=0):
-        """Compradores admitidos, cada uno con sus propios amigos: [(usuario, pase, personas)]."""
+        """Admitted buyers, each with their own friends: [(user, pass, people)]."""
         async def one():
             user = uid()
             people = [user] + [uid() for _ in range(friends)]
@@ -184,10 +184,10 @@ class Event:
     def availability(self):
         return AvailabilityPublisher(self.sessions, self.settings)
 
-    # --- Pago ---
+    # --- Payment ---
 
     async def held(self, seats, friends=0):
-        """Comprador admitido con una retención: (usuario, pase, personas, id)."""
+        """Admitted buyer with a hold: (user, pass, people, id)."""
         [(user, pass_id, people)] = await self.buyers(1, friends)
         r = await self.hold(user, pass_id, seats, people)
         assert r.status_code == 201, r.text
@@ -216,12 +216,12 @@ class Event:
             "failure_code": failure}, producer="payment-service", **kwargs)
 
     async def due(self, order_id):
-        """Adelanta la siguiente consulta del reconciliador."""
+        """Brings forward the next query of the reconciler."""
         await self.rows("UPDATE orders SET next_check_at = clock_timestamp() WHERE id = :o",
                         o=order_id)
 
     async def status_of(self, hold_id):
-        """(reserva, motivo, orden, reembolso, intentos)."""
+        """(reservation, reason, order, refund, attempts)."""
         [row] = await self.rows(
             "SELECT r.status, r.close_reason, o.status, o.refund_status, coalesce(a.count, 0) "
             "FROM reservations r LEFT JOIN orders o ON o.reservation_id = r.id "
@@ -229,7 +229,7 @@ class Event:
         return row
 
     async def payment(self, order_id):
-        """El pago real, según payment-service: (id, estado) o None."""
+        """The real payment, according to payment-service: (id, status) or None."""
         client = PaymentClient(Settings(database_url=URL, rabbitmq_url="amqp://x",
                                         service_token_secret=SECRET))
         found = await client.find(uuid.UUID(order_id))
@@ -252,7 +252,7 @@ class PspControl:
 
 @pytest.fixture
 async def psp():
-    """psp-sim real: aprueba todo y sin retardo, salvo que la prueba inyecte fallos."""
+    """Real psp-sim: approves everything without delay, unless the test injects failures."""
     async with httpx.AsyncClient(base_url=PSP) as client:
         control = PspControl(client)
         normal = {"mode": "normal", "approval_rate": 1, "delay_min_ms": 0, "delay_max_ms": 0}
@@ -263,7 +263,7 @@ async def psp():
 
 @pytest.fixture
 async def black_hole():
-    """Un payment que acepta la conexión y nunca contesta."""
+    """A payment that accepts the connection and never answers."""
     tasks = []
 
     async def hang(_reader, _writer):
@@ -305,7 +305,7 @@ async def make():
         engine = make_engine(URL, pool_size=20)
         closing.append(engine.dispose)
         event = Event(instances, make_sessions(engine), settings)
-        # Las tareas de fondo hablan siempre con el payment-service real.
+        # The background tasks always talk to the real payment-service.
         event.payments = PaymentClient(settings.model_copy(
             update={"payment_url": Settings.model_fields["payment_url"].default}))
         closing.append(event.payments.close)
@@ -331,6 +331,6 @@ def _violations(url):
 
 @pytest.fixture(autouse=True)
 def invariants(schema):
-    """Toda prueba termina con las invariantes intactas."""
+    """Every test ends with the invariants intact."""
     yield
     assert _violations(URL) == []

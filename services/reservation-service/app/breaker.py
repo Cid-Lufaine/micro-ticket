@@ -1,4 +1,4 @@
-"""Circuit breaker reservation → payment (SAD 4.4). Uno por proceso, sin estado compartido."""
+"""Circuit breaker reservation → payment (SAD 4.4). One per process, no shared state."""
 import math
 import time
 from collections import deque
@@ -15,7 +15,7 @@ class BreakerOpen(Exception):
 
 
 class Permit:
-    """Una llamada autorizada. Termina exactamente una vez: success, failure o release."""
+    """An allowed call. It ends exactly once: success, failure or release."""
 
     def __init__(self, breaker: "Breaker", probe: bool):
         self._breaker, self.probe, self._done = breaker, probe, False
@@ -27,7 +27,7 @@ class Permit:
         self._end(False)
 
     def release(self) -> None:
-        """La llamada no llegó a hacerse: no dice nada de payment."""
+        """The call was never made: it says nothing about payment."""
         self._end(None)
 
     def _end(self, ok: bool | None) -> None:
@@ -55,7 +55,7 @@ class Breaker:
         if self.state == OPEN:
             raise BreakerOpen(self._until - self.clock())
         if self.state == HALF_OPEN:
-            if self._probing:  # una sola sonda
+            if self._probing:  # a single probe
                 raise BreakerOpen(1)
             self._probing = True
             return Permit(self, True)
@@ -70,7 +70,7 @@ class Breaker:
             elif ok is False:
                 self._open()
             return
-        # Con el breaker abierto o en sonda, solo decide la sonda.
+        # With the breaker open or probing, only the probe decides.
         if ok is False and self.state == CLOSED:
             now = self.clock()
             self._failures.append(now)

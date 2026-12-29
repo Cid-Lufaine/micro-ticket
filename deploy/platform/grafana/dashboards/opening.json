@@ -1,6 +1,6 @@
 {
- "uid": "apertura",
- "title": "Apertura de venta",
+ "uid": "opening",
+ "title": "Sale opening",
  "schemaVersion": 39,
  "editable": false,
  "refresh": "5s",
@@ -13,7 +13,7 @@
   "list": [
    {
     "name": "event",
-    "label": "Evento",
+    "label": "Event",
     "type": "query",
     "datasource": {
      "type": "prometheus",
@@ -38,7 +38,7 @@
   {
    "id": 1,
    "type": "stat",
-   "title": "En espera",
+   "title": "Waiting",
    "description": "queue_length",
    "datasource": {
     "type": "prometheus",
@@ -94,7 +94,7 @@
   {
    "id": 2,
    "type": "stat",
-   "title": "Pases activos",
+   "title": "Active passes",
    "description": "admitted_users",
    "datasource": {
     "type": "prometheus",
@@ -150,8 +150,8 @@
   {
    "id": 3,
    "type": "stat",
-   "title": "Retenciones activas",
-   "description": "holds_active. Las dos instancias leen la misma base: max, no sum.",
+   "title": "Active holds",
+   "description": "holds_active. The instances read the same database: max, not sum.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -206,7 +206,7 @@
   {
    "id": 4,
    "type": "stat",
-   "title": "Asientos vendidos",
+   "title": "Seats sold",
    "description": "seats_sold",
    "datasource": {
     "type": "prometheus",
@@ -262,8 +262,8 @@
   {
    "id": 5,
    "type": "stat",
-   "title": "Intentos agotados",
-   "description": "attempts_exhausted_total en el rango mostrado",
+   "title": "Attempts exhausted",
+   "description": "attempts_exhausted_total in the range shown",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -320,7 +320,7 @@
    "id": 6,
    "type": "stat",
    "title": "Breaker",
-   "description": "breaker_state: peor instancia",
+   "description": "breaker_state: worst instance",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -367,13 +367,13 @@
        "type": "value",
        "options": {
         "0": {
-         "text": "CERRADO"
+         "text": "CLOSED"
         },
         "1": {
-         "text": "SONDA"
+         "text": "PROBE"
         },
         "2": {
-         "text": "ABIERTO"
+         "text": "OPEN"
         }
        }
       }
@@ -395,7 +395,7 @@
   {
    "id": 7,
    "type": "timeseries",
-   "title": "Fila: usuarios en espera",
+   "title": "Queue: users waiting",
    "description": "queue_length",
    "datasource": {
     "type": "prometheus",
@@ -411,7 +411,7 @@
     {
      "refId": "A",
      "expr": "sum(queue_length{event_id=~\"$event\"}) or vector(0)",
-     "legendFormat": "En espera",
+     "legendFormat": "Waiting",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -452,7 +452,7 @@
   {
    "id": 8,
    "type": "timeseries",
-   "title": "Compra: pases, retenciones y vendidos",
+   "title": "Purchase: passes, holds and sold",
    "description": "",
    "datasource": {
     "type": "prometheus",
@@ -468,7 +468,7 @@
     {
      "refId": "A",
      "expr": "sum(admitted_users{event_id=~\"$event\"}) or vector(0)",
-     "legendFormat": "Pases activos",
+     "legendFormat": "Active passes",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -477,7 +477,7 @@
     {
      "refId": "B",
      "expr": "sum(max by (event_id) (holds_active{event_id=~\"$event\"})) or vector(0)",
-     "legendFormat": "Retenciones activas",
+     "legendFormat": "Active holds",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -486,7 +486,7 @@
     {
      "refId": "C",
      "expr": "sum(max by (event_id) (seats_sold{event_id=~\"$event\"})) or vector(0)",
-     "legendFormat": "Vendidos",
+     "legendFormat": "Sold",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -511,7 +511,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Pases activos"
+       "options": "Active passes"
       },
       "properties": [
        {
@@ -526,7 +526,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Retenciones activas"
+       "options": "Active holds"
       },
       "properties": [
        {
@@ -541,7 +541,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Vendidos"
+       "options": "Sold"
       },
       "properties": [
        {
@@ -573,8 +573,8 @@
   {
    "id": 9,
    "type": "timeseries",
-   "title": "p95 por ruta",
-   "description": "Medido en los servicios (todas las respuestas). Sin tráfico no hay valor.",
+   "title": "p95 by route",
+   "description": "Measured in the services (every answer). Without traffic there is no value.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -589,7 +589,7 @@
     {
      "refId": "A",
      "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{method=\"POST\",route=\"/v1/queues/{event_id}/entries\"}[1m])))",
-     "legendFormat": "Unirse a la fila",
+     "legendFormat": "Join the queue",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -598,7 +598,7 @@
     {
      "refId": "B",
      "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{method=\"GET\",route=\"/v1/queues/{event_id}/entries/{entry_id}\"}[1m])))",
-     "legendFormat": "Consultar la fila",
+     "legendFormat": "Poll the queue",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -607,7 +607,7 @@
     {
      "refId": "C",
      "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{method=\"POST\",route=\"/v1/holds\"}[1m])))",
-     "legendFormat": "Retener",
+     "legendFormat": "Hold",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -625,7 +625,7 @@
     {
      "refId": "E",
      "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{method=\"GET\",route=\"/v1/orders/{order_id}\"}[1m])))",
-     "legendFormat": "Consultar la orden",
+     "legendFormat": "Poll the order",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -659,7 +659,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Unirse a la fila"
+       "options": "Join the queue"
       },
       "properties": [
        {
@@ -674,7 +674,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Consultar la fila"
+       "options": "Poll the queue"
       },
       "properties": [
        {
@@ -689,7 +689,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Retener"
+       "options": "Hold"
       },
       "properties": [
        {
@@ -719,7 +719,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Consultar la orden"
+       "options": "Poll the order"
       },
       "properties": [
        {
@@ -766,8 +766,8 @@
   {
    "id": 10,
    "type": "timeseries",
-   "title": "outbox_lag por servicio",
-   "description": "Antigüedad del mensaje pendiente más viejo",
+   "title": "outbox_lag by service",
+   "description": "Age of the oldest pending message",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -869,7 +869,7 @@
   {
    "id": 11,
    "type": "timeseries",
-   "title": "dlq_depth por cola",
+   "title": "dlq_depth by queue",
    "description": "",
    "datasource": {
     "type": "prometheus",
@@ -957,7 +957,7 @@
   {
    "id": 12,
    "type": "timeseries",
-   "title": "breaker_state por instancia (0 cerrado, 1 sonda, 2 abierto)",
+   "title": "breaker_state by instance (0 closed, 1 probing, 2 open)",
    "description": "",
    "datasource": {
     "type": "prometheus",
@@ -1016,7 +1016,7 @@
    "id": 13,
    "type": "timeseries",
    "title": "attempts_exhausted_total",
-   "description": "Acumulado desde el arranque de los servicios",
+   "description": "Accumulated since the services started",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -1031,7 +1031,7 @@
     {
      "refId": "A",
      "expr": "sum(attempts_exhausted_total{event_id=~\"$event\"}) or vector(0)",
-     "legendFormat": "Agotados",
+     "legendFormat": "Exhausted",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"

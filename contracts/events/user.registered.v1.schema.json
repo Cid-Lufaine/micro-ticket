@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketguard.example/schemas/events/user.registered.v1.schema.json",
   "title": "user.registered",
-  "description": "Cuenta creada (UC03). La verificación del correo se da por hecha en la demo. La consume profile-service (fuera de esta sección).",
+  "description": "Account created (UC03). The email is taken as verified in the demo. Consumed by profile-service.",
   "allOf": [
     {
       "$ref": "envelope.v1.schema.json"

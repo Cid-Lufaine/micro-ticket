@@ -1,4 +1,4 @@
-"""availability.changed agrupado por zona cada 1 s y availability.snapshot al arrancar (SAD 3.4).
+"""availability.changed grouped by zone every 1 s and availability.snapshot on start (SAD 3.4).
 
 The snapshot is repeated for events with nothing new for availability_refresh_sec: catalog marks as stale what is
 older than 30 s (S4), so silence has to mean that reservation is down, not that nobody bought.
@@ -18,7 +18,7 @@ from .holds import iso
 from .settings import Settings
 
 PURGE_EVERY_SEC = 600
-LOCK = 727462  # un publicador a la vez: versión y recuento van en el mismo orden
+LOCK = 727462  # one publisher at a time: version and count go in the same order
 
 
 class AvailabilityPublisher:
@@ -84,7 +84,7 @@ class AvailabilityPublisher:
         version = (await session.execute(text(
             "UPDATE zones SET version = version + 1, announced_at = clock_timestamp() WHERE event_id = :e AND zone_id = :z "
             "RETURNING version"), args)).scalar_one()
-        # Consulta posterior: su vista incluye todo lo anotado que se acaba de borrar.
+        # A later query: its view includes everything noted that has just been deleted.
         r = (await session.execute(text(
             "SELECT count(*) FILTER (WHERE status = 'FREE') AS available, "
             "count(*) FILTER (WHERE status = 'HELD') AS held, "

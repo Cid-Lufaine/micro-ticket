@@ -92,7 +92,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
         context = browser.new_context(ignore_https_errors=True, locale="es-MX")
-        manager, ana, bruno, carla = (Client(context, w) for w in ("gerente", "ana", "bruno", "carla"))
+        manager, ana, bruno, carla = (Client(context, w) for w in ("manager", "ana", "bruno", "carla"))
         event = None
         try:
             venue = next(v for v in manager("GET", "/v1/venues?city=GDL").json()["items"] if v["venue_class"] == "C")
@@ -156,7 +156,7 @@ def main():
             expect(card).to_have_count(1)
             page.on("dialog", lambda d: d.accept())
             card.get_by_role("button", name="Cancel ticket").click()
-            expect(card.get_by_text("Cancelado")).to_be_visible()
+            expect(card.get_by_text("Cancelled")).to_be_visible()
             expect(card.get_by_role("button")).to_have_count(0)
             page.click("[data-role=buyer]")
             expect(card).to_have_count(2)

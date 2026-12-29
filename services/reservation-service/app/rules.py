@@ -1,4 +1,4 @@
-"""Reglas puras de la retención (R4, R6, R7)."""
+"""Pure rules of the hold (R4, R6, R7)."""
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import NamedTuple
@@ -17,7 +17,7 @@ class Seat(NamedTuple):
 
 
 def check_seats(requested: Sequence[str], found: Sequence[Seat], limit: int) -> None:
-    """R7: de 1 a `limit` asientos distintos y contiguos de una fila."""
+    """R7: from 1 to `limit` different, contiguous seats of one row."""
 
     def fail(detail: str) -> None:
         raise ProblemError(422, "seats_not_contiguous", "Seats not contiguous", detail)
@@ -37,7 +37,7 @@ def check_seats(requested: Sequence[str], found: Sequence[Seat], limit: int) -> 
 
 def check_beneficiaries(buyer: str, beneficiaries: Sequence[str],
                         friends: Mapping[str, datetime], sale_opens_at: datetime) -> None:
-    """R6 y R4: el comprador o amigos con 24 h de antigüedad a la apertura."""
+    """R6 and R4: the buyer or friends made at least 24 h before the opening."""
 
     def fail(reason: str, detail: str) -> None:
         raise ProblemError(422, "invalid_beneficiary", "Invalid beneficiary", detail, reason=reason)

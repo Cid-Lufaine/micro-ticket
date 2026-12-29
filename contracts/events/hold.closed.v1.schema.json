@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ticketguard.example/schemas/events/hold.closed.v1.schema.json",
   "title": "hold.closed",
-  "description": "Retención terminada. attempts es el total del pase; con PAID o attempts=3 queue termina el pase (D4a). pass_id evita que un mensaje atrasado afecte a un pase posterior (D5, D6).",
+  "description": "Hold ended. attempts is the total of the pass; with PAID or attempts=3 queue ends the pass (D4a). pass_id prevents a late message from affecting a later pass (D5, D6).",
   "allOf": [
     {
       "$ref": "envelope.v1.schema.json"
@@ -45,7 +45,7 @@
         "pass_id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{22,64}$",
-          "description": "Valor opaco del pase de admisión (X-Admission-Pass). No registrar en logs."
+          "description": "Opaque value of the admission pass (X-Admission-Pass). Do not log it."
         },
         "reason": {
           "type": "string",

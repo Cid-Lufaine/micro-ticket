@@ -1,13 +1,13 @@
--- ARGV: evento, usuario, pass_id, 'created'|'closed', motivo, intentos, máximo, correlation_id
+-- ARGV: event, user, pass_id, 'created'|'closed', reason, attempts, maximum, correlation_id
 local user = ARGV[2]
 local e = redis.call('HMGET', entry_key(user), 'status', 'pass_id')
--- D6: solo el pase vigente. El mensaje ya quedó en processed_messages.
+-- D6: only the valid pass. The message is already in processed_messages.
 if e[1] ~= 'ADMITTED' or e[2] ~= ARGV[3] then
-  -- D4b: el broker se retrasó más que el margen; esa retención no cuenta para el tope.
+  -- D4b: the broker was late by more than the margin; that hold does not count for the cap.
   if ARGV[4] == 'created' and redis.call('EXISTS', expired_key(ARGV[3])) == 1 then return 'LATE' end
   return 'IGNORED'
 end
--- hold.closed también prueba que hubo retención (puede adelantarse a hold.created).
+-- hold.closed also proves that there was a hold (it may overtake hold.created).
 redis.call('HSET', entry_key(user), 'first_hold_seen', 1)
 redis.call('ZREM', INACTIVE, user)
 if ARGV[4] == 'closed' then

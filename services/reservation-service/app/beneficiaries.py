@@ -1,7 +1,7 @@
-"""A quién puede comprarle asientos un usuario en un evento (IMP-49).
+"""Who a user can buy seats for in an event (IMP-49).
 
-Para la lista del mapa: el propio usuario y sus amigos, marcando quién ya tiene asiento (I2, retenido o
-vendido) y qué amistades aún no cuentan (R4). Es informativa: la retención vuelve a comprobarlo todo.
+For the list of the seat map: the user and their friends, marking who already has a seat (I2, held or
+sold) and which friendships do not count yet (R4). It only informs: the hold checks everything again.
 """
 import uuid
 
@@ -32,7 +32,7 @@ class BeneficiaryService:
             seated = set((await session.execute(text(
                 "SELECT user_id FROM claims WHERE event_id = :e AND user_id = ANY(:people)"),
                 {"e": event_id, "people": people})).scalars())
-            # I3: una compra por cuenta y evento; tras confirmarla ya no puede retener.
+            # I3: one purchase per account and event; once confirmed they can no longer hold.
             bought = (await session.execute(text(
                 "SELECT EXISTS (SELECT 1 FROM reservations WHERE event_id = :e AND buyer_id = :u "
                 "AND status = 'CONFIRMED')"), {"e": event_id, "u": me})).scalar()
