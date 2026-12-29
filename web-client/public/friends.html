@@ -61,13 +61,13 @@
       <section class="card">
         <div class="card-head">
           <h2>Add friend by email</h2>
-          <span class="badge badge-accent">Rule R5</span>
+          <span id="daily-quota-badge" class="badge badge-accent">0 / 5 sent today</span>
         </div>
         <form id="invite-form" class="stack">
           <div>
             <label for="invite-email">Email address</label>
             <input id="invite-email" type="email" required maxlength="254" placeholder="friend@ticketguard.test">
-            <p class="field-hint">If the person does not have an account yet, an invitation is stored and linked automatically when they register (7-day expiry).</p>
+            <p id="daily-quota-hint" class="field-hint">Maximum 5 requests per 24 hours and 1 per recipient per day. For privacy, TicketGuard never reveals whether an account exists, received, or declined a request.</p>
           </div>
           <div class="actions">
             <button class="primary" id="invite-submit" type="submit">Send request</button>

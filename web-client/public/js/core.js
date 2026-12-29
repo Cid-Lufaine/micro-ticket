@@ -219,10 +219,12 @@ export async function loadProfile(user = currentUser()) {
   try {
     const { data: me } = await call(null, 'GET', '/v1/profile/me');
     if (me.name) people.name = me.name;
-    const { data } = await call(null, 'GET', '/v1/friends?limit=100'); // R4: at most 50 friends
-    for (const f of data.items) people.names.set(f.friend_id, f.friend_name || f.friend_email.split('@')[0]);
-    // By name: a stable order for the seat lists (the first free friend is suggested for each extra seat).
-    people.friends = [...people.names.keys()].sort((a, b) => people.names.get(a).localeCompare(people.names.get(b)));
+    if (user.role === 'user') {
+      const { data } = await call(null, 'GET', '/v1/friends?limit=100'); // R4: at most 50 friends
+      for (const f of data.items) people.names.set(f.friend_id, f.friend_name || f.friend_email.split('@')[0]);
+      // By name: a stable order for the seat lists (the first free friend is suggested for each extra seat).
+      people.friends = [...people.names.keys()].sort((a, b) => people.names.get(a).localeCompare(people.names.get(b)));
+    }
   } catch (e) {
     if (!(e instanceof ApiError)) throw e;
   }
@@ -246,27 +248,34 @@ export async function renderHeader(name) {
       el('span', { className: 'brand-name', textContent: 'TicketGuard' }),
       el('span', { className: 'brand-sub', textContent: 'Named Event Ticketing Platform' })));
 
-  // Center pill navigation (strictly separated between Artist/Manager and regular User portals)
-  const isManager = user?.role === 'manager';
-  const navItems = isManager
+  // Center pill navigation (strictly separated across User, Artist, and Manager portals)
+  const role = user?.role;
+  const navItems = role === 'artist'
     ? [
       ['/', 'Concerts'],
-      ['/manager.html', 'Manager'],
+      ['/manager.html', 'Offer Concerts'],
       ['/profile.html', 'Artist Profile'],
       ['/account.html', 'My account'],
     ]
-    : user
+    : role === 'manager'
       ? [
         ['/', 'Concerts'],
-        ['/tickets.html', 'My tickets'],
-        ['/friends.html', 'Friends'],
-        ['/profile.html', 'Profile'],
+        ['/manager.html', 'Admin Console'],
+        ['/profile.html', 'Manager Profile'],
         ['/account.html', 'My account'],
       ]
-      : [
-        ['/', 'Concerts'],
-        ['/tickets.html', 'My tickets'],
-      ];
+      : user
+        ? [
+          ['/', 'Concerts'],
+          ['/tickets.html', 'My tickets'],
+          ['/friends.html', 'Friends'],
+          ['/profile.html', 'Profile'],
+          ['/account.html', 'My account'],
+        ]
+        : [
+          ['/', 'Concerts'],
+          ['/tickets.html', 'My tickets'],
+        ];
   const nav = el('nav', { className: 'nav-tabs', ariaLabel: 'Main navigation' },
     ...navItems.map(([href, label]) => el('a', {
       href,
@@ -299,7 +308,7 @@ export async function renderHeader(name) {
     const displayName = name || user.email.split('@')[0];
     const nameEl = el('span', { id: 'username', className: 'user-chip-name', textContent: displayName });
     const chip = el('a', { className: 'user-chip', href: '/account.html', title: 'My account & sign out' },
-      el('span', { className: 'role-badge', textContent: isManager ? 'artist / manager' : 'user' }),
+      el('span', { className: 'role-badge', textContent: role || 'user' }),
       nameEl);
     box.replaceChildren(chip, themeBtn);
     if (!name) {
@@ -313,8 +322,20 @@ export async function renderHeader(name) {
  * Requires a session and (unless needEvent: false) the event chosen in the catalogue.
  * Returns { user, event, api }; user has name, friends and names (from profile-service).
  */
-export async function start({ needEvent = true } = {}) {
+export async function start({ needEvent = true, requireRole = needEvent ? 'user' : null } = {}) {
   if (!loggedIn()) return sessionEnded('Log in to continue.');
+  const authUser = session.auth.user;
+  if (requireRole) {
+    const allowed = Array.isArray(requireRole) ? requireRole : [requireRole];
+    if (!allowed.includes(authUser.role)) {
+      const dest = authUser.role === 'user' ? '/' : '/manager.html';
+      const msg = authUser.role === 'user'
+        ? 'This console is reserved for artist and manager accounts.'
+        : 'Only regular user accounts can buy tickets or manage friends.';
+      go(dest, { text: msg, kind: 'error' });
+      return never();
+    }
+  }
   let event = null;
   if (needEvent) {
     if (!session.eventId) {
@@ -417,6 +438,7 @@ const TEXT = {
   forbidden: 'You do not have permission to perform this action.',
   profile_not_found: 'Your profile is still being created; try again in a moment.',
   friend_limit_reached: 'Friend limit reached (maximum 50 friends per user, R4).',
+  daily_request_limit_reached: 'Daily friend request limit reached (maximum 5 requests per 24 hours).',
   invalid_cursor: 'Invalid pagination cursor.',
   venue_date_taken: 'That venue already has an event scheduled on that date (R13).',
   prices_locked: 'Prices can only be edited while the event is in DRAFT or PAUSED status (R14).',

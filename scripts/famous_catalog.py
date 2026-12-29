@@ -524,7 +524,7 @@ def build_datasets(seed: int = 2026) -> tuple[list[dict[str, Any]], list[dict[st
         artists.append({
             "name": name,
             "email": addr,
-            "role": "manager",
+            "role": "artist",
             "genre": genre,
             "city": city,
             "phone": make_phone(city),

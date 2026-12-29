@@ -22,9 +22,9 @@ PLAN_CACHE = "public, max-age=300"  # the layout of a published event does not c
 
 
 def manager(user: CurrentUser) -> User:
-    if user.role != "manager":
-        raise ProblemError(403, "forbidden", "Manager role required",
-                           "Only managers can administer events.")
+    if user.role not in ("artist", "manager"):
+        raise ProblemError(403, "forbidden", "Artist or manager role required",
+                           "Only artists or managers can offer or administer events.")
     return user
 
 

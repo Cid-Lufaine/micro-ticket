@@ -48,7 +48,7 @@ class PasswordChange(BaseModel):
 
 
 class SeedAccount(Credentials):
-    role: Literal["user", "manager"] = "user"
+    role: Literal["user", "artist", "manager"] = "user"
     verified: bool = True
 
 

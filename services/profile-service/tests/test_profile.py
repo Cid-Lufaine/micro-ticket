@@ -37,8 +37,8 @@ VALIDATORS = {s["title"]: Draft202012Validator(s, registry=REGISTRY, format_chec
               for s in SCHEMAS}
 
 
-def bearer(user_id: uuid.UUID) -> dict:
-    return {"Authorization": "Bearer " + user_token(str(user_id))}
+def bearer(user_id: uuid.UUID, *, role: str = "user") -> dict:
+    return {"Authorization": "Bearer " + user_token(str(user_id), role=role)}
 
 
 USER_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
@@ -504,3 +504,45 @@ async def test_reject_friend_request(client, seeded_profile):
     assert (await client.post(f"/v1/friends/requests/{req_id}:accept", headers=bearer(OTHER_ID))).status_code == 404
     assert (await client.get("/v1/friends/requests", headers=bearer(OTHER_ID))).json()["items"] == []
     assert (await client.get("/v1/friends", headers=bearer(OTHER_ID))).json()["items"] == []
+
+
+@pytest.mark.asyncio
+async def test_artist_and_manager_cannot_use_friends_routes(client, seeded_profile):
+    for role in ("artist", "manager"):
+        headers = bearer(USER_ID, role=role)
+        assert (await client.get("/v1/friends", headers=headers)).status_code == 403
+        assert (await client.get("/v1/friends/requests", headers=headers)).status_code == 403
+        assert (await client.post("/v1/friends/requests", json={"email": "bob@example.com"},
+                                  headers=headers)).status_code == 403
+        # Own profile remains accessible for artist/manager details
+        assert (await client.get("/v1/profile/me", headers=headers)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_friend_request_daily_limit_and_privacy_safe_dedup(client, seeded_profile):
+    alice, bob = bearer(USER_ID), bearer(OTHER_ID)
+
+    # 1) Send 1st request to Bob; Bob rejects it
+    r1 = await client.post("/v1/friends/requests", json={"email": "bob@example.com"}, headers=alice)
+    assert r1.status_code == 202 and r1.json()["daily_sent"] == 1 and r1.json()["daily_limit"] == 5
+    req_id = (await client.get("/v1/friends/requests", headers=bob)).json()["items"][0]["request_id"]
+    assert (await client.post(f"/v1/friends/requests/{req_id}:reject", headers=bob)).status_code == 204
+
+    # 2) Re-sending to Bob within 24h after rejection returns identical 202 (zero leakage)
+    #    and does NOT deliver a second request to Bob
+    r1_dup = await client.post("/v1/friends/requests", json={"email": "bob@example.com"}, headers=alice)
+    assert r1_dup.status_code == 202 and r1_dup.json()["message"] == r1.json()["message"]
+    assert (await client.get("/v1/friends/requests", headers=bob)).json()["items"] == []
+
+    # 3) Send 4 more distinct requests (reaching the 5/day limit — non-existent emails count too)
+    for i in range(2, 6):
+        ri = await client.post("/v1/friends/requests", json={"email": f"target{i}@external.test"}, headers=alice)
+        assert ri.status_code == 202 and ri.json()["daily_sent"] == i
+
+    # 4) 6th distinct request within 24h is blocked with 429 daily_request_limit_reached
+    r6 = await client.post("/v1/friends/requests", json={"email": "target6@external.test"}, headers=alice)
+    assert r6.status_code == 429 and r6.json()["code"] == "daily_request_limit_reached"
+
+    # GET /v1/friends/requests reports sender's own daily quota
+    quota = (await client.get("/v1/friends/requests", headers=alice)).json()
+    assert quota["daily_sent"] == 5 and quota["daily_limit"] == 5

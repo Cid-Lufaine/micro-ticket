@@ -4,7 +4,7 @@ import {
 
 const STATUS = { ISSUED: 'Issued', CANCELLED: 'Cancelled' };
 const ctx = await start({ needEvent: false });
-if (ctx.user.role === 'manager') {
+if (ctx.user.role !== 'user') {
   show('tickets-app', false);
   show('manager-guard', true);
 } else {

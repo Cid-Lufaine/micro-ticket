@@ -44,7 +44,7 @@ def test_build_users_reaches_500_without_collisions():
         "daft.punk@ticketguard.test",
     ):
         assert quick in emails
-    assert sum(1 for u in users if u["role"] == "manager") >= 12
+    assert sum(1 for u in users if u["role"] in ("artist", "manager")) >= 12
 
 
 def test_split_recent_friends_produces_both_eligible_and_recent():
@@ -75,7 +75,7 @@ def test_build_social_graph_respects_r4_limit_and_symmetry():
     for uid, friends in adj.items():
         assert uid not in friends  # no self-loops
         assert len(friends) <= seed_users.MAX_FRIENDS  # R4: <= 50
-        if user_by_id[uid]["role"] == "manager":
+        if user_by_id[uid]["role"] in ("artist", "manager"):
             assert friends == []
         for other in friends:
             assert uid in adj[other]  # symmetric

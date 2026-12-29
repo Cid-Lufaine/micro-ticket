@@ -60,3 +60,5 @@ class PaginatedFriendships(BaseModel):
 class PaginatedFriendRequests(BaseModel):
     items: list[FriendRequestResponse]
     next_cursor: str | None
+    daily_sent: int = 0
+    daily_limit: int = 5

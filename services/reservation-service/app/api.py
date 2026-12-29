@@ -6,7 +6,7 @@ from fastapi import APIRouter, FastAPI, Header, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from ticketguard_common.auth import CurrentUser, VerifiedUser
+from ticketguard_common.auth import BuyerUser, CurrentUser, RegularUser
 from ticketguard_common.errors import ProblemError, problem_response
 
 from .beneficiaries import BeneficiaryService
@@ -47,7 +47,7 @@ def install_api(app: FastAPI, holds: HoldService, checkout: CheckoutService,
     router = APIRouter(prefix="/v1/holds")
 
     @router.post("")
-    async def create(body: HoldRequest, user: VerifiedUser, event_id: EventHeader, key: KeyHeader,
+    async def create(body: HoldRequest, user: BuyerUser, event_id: EventHeader, key: KeyHeader,
                      # Optional here: the key is checked BEFORE the pass.
                      admission: Annotated[str | None, Header(alias="X-Admission-Pass")] = None):
         status, content, replayed = await holds.create(
@@ -56,7 +56,7 @@ def install_api(app: FastAPI, holds: HoldService, checkout: CheckoutService,
         return JSONResponse(content, status, headers)
 
     @router.get("")
-    async def list_holds(user: CurrentUser, header: EventHeader, event_id: uuid.UUID,
+    async def list_holds(user: RegularUser, header: EventHeader, event_id: uuid.UUID,
                          status: Literal["active"] | None = None,
                          limit: Limit = 20, cursor: str | None = None):
         if header != event_id:
@@ -64,15 +64,15 @@ def install_api(app: FastAPI, holds: HoldService, checkout: CheckoutService,
         return await holds.list(user.user_id, str(event_id), status == "active", limit, cursor)
 
     @router.get("/{hold_id}")
-    async def read(hold_id: uuid.UUID, user: CurrentUser, event_id: EventHeader):
+    async def read(hold_id: uuid.UUID, user: RegularUser, event_id: EventHeader):
         return await holds.get(user.user_id, hold_id, str(event_id))
 
     @router.delete("/{hold_id}", status_code=204)
-    async def cancel(hold_id: uuid.UUID, user: CurrentUser, event_id: EventHeader):
+    async def cancel(hold_id: uuid.UUID, user: RegularUser, event_id: EventHeader):
         await holds.cancel(user.user_id, hold_id, str(event_id))
 
     @router.post("/{hold_id}/checkout")
-    async def pay(hold_id: uuid.UUID, body: CheckoutRequest, user: CurrentUser,
+    async def pay(hold_id: uuid.UUID, body: CheckoutRequest, user: RegularUser,
                   event_id: EventHeader, key: KeyHeader):
         answer = await checkout.checkout(user.user_id, key, hold_id, str(event_id),
                                          body.payment_method.model_dump())
@@ -82,40 +82,40 @@ def install_api(app: FastAPI, holds: HoldService, checkout: CheckoutService,
         return JSONResponse(answer.body, answer.status, headers)
 
     @app.get("/v1/orders/{order_id}")
-    async def order(order_id: uuid.UUID, user: CurrentUser, event_id: EventHeader):
+    async def order(order_id: uuid.UUID, user: RegularUser, event_id: EventHeader):
         return await checkout.order(user.user_id, order_id, str(event_id))
 
     @app.get("/v1/tickets")
-    async def list_tickets(user: CurrentUser, role: Literal["holder", "buyer"],
+    async def list_tickets(user: RegularUser, role: Literal["holder", "buyer"],
                            limit: Limit = 20, cursor: str | None = None):
         return await tickets.list(user.user_id, role, limit, cursor)
 
     @app.get("/v1/tickets/{ticket_id}")
-    async def ticket(ticket_id: uuid.UUID, user: CurrentUser, event_id: EventHeader):
+    async def ticket(ticket_id: uuid.UUID, user: RegularUser, event_id: EventHeader):
         return await tickets.get(user.user_id, ticket_id, str(event_id))
 
     @app.post("/v1/tickets/{ticket_id}/cancel")
-    async def cancel_ticket(ticket_id: uuid.UUID, user: CurrentUser, event_id: EventHeader):
+    async def cancel_ticket(ticket_id: uuid.UUID, user: RegularUser, event_id: EventHeader):
         return await tickets.cancel(user.user_id, ticket_id, str(event_id))
 
     @app.get("/v1/seat-map/{event_id}")
-    async def seats(event_id: uuid.UUID, user: CurrentUser, header: EventHeader,
+    async def seats(event_id: uuid.UUID, user: RegularUser, header: EventHeader,
                     zone_id: Annotated[str | None, Query(min_length=1, max_length=64, pattern=r"^[^\x00]+$")] = None):
         if header != event_id:
             raise event_mismatch()
         return await seat_map.unavailable(event_id, zone_id)
 
     @app.get("/v1/beneficiaries/{event_id}")
-    async def people(event_id: uuid.UUID, user: CurrentUser, header: EventHeader):
+    async def people(event_id: uuid.UUID, user: RegularUser, header: EventHeader):
         if header != event_id:
             raise event_mismatch()
         return await beneficiaries.list(user.user_id, event_id)
 
     @app.get("/v1/manager/events/{event_id}/sales")
     async def event_sales(event_id: uuid.UUID, user: CurrentUser, header: EventHeader):
-        if user.role != "manager":
-            raise ProblemError(403, "forbidden", "Manager role required",
-                               "Only managers can read the sales of their events.")
+        if user.role not in ("artist", "manager"):
+            raise ProblemError(403, "forbidden", "Artist or manager role required",
+                               "Only artists or managers can read the sales of their events.")
         return await sales.totals(user.user_id, event_id, header)
 
     app.include_router(router)

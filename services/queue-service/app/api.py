@@ -8,7 +8,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import OutOfMemoryError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
-from ticketguard_common.auth import CurrentUser, VerifiedUser
+from ticketguard_common.auth import BuyerUser, RegularUser
 from ticketguard_common.errors import (ProblemError, not_found, problem_response,
                                        service_unavailable)
 
@@ -54,7 +54,7 @@ def install_api(app: FastAPI, store: QueueStore) -> None:
     router = APIRouter(prefix="/v1/queues/{event_id}/entries")
 
     @router.post("")
-    async def join(event_id: uuid.UUID, user: VerifiedUser, response: Response):
+    async def join(event_id: uuid.UUID, user: BuyerUser, response: Response):
         event = str(event_id)
         code, entry = await store.join(event, user.user_id)
         if code == "NOT_FOUND":
@@ -75,7 +75,7 @@ def install_api(app: FastAPI, store: QueueStore) -> None:
         return present(event, entry)
 
     @router.get("/{entry_id}")
-    async def read(event_id: uuid.UUID, entry_id: uuid.UUID, user: CurrentUser,
+    async def read(event_id: uuid.UUID, entry_id: uuid.UUID, user: RegularUser,
                    response: Response):
         entry = await store.get(str(event_id), user.user_id, str(entry_id))
         if entry is None:
@@ -84,7 +84,7 @@ def install_api(app: FastAPI, store: QueueStore) -> None:
         return present(str(event_id), entry)
 
     @router.delete("/{entry_id}", status_code=204)
-    async def leave(event_id: uuid.UUID, entry_id: uuid.UUID, user: CurrentUser):
+    async def leave(event_id: uuid.UUID, entry_id: uuid.UUID, user: RegularUser):
         if not await store.leave(str(event_id), user.user_id, str(entry_id)):
             raise not_found()
 

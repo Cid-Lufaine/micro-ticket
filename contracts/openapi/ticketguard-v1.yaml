@@ -1108,10 +1108,12 @@ paths:
               required: [email]
               properties: {email: {type: string, format: email}}
       responses:
-        '202': {description: Accepted}
+        '202': {description: 'Accepted (privacy-safe: never reveals whether the email exists, was received, or was rejected)'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: 'forbidden (user role required)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '409': {description: 'friend_limit_reached (R4: 50 friends)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '422': {$ref: '#/components/responses/Unprocessable'}
+        '429': {description: 'daily_request_limit_reached (max 5 requests per 24 hours)', content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
 
   /v1/friends/requests/{requestId}:accept:
     parameters:
@@ -1543,7 +1545,7 @@ components:
       properties:
         user_id: {type: string, format: uuid}
         email: {type: string}
-        role: {type: string, enum: [user, manager]}
+        role: {type: string, enum: [user, artist, manager]}
         verified: {type: boolean}
     TokenPair:
       type: object
@@ -1580,7 +1582,7 @@ components:
     SeedAccount:
       allOf: [{$ref: '#/components/schemas/Credentials'}]
       properties:
-        role: {type: string, enum: [user, manager], default: user}
+        role: {type: string, enum: [user, artist, manager], default: user}
         verified: {type: boolean, default: true}
     Money:
       type: object

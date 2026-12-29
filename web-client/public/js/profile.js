@@ -1,21 +1,31 @@
 import { $, ApiError, explain, notice, renderHeader, retryNotice, start } from './core.js';
 
 const ctx = await start({ needEvent: false });
-const isManager = ctx.user.role === 'manager';
+const role = ctx.user.role;
 
 $('email').textContent = ctx.user.email;
 $('user-id').textContent = ctx.user.user_id;
 
-if (isManager) {
-  document.title = 'Artist / Manager Profile — TicketGuard';
-  $('profile-title').textContent = 'Artist / Manager Profile';
-  $('role-badge').textContent = 'Artist / Manager';
-  $('profile-desc').textContent = 'Manage your artist, band, or concert organizer details. Artist/Manager accounts are kept separate from regular user profiles and friend lists.';
-  $('name-label').textContent = 'Artist / Band / Organizer name';
-  $('name').placeholder = 'Band, artist, or promoter name';
+if (role === 'artist') {
+  document.title = 'Artist Profile — TicketGuard';
+  $('profile-title').textContent = 'Artist Profile';
+  $('role-badge').textContent = 'Artist';
+  $('profile-desc').textContent = 'Manage your band or artist profile for offering concerts. Artist accounts cannot buy tickets or use friend lists.';
+  $('name-label').textContent = 'Band / Artist name';
+  $('name').placeholder = 'Band or artist name';
   const link = $('secondary-link');
   link.href = '/manager.html';
-  link.textContent = 'Manager Console';
+  link.textContent = 'Offer Concerts';
+} else if (role === 'manager') {
+  document.title = 'Manager Profile — TicketGuard';
+  $('profile-title').textContent = 'Manager Profile';
+  $('role-badge').textContent = 'Manager';
+  $('profile-desc').textContent = 'Manage your event administrator contact details. Manager accounts administer events only and cannot buy tickets or use friend lists.';
+  $('name-label').textContent = 'Manager / Organization name';
+  $('name').placeholder = 'Manager or organization name';
+  const link = $('secondary-link');
+  link.href = '/manager.html';
+  link.textContent = 'Admin Console';
 } else {
   $('role-badge').textContent = 'User';
 }
@@ -51,7 +61,7 @@ $('profile-form').addEventListener('submit', async (ev) => {
     });
     const displayName = data.name || data.email.split('@')[0];
     renderHeader(displayName);
-    notice(isManager ? 'Artist / Manager profile updated.' : 'Profile updated.', 'info');
+    notice(role === 'artist' ? 'Artist profile updated.' : role === 'manager' ? 'Manager profile updated.' : 'Profile updated.', 'info');
   } catch (e) {
     notice(explain(e), 'error');
   } finally {
