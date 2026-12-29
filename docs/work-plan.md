@@ -35,6 +35,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M19 | Shop filters: the four types of venue, and only valid date ranges from today on | — | Mario | ✅ | 2026-12-29 |
 | M20 | Demo seats taken by demand (near the stage and cheapest first); R16: no sale once the event has started | — | Mario | ✅ | 2026-12-29 |
 | M21 | Sections with a floor letter (A01), rows as letters, green occupancy gradient in the light theme | — | Mario | ✅ | 2026-12-29 |
+| M23 | Seed scripts of the famous users and the artist concerts: they work on Windows and fill the seats by demand | — | Mario | ✅ | 2026-12-29 |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ✅ | 2026-12-28 |
 | K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ✅ | 2026-12-29 |
 | K3 | Web client: shared header and helpers | G6 | mike | ✅ | 2026-12-28 |
@@ -43,6 +44,10 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | K6 | 500-user seed; remove `referencia-grupo/` | — | mike | ✅ | 2026-12-28 |
 | K7 | Unauthorised-access experiment (E4) | G8 | mike | ✅ | 2026-12-28 |
 | K8 | Operations guide | G11 | mike | ✅ | 2026-12-28 |
+| K9 | New theme, top bar, quick demo accounts, 1,000 famous users and 120 artist managers (PR #4, #5) | — | mike | ✅ | 2026-12-29 |
+| K10 | Reject a friend request, separate views for users and managers, no rejoining the queue after buying, 12 artist concerts (PR #6) | — | mike | ✅ | 2026-12-29 |
+| K11 | **Managers and purchases**: a manager can still join a queue and buy through the API and the shop shows the button, but the client no longer shows them their tickets. Decide it and enforce it in the services, not only in the client | — | mike | ⬜ | |
+| K12 | **Repeated friend requests**: after a rejection the same person can ask again at once, without limit | R4 | mike | ⬜ | |
 | D1 | SAD update, including deviations | G11, N10 | both | ✅ | 2026-12-29 |
 | D2 | Translation to English | — | both | ✅ | 2026-12-29 |
 | D3 | Presentation and demo script (written; the rehearsal is left) | — | both | 🔄 | |
@@ -88,10 +93,10 @@ translation: tell Mario before rebasing it.
 To see it as a new installation: `reset-data.cmd` (Linux: `bash deploy/reset-data.sh`). **It deletes every account, purchase and event of your
 computer.** Without it, your old events keep their even occupancy.
 
-**To agree with mike:** `scripts/seed_famous_db.py` (PR #5) writes straight into the databases of auth and profile, and creates a database
-`artists` that is not in the SAD. The rule of this repository is that each service owns its data. Is it kept as a demo tool, and documented,
-or changed to go through the services? It has not been run on Mario's computer.
-Until it is run, six of the eight quick accounts of the login page (all except Ana and the manager) do not exist, also in a new installation.
+**Seed scripts (PR #5 and #6), reviewed on Mario's computer:** fixed in M23. The first would have stopped half-way on Windows (11 names do not fit in its encoding; now UTF-8), and the second did not find `run.sh` from the repository;
+both run from any folder now. Run in order: `seed_famous_db.py`, then `seed_events_tickets.py` (README, "Test data"). They are not
+part of the start, so six of the eight quick accounts of the login page do not exist until the first one is run, also after a data reset.
+Why it may write into the databases: `decisions.md`, IMP-50. Left for mike: K11 and K12.
 
 **What is left, and needs people**
 

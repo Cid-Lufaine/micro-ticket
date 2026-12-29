@@ -24,6 +24,7 @@ from pathlib import Path
 import httpx
 
 import catalog as stub_catalog
+import occupancy
 import seed_users
 from stubkit import iso
 from ticketguard_common.auth import issue_service_token
@@ -40,7 +41,7 @@ UNVERIFIED = {"name": "Samuel (unverified)", "email": f"unverified@{DOMAIN}", "r
               "verified": False}
 # Part of each demo venue already taken at the start (IMP-47): it does not go on sale and the map draws it taken.
 # The test events (seeder event, new-event.sh) are complete: the e2e tests choose fixed seats.
-# How many in each zone: catalog.demand.
+# How many in each zone: occupancy.demand.
 
 
 def email(name: str) -> str:
@@ -148,7 +149,7 @@ def catalog_event(catalog: httpx.Client, token: str, name: str, city: str, shape
     venues = check(catalog.get("/v1/venues", params={"city": city}), 200).json()["items"]
     venue = next(v for v in venues if v["shape"] == shape)
     layout = check(catalog.get(f"/v1/venues/{venue['id']}/plan"), 200).json()
-    blocked = stub_catalog.occupied(layout["zones"], layout["plan"]["stage"], name) if occupied else set()
+    blocked = occupancy.occupied(layout["zones"], layout["plan"]["stage"], name) if occupied else set()
     prices = [{"zone_id": z["zone_id"], "amount_minor": z["default_price_minor"]} for z in layout["zones"]]
     for extra_days in range(366):
         starts = opens + timedelta(days=30 + extra_days)

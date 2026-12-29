@@ -17,7 +17,7 @@ Creates:
 Existing core demo accounts (ana@, bruno@, manager@, etc.) are preserved untouched.
 
 Usage:
-  python3 micro-ticket/scripts/seed_famous_db.py
+  python3 scripts/seed_famous_db.py   (Windows: py scripts/seed_famous_db.py)
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def _psql(container: str, user: str, dbname: str, sql: str) -> str:
     proc = subprocess.run(
         ["docker", "exec", "-i", container, "psql", "-v", "ON_ERROR_STOP=1", "-U", user, "-d", dbname],
         input=sql,
-        text=True,
+        encoding="utf-8",  # not the one of Windows (cp1252): some names do not fit in it
         capture_output=True,
         check=False,
     )

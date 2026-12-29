@@ -134,6 +134,8 @@ already accepted goes on and does not count for the cap until it ends.
 | M19 (Mario, 2026-12-29): `shape` in `GET /v1/events` (type of venue). `venue_class` stays, but class A holds two types (`stadium` and `grand_stadium`), so the shop filters by `shape`. The shop always sends `from`: today in venue time (UTC-6) unless a later day is chosen | contract, additive |
 | M20 (Mario, 2026-12-29): new rule R16, no ticket is sold once the event has started. `POST /v1/holds` answers `409 sale_not_open` from `starts_at` on, without waiting for `CLOSED`; `expires_at` of a hold is never later than `starts_at`; creating an event in the past answers `422 validation_error`, and publishing or resuming one that has started `409 invalid_transition`. No new codes or fields | Gap of the SAD (it said that CLOSED is automatic, not when) |
 | M21 (Mario, 2026-12-29): the names people read. Numbered sections take a letter for the floor (`101` is "Section A01", `301` is "Section C01"; `name` in the catalogue) and rows are shown as letters (`R05` is row E; the web client does it). `zone_id`, `row_id` and `seat_id` do not change, so tickets already sold and events already published stay valid. The theater and the auditorium keep their words ("Stalls", "Mezzanine left") | Names only, no contract change |
+| K10 (mike, 2026-12-29, PR #6): `POST /v1/friends/requests/{requestId}:reject` (only the recipient, 204; anyone else or an answered request, 404). The sender is not told and may ask again | Contract, additive |
+| K10 (mike, 2026-12-29, PR #6): joining the queue answers `409 already_has_ticket` to whoever already paid for a purchase in the event. Same rule as reservation (one paid purchase per person and event, also after cancelling its tickets), told before waiting. Someone who only holds a ticket paid by a friend can still join | Contract, additive (the code existed) |
 
 ## Implementation decisions
 
@@ -306,6 +308,14 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   six demo events part of the seats are already taken (M20: up to 90% next to the stage and in the cheapest zones, from 5% in
   the rest, so that the map shows its whole gradient; `demand` in `scripts/catalog.py`): they do not go on sale (they are not in `event.published`). The test
   events (`seeder event`, `new-event.sh`) are complete, because the e2e tests choose fixed seats.
+- **IMP-49. Which events start with seats taken.** While there is no authorised final version, every event made by a script is a
+  test one and starts with seats taken by demand (`scripts/occupancy.py`): those of the seeder and the concerts of
+  `seed_events_tickets.py`. The exception is `seeder event` without `--occupied`, because the e2e tests choose fixed seats. An event that a
+  manager creates in the web console starts empty: the console never sends `blocked_seats` (a test of catalog checks that
+  without them every seat goes on sale). The real events of the final version will be created that way.
+- **IMP-50. `seed_famous_db.py` writes straight into the databases of auth and profile** (demo tool, by hand, never part of the start).
+  It is an exception to "each service owns its data", like `profile-demo-seed`: friendships made through the API would be dated now
+  and R4 would reject them. It also creates the database `artists` in the server of profile; no service reads it.
 - **IMP-48. Notices about friends in the queue.** Whoever waits in the queue learns that a friend is already choosing seats
   (they can buy the ticket: the user stays in the queue) and that a friend bought them a ticket (they can leave or stay to
   buy for other friends). So as not to load reservation's database with the polling of the queue (the SAD leaves that

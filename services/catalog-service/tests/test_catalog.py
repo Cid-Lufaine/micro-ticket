@@ -227,6 +227,16 @@ async def test_pause_change_prices_resume_close_and_cancel(api):
     assert (await api.patch(event["id"], {"genre": "pop"})).status_code == 409
 
 
+async def test_an_event_without_blocked_seats_starts_empty(api):
+    """What the manager console sends: only the scripts of the demo block seats."""
+    event = await api.create(prices=await api.prices())
+    assert (await api.act(event["id"], "publish")).status_code == 200
+    plan = (await api.http.get(f"/v1/events/{event['id']}/plan", params={"view": "sections"})).json()
+    assert all(z["on_sale"] == z["seat_count"] for z in plan["zones"])
+    published = next(m for m in await api.outbox(event["id"]) if m["type"] == "event.published")
+    assert sum(len(r["seats"]) for z in published["data"]["zones"] for r in z["rows"]) == event["venue"]["capacity"]
+
+
 async def test_sections_have_a_floor_letter_and_old_data_gets_it(api):
     for shape, names in (("grand_stadium", {"101": "Section A01", "318": "Section C18"}),
                          ("stadium", {"101": "Section A01", "212": "Section B12"})):
