@@ -65,7 +65,7 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
     @public.get("/venues/{venue_id}/plan")
     async def venue_plan(venue_id: uuid.UUID, response: Response):
         """The venue layout with coordinates; managers use it to choose blocked seats before publishing."""
-        venue = next((v for v in await events.venues(None) if v.id == venue_id), None)
+        venue = next((v for v in await events.venues(None, layout=True) if v.id == venue_id), None)
         if venue is None:
             raise not_found("Venue not found.")
         response.headers["Cache-Control"] = PLAN_CACHE
@@ -93,7 +93,7 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
     async def plan(event_id: uuid.UUID, response: Response):
         """The whole seat layout with coordinates, to draw the map. Seat states come from reservation.
         It carries prices, which change while PAUSED (R14): cached no longer than the event itself."""
-        event = await events.public(event_id)
+        event = await events.public(event_id, layout=True)
         response.headers["Cache-Control"] = BROWSE_CACHE
         prices = {p.zone_id: p.amount_minor for p in event.prices}
         return {"event_id": str(event.id), "plan": event.venue.plan, "blocked_seats": event.blocked_seats,
@@ -104,7 +104,7 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
     @public.get("/events/{event_id}/zones/{zone_id}/seatmap")
     async def zone_seatmap(event_id: uuid.UUID, zone_id: str, response: Response):
         """Layout of a zone and which seats are not free. Indicative: POST /v1/holds decides (SAD UC02)."""
-        event = await events.public(event_id)
+        event = await events.public(event_id, layout=True)
         zone = next((z for z in event.venue.zones if z.zone_id == zone_id), None)
         if zone is None:
             raise not_found("Zone not found for this event.")
