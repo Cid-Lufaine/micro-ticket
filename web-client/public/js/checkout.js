@@ -1,13 +1,12 @@
 import {
   $, ApiError, countdown, el, endOperation, explain, go, money, notice, openHold, operationKey, passEnded,
-  persist, personName, retryNotice, save, seatIndex, seatLabel, show, sleep, start,
+  persist, personName, retryNotice, save, seatLabel, show, sleep, start,
 } from './core.js';
 
 const ctx = await start();
 const id = new URLSearchParams(location.search).get('hold');
 if (!id) location.replace('/seats.html');
 const path = `/v1/holds/${id}`;
-const seats = seatIndex(ctx.event);
 const body = { payment_method: { type: 'simulated_card', token: 'tok_demo' } };
 let stop = () => {};
 
@@ -99,10 +98,12 @@ try {
   if (hold.status === 'PAYING' && hold.order_id) openHold(hold, true);
   else if (hold.status !== 'ACTIVE') closed(hold);
   else {
+    // Every seat of a hold is in one row, so they all cost the same; the total is the price it was held at (R14).
+    const price = { ...hold.total, amount_minor: hold.total.amount_minor / hold.seats.length };
     $('list').replaceChildren(...hold.seats.map((s) => el('tr', {},
-      el('td', { textContent: seatLabel(seats, s.seat_id) }),
+      el('td', { textContent: seatLabel(ctx.event, s.seat_id) }),
       el('td', { textContent: personName(ctx.user, s.beneficiary_id) }),
-      el('td', { className: 'num', textContent: money(seats.get(s.seat_id).zone.price) }))));
+      el('td', { className: 'num', textContent: money(price) }))));
     $('total').textContent = money(hold.total);
     $('attempts').textContent = hold.attempts_left;
     $('pay').onclick = pay;

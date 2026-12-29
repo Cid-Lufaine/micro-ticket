@@ -282,6 +282,15 @@ async def test_public_catalogue(api):
     plan = r.json()
     assert plan["plan"]["shape"] == "theater"
     assert {"seat_id", "number", "x", "y"} <= set(plan["zones"][0]["rows"][0]["seats"][0])
+    light = await api.http.get(f"/v1/events/{events[0]['id']}/plan", params={"view": "sections"})
+    assert light.headers["cache-control"] == "public, max-age=5" and len(light.content) < len(r.content) / 20
+    assert "rows" not in light.json()["zones"][0] and light.json()["plan"] == plan["plan"]
+    for z, full in zip(light.json()["zones"], plan["zones"]):
+        assert (z["zone_id"], z["price"]) == (full["zone_id"], full["price"])
+        assert z["seat_count"] == z["on_sale"] == sum(len(row["seats"]) for row in full["rows"])
+        ends = [full["rows"][i]["seats"][j] for i, j in ((0, 0), (0, -1), (-1, -1), (-1, 0))]
+        assert all([s["x"], s["y"]] in z["outline"] for s in ends)
+    assert (await api.http.get(f"/v1/events/{events[0]['id']}/plan", params={"view": "x"})).status_code == 422
     zone = (await api.http.get(f"/v1/events/{events[0]['id']}/zones/Z1/seatmap")).json()
     assert zone["seat_count"] == sum(len(r["seats"]) for r in zone["rows"])
     assert (await api.http.get(f"/v1/events/{events[0]['id']}/zones/NOPE/seatmap")).status_code == 404
@@ -373,6 +382,9 @@ async def test_old_availability_is_stale_and_the_seat_map_shows_taken_seats(api)
     url = f"/v1/events/{event['id']}"
     before = (await api.http.get(f"{url}/zones/Z1/seatmap")).json()
     assert before["unavailable"] == [third] and before["stale"] is True and before["as_of"] is None
+    assert before["off_sale"] == [third]
+    light = (await api.http.get(f"{url}/plan", params={"view": "sections"})).json()["zones"]
+    assert [z["seat_count"] - z["on_sale"] for z in light] == [1, 0]
 
     async def receive(version, age, **extra):
         as_of = (datetime.now(UTC) - timedelta(seconds=age)).isoformat().replace("+00:00", "Z")

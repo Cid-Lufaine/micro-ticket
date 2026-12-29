@@ -1,5 +1,5 @@
 import {
-  $, ApiError, el, explain, loadEvent, notice, persist, personName, seatIndex, seatLabel, serverNow, show, start,
+  $, ApiError, el, explain, loadEvent, notice, persist, personName, seatLabel, serverNow, show, start,
 } from './core.js';
 
 const STATUS = { ISSUED: 'Issued', CANCELLED: 'Cancelled' };
@@ -14,8 +14,7 @@ async function fetchEvents(tickets) {
   const missing = [...new Set(tickets.map((t) => t.event_id))].filter((id) => !events.has(id));
   await Promise.all(missing.map(async (id) => {
     try {
-      const event = await loadEvent(id);
-      events.set(id, { event, index: seatIndex(event) });
+      events.set(id, { event: await loadEvent(id) });
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;
       events.set(id, null); // the ticket is still shown, with ids instead of names
@@ -53,7 +52,7 @@ function card(t) {
   const event = known?.event;
   return el('li', { className: 'ticket' },
     el('strong', { textContent: event ? `${event.name} · ${event.city}` : `Event ${t.event_id.slice(0, 8)}` }),
-    el('span', { textContent: known ? seatLabel(known.index, t.seat_id) : t.seat_id }),
+    el('span', { textContent: known ? seatLabel(known.event, t.seat_id) : t.seat_id }),
     el('span', { textContent: `Holder: ${personName(ctx.user, t.holder_id)}` }),
     el('span', { textContent: `Paid by: ${personName(ctx.user, t.payer_id)}` }),
     el('span', { className: 'tag', textContent: STATUS[t.status] || t.status }),

@@ -18,7 +18,8 @@ the others**; the split below follows the folders of `work-plan.md` §4 and has 
 
 1. Plug the computer in. `start.cmd` (Linux: `bash deploy/up.sh`), then `bash scripts/verify_h0.sh`.
 2. Approve every payment: `bash scripts/run.sh psp --approval-rate 1`.
-3. Create the event of the demo: `bash scripts/new-event.sh 0 600` (queue open now, sale in 10 minutes). It appears first in the shop.
+3. Create the event of the demo: `bash scripts/new-event.sh 0 600` (queue open now, sale in 10 minutes). Open
+   `https://localhost/#/event/<event_id>` with the id it prints: the shop is sorted by date, so with many events it is not at the top.
 4. Open these tabs: shop as `ana@ticketguard.test`, shop as `bruno@ticketguard.test`, shop as `manager@ticketguard.test` (password
    `TicketGuard2026`), and Grafana → *Sale opening*. One tab for each account: the session belongs to the tab.
 5. In Git Bash, in the project folder, leave ready the commands of §3.
@@ -30,7 +31,7 @@ the others**; the split below follows the folders of `work-plan.md` §4 and has 
 | 1 | Without logging in, open an event | Browsing needs no account and does not depend on reservation | Prices, plan and free seats |
 | 2 | Ana and Bruno join the queue before the sale opens; reload Ana's page | One place per person; reloading does not lose it | Positions 1 and 2, the same after reloading |
 | 3 | The sale opens. Ana chooses 2 seats, one for herself and one for Bruno | Tickets are named; only friends of more than 24 h can be chosen | Hold with a 10-minute countdown |
-| 4 | Bruno tries one of Ana's seats | One `UPDATE` decides; whoever loses keeps nothing half done | The seat is taken |
+| 4 | Bruno opens the section Ana bought in | One `UPDATE` decides; whoever loses keeps nothing half done | Ana's seats are taken; the map colours each section by how full it is |
 | 5 | `bash scripts/run.sh psp --delay-ms 8000`, and Ana pays | The provider does not answer in time: nobody knows yet whether it charged | "We are confirming your payment", never a success |
 | 6 | Wait about 10 s | The reconciler asks with the same key: a single charge | The order becomes paid; tickets in *My tickets* for Ana and Bruno |
 | 7 | `bash scripts/run.sh psp --reset`, then `docker compose --env-file .env -f deploy/event/compose.yaml stop reservation-service` | Failure of the whole purchase path | Buying answers "not available" with a retry; the catalogue goes on |

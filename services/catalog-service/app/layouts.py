@@ -122,6 +122,15 @@ def _grand_stadium() -> tuple[list, dict]:
     return zones, plan
 
 
+def outline(rows: list) -> list[list[float]]:
+    """Polygon around a zone, to draw it without its seats: along its first row and back along the last one."""
+    def along(seats: list) -> list[list[float]]:
+        steps = min(6, len(seats) - 1)
+        return [[seats[round(i * (len(seats) - 1) / steps) if steps else 0][k] for k in ("x", "y")]
+                for i in range(steps + 1)]
+    return along(rows[0]["seats"]) + along(rows[-1]["seats"])[::-1]
+
+
 _BUILDERS = {"theater": _theater, "auditorium": _auditorium, "stadium": _stadium,
              "grand_stadium": _grand_stadium}
 

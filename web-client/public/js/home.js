@@ -2,10 +2,10 @@
 // List: GET /v1/events (FILTERS, keyset pages). Detail (#/event/<id>): the event, its plan and
 // availability per zone. "Join the queue" keeps the event in the session and goes to queue.html (or to log in).
 import {
-  $, ApiError, countdown, currentUser, el, go, loadEvent, money, notice, publicGet, queueOpensAt, renderHeader,
+  $, ApiError, countdown, currentUser, el, go, loadEvent, loadZone, money, notice, publicGet, queueOpensAt, renderHeader,
   resetSession, session, show, showFlash,
 } from './core.js';
-import { geometry, overview } from './venue.js';
+import { occupancy, occupancyLegend, overview, takenText } from './venue.js';
 
 const PAGE = 24;
 const FILTERS = ['city', 'genre', 'venue_class', 'from', 'to']; // element ids = query parameters
@@ -193,6 +193,7 @@ async function detail(id) {
   const s = state(e);
   box.style.setProperty('--genre', colour);
 
+  const shares = occupancy(event.zones, availability);
   const rows = new Map();
   const table = el('table', { className: 'prices' },
     el('thead', {}, el('tr', {}, el('th', { textContent: 'Zone' }), el('th', { className: 'num', textContent: 'Seats' }),
@@ -205,23 +206,22 @@ async function detail(id) {
       rows.set(z.zone_id, row);
       return row;
     })));
-  const geo = geometry(event);
-  const plan = overview(event, geo, (i) => {
-    for (const [zoneId, row] of rows) row.classList.toggle('on', zoneId === event.zones[i].zone_id);
-    plan.paint(i, [], event.off_sale);
-    paintTaken(i);
-  });
-  let picked = -1;
-  async function paintTaken(i) { // held and sold seats of the chosen zone
-    picked = i;
+  const picked = el('p', { className: 'zone-info', textContent: 'Choose a zone to see its seats.' });
+  let chosen = -1;
+  const plan = overview(event, async (i) => {
+    const zone = event.zones[i];
+    chosen = i;
+    for (const [zoneId, row] of rows) row.classList.toggle('on', zoneId === zone.zone_id);
+    picked.textContent = `${zone.name} · ${takenText(shares.get(zone.zone_id))} · ${money(zone.price)}`;
+    plan.select(i);
     try {
-      const zone = await publicGet(`/v1/events/${id}/zones/${encodeURIComponent(event.zones[i].zone_id)}/seatmap`);
-      if (picked === i) plan.paint(i, [], [...event.off_sale, ...zone.unavailable]);
+      const { rows: seats, unavailable } = await loadZone(id, zone.zone_id);
+      if (chosen === i) plan.seats(i, seats, unavailable);
     } catch (err) {
       if (!(err instanceof ApiError)) throw err; // indicative only: the plan stays as it was
     }
-  }
-  plan.paint(-1, [], event.off_sale);
+  });
+  plan.fill(shares);
 
   box.replaceChildren(
     el('div', { className: 'pills' }, el('span', { className: 'pill genre', textContent: genre }),
@@ -240,7 +240,8 @@ async function detail(id) {
           ? 'Availability is not available right now.' : availability.stale
           ? `Approximate availability, last updated ${dateTime.format(Date.parse(availability.as_of))}.` : 'Availability is indicative and updated every few seconds.' })),
       el('div', { className: 'preview' }, el('h2', { textContent: 'Venue plan' }), plan.node,
-        el('p', { className: 'soft note', textContent: 'Click a zone to find it in the price list and see its taken seats. Grey seats are not available.' }))),
+        occupancyLegend(), picked,
+        el('p', { className: 'soft note', textContent: 'The closer to “Full”, the fewer seats are left. Click one to see its seats: the grey ones are taken.' }))),
     el('div', { className: 'policy' }, el('strong', { textContent: 'TicketGuard anti-resale policy' }),
       el('p', { textContent: 'Each person can hold one ticket per event. You can buy up to 6 adjacent seats for '
         + 'yourself and friends of at least 24 hours; every ticket is issued in its holder\'s name and cannot be '

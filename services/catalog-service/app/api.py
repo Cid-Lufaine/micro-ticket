@@ -99,11 +99,18 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
         return event_view(await events.public(event_id))
 
     @public.get("/events/{event_id}/plan")
-    async def plan(event_id: uuid.UUID):
+    async def plan(event_id: uuid.UUID, view: Literal["full", "sections"] = "full"):
         """The whole seat layout with coordinates, to draw the map. Seat states come from reservation.
         It carries prices, which change while PAUSED (R14): cached no longer than the event itself."""
-        event = await events.public(event_id, layout=True)
+        event = await events.public(event_id, layout=view == "full")
         prices = {p.zone_id: p.amount_minor for p in event.prices}
+        if view == "sections":  # what the map needs before a zone is chosen: 1 % of the size in the largest venue
+            sections = await events.sections(event_id)
+            return layout_response({
+                "event_id": str(event.id), "plan": event.venue.plan,
+                "zones": [{"zone_id": z.zone_id, "name": z.name, "seat_count": z.seat_count,
+                           "price": {"amount_minor": prices.get(z.zone_id), "currency": "MXN"},
+                           **sections[z.zone_id]} for z in event.venue.zones]}, BROWSE_CACHE)
         return layout_response({
             "event_id": str(event.id), "plan": event.venue.plan, "blocked_seats": event.blocked_seats,
             "zones": [{"zone_id": z.zone_id, "name": z.name,
@@ -113,15 +120,16 @@ def install_api(app: FastAPI, sessions: async_sessionmaker[AsyncSession], events
     @public.get("/events/{event_id}/zones/{zone_id}/seatmap")
     async def zone_seatmap(event_id: uuid.UUID, zone_id: str, response: Response):
         """Layout of a zone and which seats are not free. Indicative: POST /v1/holds decides (SAD UC02)."""
-        event = await events.public(event_id, layout=True)
+        event = await events.public(event_id)
         zone = next((z for z in event.venue.zones if z.zone_id == zone_id), None)
         if zone is None:
             raise not_found("Zone not found for this event.")
         response.headers["Cache-Control"] = "no-store"
         taken, as_of = await cache.taken(str(event_id), zone_id)
-        blocked = {s["seat_id"] for r in zone.layout for s in r["seats"]} & set(event.blocked_seats)
+        rows = await events.zone_layout(event.venue_id, zone_id)
+        blocked = {s["seat_id"] for r in rows for s in r["seats"]} & set(event.blocked_seats)
         return {"event_id": str(event.id), "zone_id": zone.zone_id, "name": zone.name,
-                "seat_count": zone.seat_count, "rows": zone.layout,
+                "seat_count": zone.seat_count, "rows": rows, "off_sale": sorted(blocked),
                 "unavailable": sorted(blocked | set(taken or [])), "as_of": as_of,
                 "stale": is_stale(as_of, stale_sec)}
 

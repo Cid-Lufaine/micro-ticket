@@ -58,6 +58,17 @@ with sync_playwright() as p:
         page.on("dialog", lambda d: d.accept())
         return page
 
+    def find_event(page: Page) -> None:
+        """The shop shows 24 events by date: with many test events, the new one is on a later page."""
+        card = page.locator(f"#event-{EVENT['event_id']}")
+        for _ in range(20):
+            page.wait_for_selector("#events > li")
+            page.wait_for_timeout(300)
+            if card.count() or not page.locator("#more").is_visible():
+                break
+            page.click("#more")
+        expect(card).to_be_visible()
+
     def enter(name: str, join: bool = True, **options) -> Page:
         """Logs in with the seeder's account and enters the queue of the event (or my tickets)."""
         page = new_page(name, **options)
@@ -67,6 +78,7 @@ with sync_playwright() as p:
         page.click("#submit")
         page.wait_for_url(BASE + "/")
         if join:
+            find_event(page)
             page.click(f"#event-{EVENT['event_id']} button.primary")
         else:
             page.click("header >> text=My tickets")
@@ -76,6 +88,9 @@ with sync_playwright() as p:
         page.wait_for_url("**/seats.html", timeout=90_000)
 
     def pick(page: Page, *seats: str) -> None:
+        zone = page.locator("#zones button").nth(int(seats[0][1]) - 1)  # Z1, Z2: the seats come with their zone
+        if zone.get_attribute("aria-pressed") != "true":
+            zone.click()
         for s in seats:
             page.click(f"#{s}")
 
@@ -109,6 +124,7 @@ with sync_playwright() as p:
         status=503, headers={"Content-Type": "application/problem+json", "Retry-After": "120"},
         body=json.dumps({"code": "queue_full", "status": 503, "title": "Queue is full"})))
     full.goto(BASE + "/")
+    find_event(full)
     full.click(f"#event-{EVENT['event_id']} button.primary")
     full.wait_for_url("**/queue-full.html")
     ok("queue_full (answer simulated in the browser) redirects to queue-full.html")
@@ -137,18 +153,21 @@ with sync_playwright() as p:
     people.nth(0).select_option(label="Ana (you)")
     people.nth(1).select_option(label="Bruno")
     shot(ana, "2-seats")
+    # Bruno opens the zone before the hold and stops hearing about it: only an old map lets him try the same seat.
+    pick(bruno, "Z1-R03-S09")
+    bruno.route("**/v1/seat-map/**", lambda r: r.abort())
     with ana.expect_response(
             lambda r: r.url.endswith("/v1/holds") and r.request.method == "POST") as info:
         ana.click("#hold")
     need(info.value.status == 201 and info.value.headers.get("x-served-by"),
          "hold 201 through Traefik → api-gateway → event gateway")
     ana.wait_for_url("**/checkout.html*")
-    pick(bruno, "Z1-R03-S09")
     bruno.locator("#list select").nth(0).select_option(label="Carla")
     bruno.click("#hold")
     expect(bruno.locator("#notice")).to_contain_text("no longer free")
     expect(bruno.locator("#Z1-R03-S09")).to_be_disabled()
     ok("someone else's seat: 409 and the map marks it not free")
+    bruno.unroute("**/v1/seat-map/**")
 
     # --- Payment ----------------------------------------------------------------------
     first = ana.locator("#timer").inner_text()

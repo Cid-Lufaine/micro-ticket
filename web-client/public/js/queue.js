@@ -1,5 +1,5 @@
 import {
-  $, ApiError, explain, go, notice, personName, retryNotice, save, seatIndex, seatLabel, session, show, sleep, start,
+  $, ApiError, explain, go, notice, personName, retryNotice, save, seatLabel, session, show, sleep, start,
 } from './core.js';
 
 const ENDED = {
@@ -32,7 +32,7 @@ function social(entry) {
     text = 'You already made your purchase in this event. Only one purchase per account is allowed, so when your '
       + 'turn comes you will not be able to buy again. You can leave the queue.';
   } else if (gift) {
-    const seat = seatLabel(seatIndex(ctx.event), gift.seat_id);
+    const seat = seatLabel(ctx.event, gift.seat_id);
     const who = personName(ctx.user, gift.payer_id);
     if (session.keepAfterTicket === gift.ticket_id) {
       text = `You already have a ticket (${seat}, from ${who}). You are still in the queue to buy for your other friends.`;
