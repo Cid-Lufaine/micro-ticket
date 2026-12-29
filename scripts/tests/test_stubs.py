@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
 import catalog  # noqa: E402
+import occupancy  # noqa: E402
 import seeder  # noqa: E402
 import seed  # noqa: E402
 import stubkit  # noqa: E402
@@ -120,9 +121,9 @@ def test_seeder_demo_events_and_readable_emails():
 def test_part_of_the_demo_venue_starts_occupied():
     zones, plan = catalog.venue("grand_stadium")
     every = {s["seat_id"] for z in zones for r in z["rows"] for s in r["seats"]}
-    off = catalog.occupied(zones, plan["stage"], "x")
+    off = occupancy.occupied(zones, plan["stage"], "x")
     assert off < every and 0.2 < len(off) / len(every) < 0.5
-    assert catalog.occupied(zones, plan["stage"], "x") == off  # reproducible
+    assert occupancy.occupied(zones, plan["stage"], "x") == off  # reproducible
     # Next to the stage (101, 118) and the cheapest (307-312) almost full; the end of the lowest tier, almost empty.
     share = {z["zone_id"]: sum(s["seat_id"] in off for r in z["rows"] for s in r["seats"])
              / sum(len(r["seats"]) for r in z["rows"]) for z in zones}

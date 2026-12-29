@@ -8,11 +8,15 @@ Everything runs strictly through the live HTTP APIs (catalog -> RabbitMQ -> queu
     (both "In my name" and "Paid by me", ready for R12 cancellation + refund testing).
 
 Usage:
-  python3 micro-ticket/scripts/seed_events_tickets.py
+  python3 scripts/seed_events_tickets.py   (Windows, from Git Bash: py scripts/seed_events_tickets.py)
+
+Run scripts/seed_famous_db.py before: it creates the managers and the buyers. Part of each venue starts taken, by demand
+(occupancy.py), as in the events of the seeder.
 """
 from __future__ import annotations
 
 import json
+import shutil
 import ssl
 import subprocess
 import time
@@ -20,9 +24,13 @@ import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
+from occupancy import occupied
+
 BASE = "https://localhost"
+RUN = Path(__file__).resolve().parent / "run.sh"
 PASSWORD = "TicketGuard2026"
 SSL_CTX = ssl._create_unverified_context()
 
@@ -211,7 +219,8 @@ def api(
 
 
 def set_psp(approval_rate: float | None = None, reset: bool = False) -> None:
-    cmd = ["bash", "micro-ticket/scripts/run.sh", "psp"]
+    # which(): Windows would look for its own bash (WSL) before the one of the PATH.
+    cmd = [shutil.which("bash") or "bash", RUN.as_posix(), "psp"]
     if reset:
         cmd.append("--reset")
     else:
@@ -243,7 +252,8 @@ def ensure_concert(auth_cache: dict[str, dict[str, Any]], spec: dict[str, Any], 
             if ev["title"] == spec["title"] and ev["status"] == "ON_SALE":
                 st_p, plan = api("GET", f"/v1/events/{ev['id']}/plan")
                 if st_p == 200:
-                    return {"id": ev["id"], "title": ev["title"], "zones": plan["zones"], "created": False}
+                    return {"id": ev["id"], "title": ev["title"], "zones": plan["zones"],
+                            "taken": set(plan["blocked_seats"]), "created": False}
 
     st, venues = api("GET", f"/v1/venues?city={spec['city']}")
     if st != 200:
@@ -257,6 +267,7 @@ def ensure_concert(auth_cache: dict[str, dict[str, Any]], spec: dict[str, Any], 
         {"zone_id": z["zone_id"], "amount_minor": int(round(z["default_price_minor"] * spec["price_mult"] / 5000)) * 5000}
         for z in layout["zones"]
     ]
+    blocked = occupied(layout["zones"], layout["plan"]["stage"], spec["title"])
     opens = now - timedelta(minutes=2)
     queue_opens = now - timedelta(minutes=17)
 
@@ -274,6 +285,7 @@ def ensure_concert(auth_cache: dict[str, dict[str, Any]], spec: dict[str, Any], 
             "queue_opens_at": _iso_z(queue_opens),
             "prices": prices,
             "cancellation_window_hours": 48,
+            "blocked_seats": sorted(blocked),
         }
         st, resp = api("POST", "/v1/manager/events", body, token=mgr["token"])
         if st == 201:
@@ -291,7 +303,20 @@ def ensure_concert(auth_cache: dict[str, dict[str, Any]], spec: dict[str, Any], 
     st_p, plan = api("GET", f"/v1/events/{created_ev['id']}/plan")
     if st_p != 200:
         raise RuntimeError(f"Failed to read plan for {created_ev['id']}: {st_p} {plan}")
-    return {"id": created_ev["id"], "title": spec["title"], "zones": plan["zones"], "created": True}
+    return {"id": created_ev["id"], "title": spec["title"], "zones": plan["zones"], "taken": blocked, "created": True}
+
+
+def adjacent_seats(event: dict[str, Any], count: int) -> list[str]:
+    """The first free seats next to each other, from the first zone on. They are noted as taken."""
+    for zone in event["zones"]:
+        for row in zone["rows"]:
+            run: list[str] = []
+            for seat in row["seats"]:
+                run = [] if seat["seat_id"] in event["taken"] else [*run, seat["seat_id"]]
+                if len(run) == count:
+                    event["taken"].update(run)
+                    return run
+    raise RuntimeError(f"No {count} adjacent seats left in {event['title']}")
 
 
 def buy_tickets(
@@ -299,7 +324,6 @@ def buy_tickets(
     event: dict[str, Any],
     buyer_email: str,
     friend_emails: list[str],
-    seat_cursor: dict[str, int],
 ) -> tuple[bool, str]:
     buyer = login_cached(auth_cache, buyer_email)
     beneficiaries = [buyer["user_id"]]
@@ -332,13 +356,7 @@ def buy_tickets(
     if not admission_pass:
         return False, "no admission pass received"
 
-    # Pick contiguous seats from zone 0, row offset tracked per event so zero collisions
-    zone = event["zones"][0]
-    row_idx = seat_cursor.get(event["id"], 0)
-    seat_cursor[event["id"]] = row_idx + 1
-    row = zone["rows"][row_idx % len(zone["rows"])]
-    chosen_seats = [s["seat_id"] for s in row["seats"][: len(beneficiaries)]]
-
+    chosen_seats = adjacent_seats(event, len(beneficiaries))
     hold_body = {
         "event_id": event["id"],
         "seats": [{"seat_id": sid, "beneficiary_id": bid} for sid, bid in zip(chosen_seats, beneficiaries)],
@@ -361,6 +379,10 @@ def buy_tickets(
             break
         if isinstance(resp, dict) and resp.get("code") in ("admission_not_ready", "sale_not_open", "event_not_found"):
             time.sleep(0.5)
+            continue
+        if isinstance(resp, dict) and resp.get("code") == "seats_unavailable":  # sold in an earlier run
+            chosen_seats = adjacent_seats(event, len(beneficiaries))
+            hold_body["seats"] = [{"seat_id": s, "beneficiary_id": b} for s, b in zip(chosen_seats, beneficiaries)]
             continue
         if isinstance(resp, dict) and resp.get("code") in ("already_has_ticket", "beneficiary_already_has_ticket"):
             return False, resp["code"]
@@ -400,13 +422,12 @@ def main() -> None:
 
     print("2) Issuing real paid upcoming tickets via queue -> hold -> checkout -> payment...")
     set_psp(approval_rate=1.0)
-    seat_cursor: dict[str, int] = {}
     ok_orders = 0
     total_tickets = 0
     try:
         for ev_idx, buyer_email, friends in PURCHASE_PLANS:
             ev = events[ev_idx]
-            ok, msg = buy_tickets(auth_cache, ev, buyer_email, friends, seat_cursor)
+            ok, msg = buy_tickets(auth_cache, ev, buyer_email, friends)
             if ok:
                 ok_orders += 1
                 total_tickets += 1 + len(friends)

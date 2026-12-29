@@ -534,8 +534,8 @@ def export_json(out_dir: Path) -> tuple[Path, Path]:
     users, artists = build_datasets()
     users_path = out_dir / "dummy_users_1000.json"
     artists_path = out_dir / "artist_managers.json"
-    users_path.write_text(json.dumps(users, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    artists_path.write_text(json.dumps(artists, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    users_path.write_text(json.dumps(users, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    artists_path.write_text(json.dumps(artists, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     return users_path, artists_path
 
 
