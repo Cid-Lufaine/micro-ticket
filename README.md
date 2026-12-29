@@ -37,7 +37,6 @@ deploy/event/         Compose stack "event": event gateway, reservation ×2, res
 web-client/           browser client (HTML + JS, served by nginx)
 scripts/              seeder, stubs (catalog/profile, to test the sale alone), milestone verifiers
 tests/load/           Locust scenarios · tests/e2e: real-browser tests · tests/invariants: SQL checks
-referencia-grupo/     group material still to be ported (profile/friends/operator screens, 500-user seed)
 .github/workflows/    CI: every test suite, then every image
 ```
 

@@ -1,7 +1,7 @@
 # Work plan — final delivery
 
 Date: 2026-12-28. Two people: **Mario** and **mike**. Sources: the course brief (`docs/enunciado-proyecto-01.pdf`,
-summary in `referencia-grupo/PROJECT_REQUIREMENTS.md`), the SAD use cases UC01–UC23 and rules R1–R15
+summary in `docs/PROJECT_REQUIREMENTS.md`), the SAD use cases UC01–UC23 and rules R1–R15
 (`docs/SAD.md`), and the integration inventory (`docs/inventario-integracion.md`).
 
 Each task has one owner, the files it touches and what it depends on. **The status board (§1) is the only place that
