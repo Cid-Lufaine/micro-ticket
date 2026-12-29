@@ -11,4 +11,5 @@ class Settings(CommonSettings, BrokerSettings):
     db_pool_background: int = Field(default=3, ge=1)
     redis_timeout_sec: float = Field(default=0.2, gt=0)
     availability_stale_sec: float = Field(default=30, gt=0)  # S4
+    availability_memory_sec: float = Field(default=0.5, ge=0)  # each instance reuses its last answer (M1); 0: never
     close_interval_sec: float = Field(default=30, gt=0)  # how often started events are set CLOSED

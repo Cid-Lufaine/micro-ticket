@@ -72,7 +72,7 @@ services:
       start_period: 20s
 
   reservation-migrate:
-    image: ticketguard/reservation-service:${RESERVATION_VERSION:-1.1.0}
+    image: ticketguard/reservation-service:${RESERVATION_VERSION:-1.2.0}
     build: &build {context: ../.., dockerfile: services/reservation-service/Dockerfile}
     command: [python, -m, app.migrate]
     restart: "no"
@@ -93,7 +93,7 @@ services:
 
   reservation-service:
     <<: *service
-    image: ticketguard/reservation-service:${RESERVATION_VERSION:-1.1.0}
+    image: ticketguard/reservation-service:${RESERVATION_VERSION:-1.2.0}
     build: *build
     environment: {<<: *env, ROLE: api, JWKS_URL: "http://auth-service:8000/.well-known/jwks.json"}
     networks: [event, link, reservation_data]
@@ -117,7 +117,7 @@ services:
   # stops, sales go on and its work waits; the loops take locks, so more than one is also safe.
   reservation-worker:
     <<: *service
-    image: ticketguard/reservation-service:${RESERVATION_VERSION:-1.1.0}
+    image: ticketguard/reservation-service:${RESERVATION_VERSION:-1.2.0}
     build: *build
     environment: {<<: *env, ROLE: worker, DB_POOL_BACKGROUND: 15}
     networks: [link, reservation_data]

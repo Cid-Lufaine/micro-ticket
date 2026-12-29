@@ -64,4 +64,4 @@ app = create_app(
            close_started_events, purge_messages],
     on_shutdown=[publisher.close, redis.aclose, engine.dispose, background.dispose])
 install_db_error_handlers(app)
-install_api(app, sessions, events, cache, settings.availability_stale_sec)
+install_api(app, sessions, events, cache, settings.availability_stale_sec, settings.availability_memory_sec)

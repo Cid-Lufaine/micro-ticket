@@ -4,6 +4,7 @@
 #   run.sh e2 <name> [r] [cap|nocap]    r: reservation instances; nocap: admission without a cap and at 80/s
 #     USERS=n: n × 10 waiting. FROM and TO: window of the analysis. VARIANT: test compose file.
 #   run.sh e2full | e3b | e3d | e6 | e20 (M20: 20 logins/s, USERS × 0,5)
+#   run.sh e7 [n]                       E7 and catalogue phase of E2, with n catalog instances (RATE=1000 queries per second)
 # E3 a: scripts/verify_h3.sh (slow psp-sim and payment stopped, with the real 120 s).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -37,7 +38,7 @@ restore() {
   docker rm -f ticketguard-loadgen ticketguard-loadwatch ticketguard-cpu-sampler >/dev/null 2>&1 || true
   unset EDGE_RATE_PER_SEC ADMISSION_RATE_PER_SEC ADMISSION_CAP_ACTIVE_PASSES HOLD_DURATION_SEC
   VARIANT='' ISOLATED=''
-  compose platform up -d --wait --wait-timeout 120 redis-queue traefik api-gateway queue-service psp-sim
+  compose platform up -d --wait --wait-timeout 120 redis-queue traefik api-gateway queue-service psp-sim catalog-service
   compose event up -d --wait --wait-timeout 120 --scale reservation-service=2 reservation-service event-gateway
   bash scripts/run.sh psp --reset >/dev/null || true
   rmdir tests/load/results/.lock
@@ -82,7 +83,7 @@ finish() { # [from to]: window of the analysis in seconds
   bad=$(wc -l <"$out/invariants.txt")
   if [ "$bad" = 0 ]; then echo "OK  invariants: no violation"
   else echo "FAILED: $bad invariants broken"; head -5 "$out/invariants.txt"; fi
-  tool python prepare.py status "$event" CANCELLED
+  tool python prepare.py end
   echo "locust ended with $code; results in $out"
 }
 
@@ -145,6 +146,12 @@ case "${1:-}" in
     echo "$(date +%s.%N) start ${target[*]}" | tee -a "$out/fault.txt"
     docker start "${target[@]}" >/dev/null
     finish ;;
+  e7) # catalogue phase of E2 (M1, M4) and age of the availability (M7)
+    compose platform up -d --wait --wait-timeout 120 --scale catalog-service="${2:-2}" catalog-service
+    sleep 10 # health checks of the gateway
+    begin "e7-c${2:-2}" --catalog
+    start -e LOCUST_PROCS=4 -e RATE="${RATE:-1000}" -f e7.py --processes 4 -u $((${RATE:-1000} / 2 + 4)) -r 100 -t "${DURATION:-90}s"
+    finish "${FROM:-20}" "${TO:-85}" ;;
   e6)
     HOLD_DURATION_SEC=30 compose event up -d --wait --wait-timeout 120 reservation-service
     sleep 10
@@ -152,5 +159,5 @@ case "${1:-}" in
     begin e6 B
     start -f e6.py -u 100 -r 100 -t 6m
     finish ;;
-  *) sed -n 2,7p "$0"; exit 2 ;;
+  *) sed -n 2,8p "$0"; exit 2 ;;
 esac
