@@ -39,7 +39,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M25 | The friend menus of the seat map no longer close by themselves every 5 s; PR #7 combined with `main` | — | Mario | ✅ | 2026-12-29 |
 | M26 | Review of the second part of PR #7: unanswered requests can be renewed and do not reveal a rejection; role tests in queue, reservation, catalog and auth | R17, R18 | Mario | ✅ | 2026-12-29 |
 | M27 | End of the queue when the last ticket is sold: notice page that closes after one minute, queue emptied; the 18 events on start | R19 | Mario | ✅ | 2026-12-29 |
-| M28 | Load round with the whole machine and comparison with 1.2.0. First round done; to be repeated with the payment simulator at 80 %, up to selling every seat and seeing the remaining buyers get the sold-out notice | M14, M16, M17 | Mario | 🔄 | |
+| M28 | Load round with the whole machine at 80 % approval: comparison with 1.2.0, one or three payment instances, the 1,000 seats sold, the notice to those left in the queue, and one instance killed on purpose (E3e, E3f) | M14, M16, M17 | Mario | ✅ | 2026-12-30 |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ✅ | 2026-12-28 |
 | K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ✅ | 2026-12-29 |
 | K3 | Web client: shared header and helpers | G6 | mike | ✅ | 2026-12-28 |
@@ -77,8 +77,8 @@ translation: tell Mario before rebasing it.
    verified (M11): a token made by hand gets 401. To make a valid one: `bash scripts/run.sh token --user <name>`.
 4. `referencia-grupo/` is deleted (K6); it can be recovered from git.
 5. **Update and rollback** (M9): `docs/experiment-5-upgrade.md`. **Measurements** (M10): `docs/results.md`, first section.
-   Every target it measures is met except three: M14 (queue at 1,000 polls/s; it holds up to 550), M16 with 10,000 people waiting, and M17
-   (sold out in 1 of 3 runs; 972 to 1,000 of 1,000 seats). They stay as known limits; do not present them as met.
+   Every target it measures is met except two: M14 (queue at 1,000 polls/s; it holds up to 550) and M16 with 10,000 people waiting. They stay as
+   known limits; do not present them as met. M17 (sell-out) is met since M28: 1,000 of 1,000 in 21 runs, after correcting the simulated buyer.
 
 6. **New after the tag `v1.2.0`** (M17): a venue of 20,000 seats in each city and three events in them (World Tour, Northern Rock Fest, Latin
    Legends). The next `start.cmd` adds them to your data by itself.

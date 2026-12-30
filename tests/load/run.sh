@@ -3,8 +3,10 @@
 #   run.sh e1 [repetitions]             E1 a, b, c (with d) and e; SCENARIOS="a b" to choose; FROM_REP=n resumes
 #   run.sh e2 <name> [r] [cap|nocap]    r: reservation instances; nocap: admission without a cap and at 80/s
 #     USERS=n: n × 10 waiting. FROM and TO: window of the analysis. VARIANT: test compose file.
+#   run.sh e3e | e3f                    one queue instance killed; one payment instance killed during a sell-out (VARIANT=max)
 #   run.sh e2full | e3b | e3c | e3d | e6 | e20 (M20: 20 logins/s, USERS × 0,5)
 #   run.sh e7 [n]                       E7 and catalogue phase of E2, with n catalog instances (RATE=1000 queries per second)
+#   VARIANT=pay3: three payment instances. BUYERS=n: buyers of e1 e (1,500).
 #   VARIANT=max: the whole machine (more instances and memory); RESERVATIONS=n instances of reservation outside e2.
 #   KEEP_STACK=1: does not go back to the normal configuration at the end, for several runs in a row (round.sh).
 # E3 a: scripts/verify_h3.sh (slow psp-sim and payment stopped, with the real 120 s).
@@ -26,7 +28,8 @@ compose() {
   docker compose --progress quiet --env-file .env -f "deploy/$1/compose.yaml" "${extra[@]}" "${@:2}"
 }
 tool() { compose platform --profile tools run --rm -T --no-deps load "$@" </dev/null; }
-sql() { compose event exec -T reservation-db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -At'; }
+# Without parallel workers: with the data of many runs they do not fit in the container's /dev/shm (64 MB).
+sql() { compose event exec -T -e PGOPTIONS='-c max_parallel_workers_per_gather=0' reservation-db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -At'; }
 # A separate Redis: the open events of other tests use the worker's CPU and their data fills the memory.
 fresh() {
   compose platform up -d --wait --wait-timeout 120 redis-queue
@@ -45,7 +48,7 @@ restore() {
     return
   fi
   VARIANT='' ISOLATED=''
-  compose platform up -d --wait --wait-timeout 120 redis-queue traefik api-gateway queue-service psp-sim catalog-service
+  compose platform up -d --wait --wait-timeout 120 redis-queue traefik api-gateway queue-service psp-sim catalog-service payment-service
   compose event up -d --wait --wait-timeout 120 --scale reservation-service=2 reservation-service event-gateway
   bash scripts/run.sh psp --reset >/dev/null || true
   rmdir tests/load/results/.lock
@@ -96,6 +99,7 @@ finish() { # [from to]: window of the analysis in seconds
 
 compose platform --profile tools build -q load >&2
 compose platform up -d --no-deps --wait --wait-timeout 120 traefik api-gateway # without the per-IP limit
+[ -z "$VARIANT" ] || compose platform up -d --no-deps --wait --wait-timeout 120 payment-service
 if [ "$VARIANT" = max ]; then
   compose event up -d --wait --wait-timeout 120 --scale reservation-service="${RESERVATIONS:-4}" event-gateway reservation-service
   sleep 15 # health checks of the gateways
@@ -107,9 +111,9 @@ case "${1:-}" in
         echo "== E1 $s, repetition $rep"
         class=B n=200
         [ "$s" != c ] || n=40
-        [ "$s" != e ] || { class=C; n=1500; }
+        [ "$s" != e ] || { class=C; n="${BUYERS:-1500}"; }
         begin "e1$s-$rep" $class
-        start -e SCENARIO="$s" -e REP="$rep" -f e1.py -u $n -r $n -t 8m
+        start -e SCENARIO="$s" -e REP="$rep" -e BUYERS="${BUYERS:-1500}" -f e1.py -u $n -r $n -t 8m
         finish
       done
     done ;;
@@ -141,7 +145,7 @@ case "${1:-}" in
     begin e2full C --closed
     start -f e2full.py -u 100 -r 100 -t 60s
     finish ;;
-  e3b|e3d)
+  e3b|e3d|e3e)
     begin "$1" B
     start -f e3.py -u 605 -r 605 -t 6m
     until [ -e "$out/loading" ]; do
@@ -150,12 +154,29 @@ case "${1:-}" in
     done
     sleep 10
     if [ "$1" = e3d ]; then mapfile -t target < <(compose platform ps -q queue-service) # every instance
+    elif [ "$1" = e3e ]; then mapfile -t target < <(compose platform ps -q queue-service); target=("${target[0]}")
     else mapfile -t target < <(compose event ps -q reservation-service); target=("${target[0]}"); fi # one; its number changes when it is recreated
     echo "$(date +%s.%N) kill -9 ${target[*]}" | tee "$out/fault.txt"
     docker kill "${target[@]}" >/dev/null
     sleep 15
     echo "$(date +%s.%N) start ${target[*]}" | tee -a "$out/fault.txt"
     docker start "${target[@]}" >/dev/null
+    finish ;;
+  e3f) # sell-out (E1 e) with one of the payment instances killed while people pay
+    begin e3f C
+    start -e SCENARIO=e -e REP="${2:-1}" -f e1.py -u 1500 -r 1500 -t 8m
+    until grep -qs '^pay,' "$out"/requests-*.csv; do
+      [ "$(docker inspect ticketguard-loadgen --format '{{.State.Running}}')" = true ] || exit 1
+      sleep 0.5
+    done
+    sleep 5
+    mapfile -t target < <(compose platform ps -q payment-service)
+    [ "${#target[@]}" -ge 2 ] || { echo "Needs several payment instances: VARIANT=max" >&2; exit 1; }
+    echo "$(date +%s.%N) kill -9 ${target[0]}" | tee "$out/fault.txt"
+    docker kill "${target[0]}" >/dev/null
+    sleep 15
+    echo "$(date +%s.%N) start ${target[0]}" | tee -a "$out/fault.txt"
+    docker start "${target[0]}" >/dev/null
     finish ;;
   e3c) # the whole purchase side killed for 20 s while the availability is queried (M10), and time until ready (M9)
     begin e3c --catalog
@@ -184,5 +205,5 @@ case "${1:-}" in
     begin e6 B
     start -f e6.py -u 100 -r 100 -t 6m
     finish ;;
-  *) sed -n 2,8p "$0"; exit 2 ;;
+  *) sed -n 2,12p "$0"; exit 2 ;;
 esac

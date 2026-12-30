@@ -5,7 +5,8 @@ the professor) against `main` at commit `8847400`.
 
 > **Changes after this audit (same day).** There are now 18 events on start again (P3), a new rule R19 with its message `event.sold_out` (the end of the
 > queue when everything is sold) and a payment simulator at 80 % approval (IMP-54). The points of 7.3 are corrected and F1 to F8 declared in the SAD, and F6
-> was measured. The rest of this report describes commit `8847400`.
+> was measured. M17 is met since the simulated buyer was corrected (task M28): 1,000 of 1,000 seats in 21 runs. The effect of more instances and of
+> killing one is in `../docs/results.md`. The rest of this report describes commit `8847400`.
 
 ## 1. Summary
 
