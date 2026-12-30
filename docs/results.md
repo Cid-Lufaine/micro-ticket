@@ -74,7 +74,8 @@ route reads Redis first and each instance reuses its last answer for 0.5 s.
 ### Scaling with more instances (2026-12-29 and 30)
 
 What the same laptop gives when its 16 logical CPUs are shared among more instances (`VARIANT=max`: queue ×8, api-gateway ×4, reservation ×4,
-payment ×3, more memory). It is a variant for tests: the delivered configuration has not changed. No invariant was violated in any run. Tables:
+payment ×3, more memory). It is a variant for tests: of all this, the normal configuration only took the three payment instances (IMP-55); in the tables below "normal"
+still means one unless it says otherwise. No invariant was violated in any run. Tables:
 `docs/results-max-data.txt` (first round, 63 runs, simulator at 70 % approval, one payment instance) and `docs/results-scaling-data.txt` (second
 round, 27 runs, 80 %, IMP-54). Median [min–max] of three runs.
 
@@ -137,14 +138,17 @@ times of this scenario do not measure the system.
 | All the queue instances (E3d) | Nobody can join for about 25 s (115 to 118 answers 503); the 600 holds of those already admitted, without error | Whole machine |
 | 1 of 4 reservation instances (E3b) | 14 to 17 answers 503; the 600 repetitions return the same hold | Whole machine |
 | 1 of 3 payment instances in the middle of a sell-out (E3f) | The 1,000 seats are sold in the three runs. In two, in 28 and 29 s without errors; in the other the breaker opened and it took 48 s, with 1,823 answers 503 | Whole machine |
+| 1 of 3 payment instances in the middle of a sell-out, six runs | The 1,000 seats are sold in all six, in 29 to 45 s; M16 1.3 % [0.5–19.1]. The breaker opened in two of them (1,099 and 924 answers `payment_unavailable`) | Normal with payment ×3 |
 | The whole purchase side (E3c) | Browsing goes on: 14,000 of 14,000 queries answered 200 in each run | Whole machine |
 
 Several instances turn an outage into a second of errors. The payment case shows the condition: the instances left must be able to carry the
-whole load. Two were enough in two of the three runs, without much margin.
+whole load. Two were enough in six of the nine runs, without much margin.
+These runs also showed a defect, corrected: if payment dies in the instant in which reservation connects, the buyer got a 500 (one request). Now it is
+retried with the same key, like any other cut. The last three of the six runs have the correction.
 
 ### What is needed to scale further
 
-1. **payment-service with 3 instances** for a big opening: about 100 MB each, stateless, no change in the code. Proposed for the normal configuration, not decided.
+1. **payment-service with 3 instances**: done in the normal configuration (IMP-55). A fourth would give the margin that is missing when one is lost.
 2. **More hosts.** The laptop is at its limit. The event stack is already a separate project and can go to its own host (ADR-12); auth-service is the
    next to grow for logins (99 % of a core at 20 logins/s).
 3. **The generator on another machine**, to know the real limit.

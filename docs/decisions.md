@@ -330,6 +330,12 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   at 70 % and 99.2 % do at 80 %. The other causes seen in E1 e were an error in the simulated buyer, corrected, and the circuit breaker opening when
   a single payment-service is overloaded, which more instances avoid (`results.md`, "Selling every ticket"). Results of 1.2.0 and of the first
   whole-machine round were measured at 70 %. An existing `.env` needs `PSP_APPROVAL_RATE=0.8`.
+- **IMP-55. Three payment-service instances** (256 MB each, instead of one). At 30 to 35 payments/s a single one exceeds the 1.2 s per attempt and the
+  circuit breaker stops every payment for 30 s: it happened in 1 of 3 sell-outs with the normal configuration and in 3 of 3 with the whole machine, and
+  in none with three instances and nothing killed. With one of the three killed in the middle of the sale it opened in 2 of 6, and everything was sold.
+  No change in payment-service: charges are idempotent by key in payment_db, and the outbox and
+  the resolver take their rows with `SKIP LOCKED`. They use at most 60 of the 100 connections of payment_db. reservation reaches them through the DNS of
+  Docker. To go back: `VARIANT=pay1` in the load tests, or `replicas: 1` in `deploy/platform/compose.yaml`.
 - **IMP-52. What a friend request reveals.** Nothing about the recipient: the 202 and `daily_sent` are the same if the request is
   unanswered, expired or rejected. So, after 24 h, asking again always counts: an unanswered request is renewed (same row, new dates)
   and a rejected one is created again.

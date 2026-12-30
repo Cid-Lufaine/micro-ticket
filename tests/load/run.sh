@@ -3,10 +3,10 @@
 #   run.sh e1 [repetitions]             E1 a, b, c (with d) and e; SCENARIOS="a b" to choose; FROM_REP=n resumes
 #   run.sh e2 <name> [r] [cap|nocap]    r: reservation instances; nocap: admission without a cap and at 80/s
 #     USERS=n: n × 10 waiting. FROM and TO: window of the analysis. VARIANT: test compose file.
-#   run.sh e3e | e3f                    one queue instance killed; one payment instance killed during a sell-out (VARIANT=max)
+#   run.sh e3e | e3f                    one queue instance killed; one payment instance killed during a sell-out
 #   run.sh e2full | e3b | e3c | e3d | e6 | e20 (M20: 20 logins/s, USERS × 0,5)
 #   run.sh e7 [n]                       E7 and catalogue phase of E2, with n catalog instances (RATE=1000 queries per second)
-#   VARIANT=pay3: three payment instances. BUYERS=n: buyers of e1 e (1,500).
+#   VARIANT=pay1: a single payment instance. BUYERS=n: buyers of e1 e (1,500).
 #   VARIANT=max: the whole machine (more instances and memory); RESERVATIONS=n instances of reservation outside e2.
 #   KEEP_STACK=1: does not go back to the normal configuration at the end, for several runs in a row (round.sh).
 # E3 a: scripts/verify_h3.sh (slow psp-sim and payment stopped, with the real 120 s).
@@ -170,7 +170,7 @@ case "${1:-}" in
     done
     sleep 5
     mapfile -t target < <(compose platform ps -q payment-service)
-    [ "${#target[@]}" -ge 2 ] || { echo "Needs several payment instances: VARIANT=max" >&2; exit 1; }
+    [ "${#target[@]}" -ge 2 ] || { echo "Needs several payment instances" >&2; exit 1; }
     echo "$(date +%s.%N) kill -9 ${target[0]}" | tee "$out/fault.txt"
     docker kill "${target[0]}" >/dev/null
     sleep 15
