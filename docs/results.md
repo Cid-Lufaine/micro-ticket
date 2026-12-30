@@ -159,7 +159,7 @@ The generator still runs on the same machine. Three runs per level show the spre
 things at once (payment instances and approval), so the difference between its last two columns has no single cause. The first runs of "payment ×3" had
 only one instance because of an error in the script, and the first three of 3,000 buyers kept insisting after being told: neither is counted
 as such (the second ones do count as sales, `fix-buyers3000`). In four runs the final query of invariants failed for lack of shared memory; the
-query covers the whole database and the next run passed it. E3b of the first round was measured after the rest: its first three attempts did not kill
+query covers the whole database and the next run passed it. reservation_db now has 256 MB of shared memory instead of 64. E3b of the first round was measured after the rest: its first three attempts did not kill
 any instance, because the script used a fixed container name, and are not counted.
 
 ## 1. Environment

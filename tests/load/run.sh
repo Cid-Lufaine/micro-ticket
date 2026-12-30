@@ -28,8 +28,7 @@ compose() {
   docker compose --progress quiet --env-file .env -f "deploy/$1/compose.yaml" "${extra[@]}" "${@:2}"
 }
 tool() { compose platform --profile tools run --rm -T --no-deps load "$@" </dev/null; }
-# Without parallel workers: with the data of many runs they do not fit in the container's /dev/shm (64 MB).
-sql() { compose event exec -T -e PGOPTIONS='-c max_parallel_workers_per_gather=0' reservation-db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -At'; }
+sql() { compose event exec -T reservation-db sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -At'; }
 # A separate Redis: the open events of other tests use the worker's CPU and their data fills the memory.
 fresh() {
   compose platform up -d --wait --wait-timeout 120 redis-queue
