@@ -1,0 +1,5 @@
+# The normal configuration with three payment-service instances. VARIANT=pay3
+services:
+  payment-service:
+    deploy:
+      replicas: 3

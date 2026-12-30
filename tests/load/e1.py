@@ -2,10 +2,12 @@
 
 a: 200 accounts, the same block of 6.  b: 200 random blocks on 10 seats.
 c: 40 accounts, each 5 times at once with the same key.  (d): in a, b and c the winners pay, twice
-at once with the same key.  e: 1,500 buyers for 1,000 seats, until they run out.
+at once with the same key.  e: 1,500 buyers (BUYERS) for 1,000 seats, until they run out; whoever is
+still waiting has to be told (R19): "sold_out_notice" is the time since the last sale.
 """
 import os
 import random
+import time
 import uuid
 
 import gevent
@@ -16,15 +18,17 @@ from locust.exception import StopUser
 from common import ROWS, Account, Base, record, seed_user
 
 S = os.environ["SCENARIO"]
-N = {"a": 200, "b": 200, "c": 40, "e": 1500}[S]
+N = {"a": 200, "b": 200, "c": 40, "e": int(os.environ.get("BUYERS", "1500"))}[S]
 GO = Event()
-state = {"next": 0, "arrived": 0, "done": 0, "sold": 0}
+state = {"next": 0, "arrived": 0, "done": 0, "sold": 0, "sold_at": None}
 free = [s for r in ROWS for s in r]
 CAPACITY = len(free)
 random.seed(f"{S}{os.environ.get('REP', '1')}")
 
 
 class Buyer(Base):
+    told_at_the_door = False
+
     def on_start(self):
         self.i = state["next"]
         state["next"] += 1
@@ -34,7 +38,13 @@ class Buyer(Base):
         self.a = Account(self.client, None if S == "e" else self.people[0])
 
     def admitted(self):
-        while self.a.join()[0] not in (200, 202):
+        while True:
+            status, data = self.a.join()
+            if status in (200, 202):
+                break
+            if data.get("code") == "sold_out":  # arrives late: told at the door, does not insist
+                self.told_at_the_door = True
+                return False
             gevent.sleep(1)
         return self.a.wait_admitted()
 
@@ -86,6 +96,13 @@ class Buyer(Base):
     def sellout(self):
         gevent.sleep(random.random() * 5)
         if not self.admitted():
+            if self.told_at_the_door:
+                record("told_at_the_door", 0, 0, 0)
+            elif self.a.entry.get("ended_reason") == "SOLD_OUT":
+                now = time.time()
+                record("sold_out_notice", now, (now - (state["sold_at"] or now)) * 1000, 200)
+            else:
+                record("not_admitted", 0, 0, 0, self.a.entry["status"])
             return
         for _ in range(60):
             if state["sold"] >= CAPACITY:
@@ -102,13 +119,22 @@ class Buyer(Base):
                     return
                 gevent.sleep(2.2)
                 continue
+            seat = data["seats"][0]["seat_id"]  # with a hold already active, its seat and not the one just asked for
             if seat in free:
                 free.remove(seat)
             end = self.a.settle(*self.a.pay(data["id"]))
+            for _ in range(60):  # the hold is kept: like the web client, pay it again
+                if end not in ("payment_unavailable", "service_unavailable", "cut_answer", "0", "503"):
+                    break
+                gevent.sleep(4 + random.random() * 2)
+                end = self.a.settle(*self.a.pay(data["id"]))
             record("final_payment", 0, 0, 0, end)
             if end == "PAID":
                 state["sold"] += 1
+                if state["sold"] == CAPACITY:
+                    state["sold_at"] = time.time()
                 return
-            free.append(seat)
+            if seat not in free:
+                free.append(seat)
             gevent.sleep(2.2)
         self.a.leave()

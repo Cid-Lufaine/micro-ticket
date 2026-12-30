@@ -26,7 +26,7 @@ the changes of M16. **Values are median [min–max] of the three runs.**
 | **M14** p95 of joining and polling | ≤ 200 ms at 1,000 polls/s | 106 and 45 ms at 549 polls/s; 16 and 18 s with 10,000 waiting | **No** (yes up to 550/s) |
 | **M15** admission control | 0 violations; "queue full" ≤ 200 ms | 0 violations; 30 ms [27–37] | **Yes** |
 | **M16** 5xx in holds and checkout | < 1 % | 0 % in the 9 runs up to 550 polls/s; 15 % [8–17] with 10,000 waiting | **No** (yes up to 550/s) |
-| **M17** sell-out | sold = capacity | 992 of 1,000 [972–1,000]; nothing HELD at the end | **No** (1 of 3 runs) |
+| **M17** sell-out | sold = capacity | 992 of 1,000 [972–1,000] in this round. With the corrected simulated buyer and 80 % approval, 1,000 of 1,000 in 21 of 21 runs, 3 of them in this configuration (see "Selling every ticket") | **Yes** in the later round |
 
 ### Opening peak (E2)
 
@@ -50,7 +50,7 @@ Window 120–180 s (`full`: 135–250 s), admission at 50/s with a cap of 1,000.
 a: one winner and 199 × 409 in each. b: 2 to 6 holds over the 10 seats, none with two owners. c: 40 keys × 5 attempts, one hold per
 key. d: both payments of each order end the same. e: 1,000, 972 and 992 sold of 1,000. In the two repetitions that did not sell out,
 88 and 2,538 payment attempts were answered 503 (in the second one, 2,231 because the circuit breaker towards payment was open); those
-seats were held until they expired and the simulated buyers had already given up. The scenario was not changed to force the sell-out.
+seats were held until they expired and the simulated buyers had already given up. Later an error was found in those buyers and corrected: see "Selling every ticket".
 
 ### Failures (E3, E6)
 
@@ -71,32 +71,96 @@ seats were held until they expired and the simulated buyers had already given up
 public availability shows it. The first measurement gave 356 queries/s with a p95 of 2,470 ms: every query went to the database. Now the
 route reads Redis first and each instance reuses its last answer for 0.5 s.
 
-### Whole machine: first round, to be repeated (2026-12-29)
+### Scaling with more instances (2026-12-29 and 30)
 
-Same scenarios with more instances (`VARIANT=max`: queue ×8, api-gateway ×4, reservation ×4, more memory), three runs each, 63 in total, no
-invariant violated. Table: `docs/results-max-data.txt`. Approval of the payment simulator: 70 %, as in the tables above.
+What the same laptop gives when its 16 logical CPUs are shared among more instances (`VARIANT=max`: queue ×8, api-gateway ×4, reservation ×4,
+payment ×3, more memory). It is a variant for tests: the delivered configuration has not changed. No invariant was violated in any run. Tables:
+`docs/results-max-data.txt` (first round, 63 runs, simulator at 70 % approval, one payment instance) and `docs/results-scaling-data.txt` (second
+round, 27 runs, 80 %, IMP-54). Median [min–max] of three runs.
 
-| | Normal configuration | Whole machine |
+**10,000 people waiting**
+
+| | Normal configuration, 70 % | Whole machine, payment ×1, 70 % | Whole machine, payment ×3, 80 % |
+|---|---|---|---|
+| Polls/s answered | 660 [574–665] | 896 [836–931] | 832 [628–879] |
+| Join / poll p95 (s) | 16.2 / 17.9 | 3.5 / 2.9 | 4.6 / 2.5 |
+| M2 p95 (s) | 12.5 | 2.2 | 2.3 [1.9–2.6] |
+| Holds created/s | 10.7 | 34.4 | 34.3 [34.2–38.1] |
+| M3 p95 (s), payments/s | 9.4, 5.3 | 4.8, 17.7 | 3.4 [3.3–4.1], 17.6 |
+| M16 | 15.4 % [8.4–16.8] | 3.0 % [1.7–8.0] | 1.0 % [0.6–2.8] |
+| Restarts of Traefik | 5 per run | 0 | 0 |
+
+Three times as many holds and payments and far fewer errors, but M2, M3, M14 and M16 are still not met at this level: the virtual machine uses about
+1,450 % of its 1,600 % and the generator is part of it. The machine is the limit, no longer one service.
+
+**More instances are not always better.** At about 540 polls/s the normal configuration is faster (M2 p95 182 ms against 388, poll 45 against 164):
+the CPUs are the same and there are more processes to share them.
+
+**Browsing.** At 1,000 queries/s catalog meets M1 with 2 instances (44 ms) and with 4 (66 ms [53–80]); with 1 the p95 was 504 ms [31–761]. At a normal
+load of 50 queries/s it is 6 ms. **Only the edge.** With the normal instances and more memory for the gateways (`VARIANT=edge`), Traefik does not
+restart and those already admitted buy with an M2 p95 of 320 ms [268–1,504], but about half of the polls of the queue get a 503.
+
+### Selling every ticket (E1 e, M17, R19)
+
+**The simulated buyer had an error and was corrected.** After a payment answered 503 it forgot which seat it was holding: at the end everybody asked for sold
+seats and nobody for the free ones. Now it pays the same hold again, which is what the web client offers. This explains part of the earlier
+failures of M17, so those results and these are not comparable. The goal and the services were not changed.
+
+1,500 buyers, 1,000 seats, 80 % approval. **The 1,000 seats were sold in the 21 runs**, those of the next tables included.
+
+| Configuration | payment | Time from the first to the last payment (s) | M16 | Runs in which the circuit breaker opened |
+|---|---|---|---|---|
+| Normal | ×1 | 28 [26–62] | 0 % [0–28.7] | 1 of 3 |
+| Normal | ×3 | 27 [26–31] | 0.1 % [0–1.1] | 0 of 3 |
+| Whole machine | ×1 | 82 [49–83] | 43 % [15–52] | **3 of 3** |
+| Whole machine | ×3 | 28 [26–28] | 0 % [0–0.03] | 0 of 3 |
+
+- **What the instances solve.** At 30 to 35 payments/s a single payment-service exceeds its limit of 1.2 s per attempt. The circuit breaker opens for
+  30 s and everybody gets `503 payment_unavailable`, although the seats are kept. With three instances, each at about 25 % of a core, it did not happen.
+- **What they do not solve.** With one instance everything is also sold, only later and with errors on the way. The sell-out itself came from the
+  corrected buyer. The effect of going from 70 % to 80 % was not measured apart.
+- **Scaling one service moves the limit to the next.** With reservation ×4 and one payment instance the sale was slower than in the normal configuration.
+- With admission at 50/s, 1,000 buyers need at least 20 s: more instances cannot make the sale much shorter than these 26 to 28 s.
+
+**Those left without a ticket are told.** 3,000 buyers for 1,000 seats, whole machine, three runs: 1,000 sold in 25 to 29 s without a 5xx in holds or
+payments. 1,621 to 1,730 buyers got `409 sold_out` when they tried to join. Those waiting in the queue learned it at most 3.5 s after the last sale.
+The rest had already been admitted and ended without a ticket. The generator, one process at 100 % of a core, set the pace of the arrivals: the join
+times of this scenario do not measure the system.
+
+### One instance killed on purpose
+
+`kill -9`, and `docker start` 15 s later. Three runs of each; no invariant violated.
+
+| What is killed | What people see | Configuration |
 |---|---|---|
-| 10,000 waiting: polls/s answered | 660 [574–665] | 896 [836–931] |
-| 10,000 waiting: join / poll p95 (ms) | 16,180 / 17,931 | 3,473 / 2,903 |
-| 10,000 waiting: M2 p95 (ms), holds created/s | 12,524, 10.7 | 2,160, 34.4 |
-| 10,000 waiting: M16 | 15.4 % [8.4–16.8] | 3.0 % [1.7–8.0] |
-| u300 (about 540 polls/s): M2 p95 / poll p95 (ms) | 182 / 45 | 388 / 164 |
-| Sell-out (E1 e): sold of 1,000 | 992 [972–1,000] | 952 [950–968] |
-| Normal load (50 queries/s): M1 p95 | not measured | 6 ms |
-| Catalog ×4 at 1,000 queries/s: M1 p95 | not measured | 66 ms [53–80] |
+| 1 of 2 queue instances (E3e) | 4 to 6 answers 503 among joining and leaving, all in the first 1.4 s; then everything works with one. The 600 holds, without error | Normal |
+| All the queue instances (E3d) | Nobody can join for about 25 s (115 to 118 answers 503); the 600 holds of those already admitted, without error | Whole machine |
+| 1 of 4 reservation instances (E3b) | 14 to 17 answers 503; the 600 repetitions return the same hold | Whole machine |
+| 1 of 3 payment instances in the middle of a sell-out (E3f) | The 1,000 seats are sold in the three runs. In two, in 28 and 29 s without errors; in the other the breaker opened and it took 48 s, with 1,823 answers 503 | Whole machine |
+| The whole purchase side (E3c) | Browsing goes on: 14,000 of 14,000 queries answered 200 in each run | Whole machine |
 
-M14, M16 and M17 are still not met. More instances help with 10,000 waiting and make the lower levels somewhat slower. In E1 e most of the failed
-payments were `503 payment_unavailable` (the circuit breaker); the single payment-service instance is the suspect, not yet proven.
+Several instances turn an outage into a second of errors. The payment case shows the condition: the instances left must be able to carry the
+whole load. Two were enough in two of the three runs, without much margin.
 
-**Next round (pending):** the simulator goes from 70 % to 80 % approval (IMP-54) and the tests are repeated, also with three payment-service
-instances. Goal: sell every seat of an event (M17) and check that those still in the queue are told that no tickets are left (R19).
+### What is needed to scale further
+
+1. **payment-service with 3 instances** for a big opening: about 100 MB each, stateless, no change in the code. Proposed for the normal configuration, not decided.
+2. **More hosts.** The laptop is at its limit. The event stack is already a separate project and can go to its own host (ADR-12); auth-service is the
+   next to grow for logins (99 % of a core at 20 logins/s).
+3. **The generator on another machine**, to know the real limit.
+4. **Fewer polls:** a longer `poll_after` for those far from their turn, or notices pushed by the server. The queue is what fills the edge.
+5. **Limits shared between gateways.** The limits per account are kept in each api-gateway: with 4 replicas they allow twice as much as with 2.
+6. **Databases.** reservation_db is one per event and was not the limit here; with more instances its connections must be counted.
+7. **Autoscaling** is not implemented: today the operator chooses the number of instances before the sale.
 
 ### Limits of this measurement
 
-The generator still runs on the same machine. Three runs per level show the spread, not a fine median. E3b was measured after the rest:
-its first three attempts did not kill any instance, because the script used a fixed container name, and are not counted.
+The generator still runs on the same machine. Three runs per level show the spread, not a fine median. The comparison with 10,000 waiting changes two
+things at once (payment instances and approval), so the difference between its last two columns has no single cause. The first runs of "payment ×3" had
+only one instance because of an error in the script, and the first three of 3,000 buyers kept insisting after being told: neither is counted
+as such (the second ones do count as sales, `fix-buyers3000`). In four runs the final query of invariants failed for lack of shared memory; the
+query covers the whole database and the next run passed it. E3b of the first round was measured after the rest: its first three attempts did not kill
+any instance, because the script used a fixed container name, and are not counted.
 
 ## 1. Environment
 
@@ -207,7 +271,7 @@ M5, M6 and M15 are met. **M17 is not:** only repetition 3 sells 100 %. In E1 e r
 [1.0–2.3], M16 3.0 % [1.0–7.9], pay p95 3.5 s): from 9 to 811 payments per repetition end in 503 (repetition 3, the only one
 that sells out, had 9). Those holds stay alive until they expire and their seats give 409 to the others; the generator's
 buyers give up after 60 attempts (484 to 549 leave per repetition), and when the seats are freed there is no demand left. The
-part "nothing HELD after expiring" is met in all 10. The generator was not changed to force the sell-out.
+part "nothing HELD after expiring" is met in all 10. The generator was not changed in this round; the error of its buyers was found on 2026-12-29.
 
 **Burst of 200 simultaneous holds (extra data of E1, not M2).** p95 of `POST /v1/holds` with the 200 requests released at once:
 749 ms [686–826] in a, 681 ms [652–954] in b; 573 ms [466–673] in c (200 requests of 40 accounts). It is an instant burst, not
@@ -313,5 +377,6 @@ The correctness guarantees hold under load and failures: no overselling and no d
 within the rate and the cap (M15), seats freed in time (M8). In the first round the purchase was limited by the CPU of one process per
 reservation-service instance; with the changes of section 5.1, M2, M3 and M16 are met up to 550 polls/s with 50 admissions per second.
 
-Three targets are not met on this machine: M14 at 1,000 polls/s, M16 with 10,000 people waiting (both because of the memory of the edge
-gateway and the capacity of the queue) and M17, which sold out in 1 of 3 repetitions.
+Two targets are not met on this machine: M14 at 1,000 polls/s and M16 with 10,000 people waiting, both because of the memory of the edge gateway and the
+capacity of the queue. M17 is met since the simulated buyer was corrected. With more instances the errors with 10,000 waiting go from 15 % to
+1 %, and killing one instance costs about a second of errors when the others can carry the load.

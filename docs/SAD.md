@@ -284,7 +284,7 @@ Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 12
 | queue-service (platform) | 2 | app, queue data | 256 MB each | State in redis-queue; one admission worker at a time (lock) |
 | auth-service (platform) | 1 | app, auth data, link | 384 MB | Argon2id needs memory per login; reservation reads its public keys over `link` |
 | profile-service (platform) | 1 | app, profile data | 256 MB | — |
-| payment-service (platform) | 1 | app, payment data, link | 256 MB | No public route |
+| payment-service (platform) | 1 / 1,3 | app, payment data, link | 256 MB each | No public route; stateless, 3 instances recommended for a big opening (`results.md`) |
 | psp-sim (platform) | 1 | app | 128 MB | External payment gateway simulator |
 | catalog_db, auth_db, profile_db, payment_db | 1 each | own data network | 256 MB each | PostgreSQL 16 |
 | redis-cache (platform) | 1 | catalog data | 128 MB | Availability cache (disposable) |
@@ -737,6 +737,7 @@ Each decision, with its reason, is in [`decisions.md`](decisions.md). Integratio
 |---|---|---|
 | Load of the largest venue | Sales of 20,000 seats | The venue exists and is on sale, but the load tests use events of 5,000 and 1,000 seats |
 | Load generator | Second machine | Same computer, with a CPU quota |
+| Queue under the largest load | M14 and M16 with 10,000 waiting | Not met on one laptop, not even with more instances (errors go from 15 % to 1 %) |
 | Backup | Daily, to an external volume | `deploy/backup.sh`, run by hand or from a scheduler the operator sets up |
 
 ### 7.3 Planned, not implemented

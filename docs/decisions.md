@@ -327,8 +327,9 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   seats of every zone each few seconds and queue-service is the most loaded service.
 - **IMP-54. The payment simulator approves 80 % of the charges** (R11 said 70 %). Asked for by the owner to help the sell-out test (E1 e, M17)
   reach the last ticket and so check the end of the queue (R19) under load. With three attempts per pass, 97.3 % of the buyers ended up paying
-  at 70 % and 99.2 % do at 80 %. It does not remove the other cause seen in E1 e: payments answered `503 payment_unavailable` by the circuit
-  breaker. Results up to 2026-12-29 were measured at 70 %. An existing `.env` needs `PSP_APPROVAL_RATE=0.8`.
+  at 70 % and 99.2 % do at 80 %. The other causes seen in E1 e were an error in the simulated buyer, corrected, and the circuit breaker opening when
+  a single payment-service is overloaded, which more instances avoid (`results.md`, "Selling every ticket"). Results of 1.2.0 and of the first
+  whole-machine round were measured at 70 %. An existing `.env` needs `PSP_APPROVAL_RATE=0.8`.
 - **IMP-52. What a friend request reveals.** Nothing about the recipient: the 202 and `daily_sent` are the same if the request is
   unanswered, expired or rejected. So, after 24 h, asking again always counts: an unanswered request is renewed (same row, new dates)
   and a rejected one is created again.
