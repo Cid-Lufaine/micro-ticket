@@ -88,7 +88,7 @@ ol.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:r
 <tr><td>The queue killed</td><td>Nobody can join; those already in go on buying</td><td>Entry works again about 6 s after it restarts; nobody who had a turn lost a hold</td></tr>
 <tr><td>The whole purchase side stopped</td><td>Buying says “not available, retry”; every one of 12,613 browsing requests was answered</td><td>Ready 8 s after starting again; nothing is lost, the state is in the database</td></tr></table></section>
 
-<section><h1>35 attempts to use what belongs to others, 35 refused</h1><div class="grid g2">
+<section><h1>41 attempts to use what belongs to others, 41 refused</h1><div class="grid g2">
 <div class="card"><h2>Somebody else's hold, order or ticket</h2><p><b>404</b>, as if it did not exist: the answer does not reveal that it does.</p></div>
 <div class="card"><h2>A user in the manager's routes</h2><p><b>403</b>. And another manager's event: 404.</p></div>
 <div class="card"><h2>Forged, altered or expired token</h2><p><b>401</b>. Each service checks the signature itself, with the public keys of auth.</p></div>
@@ -100,6 +100,22 @@ ol.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:r
 <div class="card"><div class="big">836</div><p>purchases made meanwhile, all paid; no hold lost</p></div>
 <div class="card"><div class="big">3</div><p>earlier runs that did fail, with 95, 1 and 2 errors, and showed us what to fix</p></div></div>
 <p style="margin-top:44px"><b>How:</b> new instances start one at a time; the old ones say they are leaving, finish their work and only then stop. The database only gains columns, so the previous version still works on it.</p></section>
+
+<section><h1>Demo: a friend at the front buys for those still waiting</h1>
+<svg viewBox="0 0 1420 250" width="1420" height="250" role="img" aria-label="Queue of 60 people: Ana is first, Bruno is in the middle and Carla is near the end">
+<defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" style="fill:#d9480f;stroke:none"/></marker></defs>
+<rect x="0" y="120" width="200" height="110" rx="14"/><text x="100" y="168" text-anchor="middle">Seat map</text><text class="s" x="100" y="198" text-anchor="middle">5 people at once</text>
+<rect x="250" y="150" width="1170" height="50" rx="25"/>
+<circle cx="285" cy="175" r="21" fill="#4b2e83"/><circle cx="820" cy="175" r="21" fill="#d9480f"/><circle cx="1320" cy="175" r="21" fill="#d9480f"/>
+<text x="285" y="240" text-anchor="middle">Ana, 1</text><text x="820" y="240" text-anchor="middle">Bruno, 30</text><text x="1320" y="240" text-anchor="middle">Carla, 56</text>
+<path class="a" d="M285 148C360 40 740 40 818 146" marker-end="url(#d)"/><path class="a" d="M285 148C420 -30 1180 -30 1318 146" marker-end="url(#d)"/>
+</svg>
+<ol class="steps" style="grid-template-columns:repeat(4,1fr);margin-top:34px">
+<li><b>1. Ana goes in</b>Bruno and Carla are told that she can buy for them.</li>
+<li><b>2. Ana pays for three</b>About 2 seconds later both read “Ana bought you a ticket!”, still in the queue.</li>
+<li><b>3. Bruno leaves</b>He has his ticket, and the queue moves for the rest.</li>
+<li><b>4. Carla stays</b>When she goes in, she buys for Diego, a fourth friend.</li></ol>
+<p style="margin-top:30px">One ticket per person, in their name, and only for friends of more than 24 hours. The queue is the real one: the next person goes in when somebody finishes.</p></section>
 
 <section><h1>What is left out, and what we would do next</h1><div class="grid g2">
 <div class="card"><h2>Limits of this delivery</h2><p>One computer: losing it stops everything.</p><p>The 20,000-seat venue is on sale, but the peak was measured with 5,000 seats.</p><p>The load generator shares the computer with the system it measures.</p></div>

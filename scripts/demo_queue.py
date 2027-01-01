@@ -8,6 +8,8 @@ Ana joins first, Bruno in the middle and Carla near the end. They are real accou
 only keeps their place: a person uses them in the browser. Everybody else is a demo account that joins, holds and pays
 through the public API. Nobody is let in by the script: queue-service admits the next person when somebody ends.
 
+Whoever already has a ticket can stay in the queue and buy for somebody else: Carla for Diego, a fourth friend.
+
 If Ana has not paid when Bruno is about to enter, the others stop paying, so the queue waits for her.
 """
 import argparse
@@ -29,6 +31,7 @@ CAST = ("Ana", "Bruno", "Carla")
 WAIT_FOR_ANA = 6  # position of Bruno from which the queue waits for her
 BEHIND_CARLA = 4
 CHOOSING_SEC = (3, 8)
+LAST_SEC = 120  # for Bruno and Carla, once the others have finished
 
 
 def create(opens_in: int) -> None:
@@ -174,8 +177,11 @@ def play(event: str, people: int, pace: float) -> None:
               + f"\n  Password of the three: {seeder.PASSWORD}. One browser tab for each; open the link and press"
                 f" \"Join the queue\":\n  each one keeps the place above. The others buy in {showcase.name}:"
                 " open it to see its seats being taken.\n", flush=True)
-        run(http, event, opens, showcase, cast, bots, pace)
-        summary(ana, [bruno, carla])
+        try:
+            run(http, event, opens, showcase, cast, bots, pace)
+        except KeyboardInterrupt:
+            pass
+        summary(ana, [bruno, carla], {p["user_id"]: p["name"] for p in profiles})
 
 
 def run(http, event: str, opens: float, showcase: Showcase, cast: list[Person], bots: list[Person],
@@ -195,7 +201,15 @@ def run(http, event: str, opens: float, showcase: Showcase, cast: list[Person], 
             say(text)
 
     waiting, inside = bots[:], []
-    while waiting or inside:
+    alone_since = 0.0  # when only the three were left
+    while waiting or inside or any(p.status in ("WAITING", "ADMITTED") for p in (bruno, carla)):
+        if not waiting and not inside:
+            alone_since = alone_since or time.monotonic()
+            once("last", f"Everybody else has finished. Bruno and Carla have {LAST_SEC // 60} minutes to hold seats (Ctrl+C to end now).")
+            # Without this field they have already held seats: they are paying.
+            paying = any(p.status == "ADMITTED" and "inactive_expires_at" not in p.entry for p in (bruno, carla))
+            if time.monotonic() - alone_since > LAST_SEC and not paying:
+                break
         left = opens - time.time()
         if left > 0:
             say(f"The sale opens in {left:.0f} s. Time to log in and join with the three accounts.")
@@ -208,6 +222,8 @@ def run(http, event: str, opens: float, showcase: Showcase, cast: list[Person], 
                 person.refresh()
             if person is ana and before == "WAITING" and person.status == "ADMITTED":
                 say(">>> Ana goes in. Buy 3 seats together: Ana, Bruno and Carla.")
+            if person is not ana and before == "WAITING" and person.status == "ADMITTED":
+                say(f">>> {person.name} goes in. With their ticket from Ana, they can still buy for another friend, such as Diego.")
             gift = person.entry.get("holder_ticket")
             if person is not ana and person.status == "WAITING":
                 if ana.id in person.entry.get("friends_admitted", ()):
@@ -248,10 +264,10 @@ def run(http, event: str, opens: float, showcase: Showcase, cast: list[Person], 
             say(line)
             shown = places
         time.sleep(1)
-    say("Everybody else has finished.")
+    say("End of the demo.")
 
 
-def summary(ana: Person, friends: list[Person]) -> None:
+def summary(ana: Person, friends: list[Person], names: dict[str, str]) -> None:
     def tickets(person: Person, role: str) -> list[dict]:
         _, data = person.call("GET", f"/v1/tickets?role={role}&limit=100")
         return [t for t in data.get("items", []) if t["event_id"] == person.event and t["status"] == "ISSUED"]
@@ -262,6 +278,10 @@ def summary(ana: Person, friends: list[Person]) -> None:
     for friend in friends:
         got = [t for t in tickets(friend, "holder") if t["payer_id"] == ana.id]
         print(f"  {'OK ' if got else '-- '} {friend.name} {'has the ticket ' + got[0]['seat_id'] + ', paid by Ana' if got else 'has no ticket from Ana'}")
+
+    for friend in friends:
+        for t in tickets(friend, "buyer"):
+            print(f"  OK  {friend.name} bought the ticket {t['seat_id']} for {names.get(t['holder_id'], t['holder_id'])}")
 
 
 def main() -> None:
