@@ -15,6 +15,8 @@ htmlcov/
 *.pem
 *.key
 secrets/
+deploy/platform/certs/*
+!deploy/platform/certs/.gitkeep
 
 # Node / tools
 node_modules/
