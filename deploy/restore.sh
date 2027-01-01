@@ -3,7 +3,7 @@
 # Usage: bash deploy/restore.sh --check <folder>   only tests the backup, in a temporary PostgreSQL
 #        bash deploy/restore.sh <folder> [-y]      REPLACES all the data of both stacks and starts them
 # Works on a running platform and on a new machine (after creating .env). What is not in PostgreSQL:
-#   - the virtual queue is emptied; events, friendships and tickets sold reach it again from the outboxes, but
+#   - the virtual queue is emptied; events, friendships and tickets sold or cancelled reach it again from the outboxes, but
 #     buyers who were waiting or had an admission pass must join again;
 #   - messages that were travelling through RabbitMQ at the time of the backup are lost.
 set -euo pipefail
@@ -69,7 +69,7 @@ load() { # stack service database
   compose "$1" exec -T "$2" sh -ec 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "${POSTGRES_DB}_restore" -c "
     UPDATE outbox SET published_at = NULL WHERE type IN (
       '\''event.published'\'', '\''event.status_changed'\'', '\''friendship.created'\'', '\''friendship.removed'\'',
-      '\''ticket.issued'\'')"' </dev/null
+      '\''ticket.issued'\'', '\''ticket.cancelled'\'')"' </dev/null
 }
 pids=()
 for entry in "${DATABASES[@]}"; do

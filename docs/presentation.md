@@ -44,6 +44,47 @@ In step 7 the event of the demo has to be the one of §2, and Bruno must still b
 **If something fails:** `bash scripts/verify_h6.sh` buys in a real browser on its own in less than a minute and leaves screenshots in
 `scripts/out/h6/`. Without Docker, the slides hold every measured result.
 
+## 3b. Demo of the queue: a friend buys for those still waiting
+
+`scripts/demo.sh` creates *Evento Demo* in the largest venue (20,000 seats) and a queue of 60 people that moves one place every few
+seconds. The others are demo accounts that buy through the public API; the three below are used by hand.
+
+| Account | Place | Role |
+|---|---|---|
+| `ana@ticketguard.test` | 1 | Goes in first and buys for the three |
+| `bruno@ticketguard.test` | 30 (middle) | Waits |
+| `carla@ticketguard.test` | 56 (near the end) | Waits |
+
+They have been friends for 30 days (R4 asks for 24 h). Password: `TicketGuard2026`.
+
+1. In Git Bash: `bash scripts/demo.sh`. It prints the link of the event and leaves 3 minutes before the sale opens (`--opens-in`).
+2. Log in with each account in its own window, side by side, open the link and press *Join the queue*. Each one appears in the place of
+   the table, because the script already joined them: one place per person, on any device.
+3. The sale opens. Ana goes in, and Bruno and Carla read *"Ana is already choosing seats and can buy your ticket"*. Their numbers go down slowly.
+4. As Ana, open the section that the script names: seats are taken while you look. Choose 3 together, assign Bruno and Carla,
+   press *Hold & Pay*, fill in the card (§3, step 5) and pay.
+5. A few seconds later Bruno and Carla read *"Ana bought you a ticket!"* with their seat, still in the queue.
+6. Carla presses *Leave the queue*: her ticket is in *My tickets*. Bruno presses *Stay to buy for my friends* and goes on. When he goes in,
+   the map does not let him choose Ana, Carla or himself again (R3).
+7. The script ends by checking the three tickets.
+
+There is no hurry: if Ana has not paid when Bruno is about to go in, the others stop buying and the queue waits for her (her own limits still
+count: 10 minutes to hold the seats and 10 more to pay). Shorter: `--people 30 --pace 4`. Slower: `--pace 12`. To show a contrast, open a
+fourth window as `gabriela@ticketguard.test`, who is not their friend: she joins at the end and gets no notice.
+
+## 3c. Other scenarios ready to show
+
+| Scenario | Command | Time | Seen in |
+|---|---|---|---|
+| Purchase, uncertain payment, service down and recovery | §3, steps 3 to 8 | 8 min | Browser |
+| The last ticket is sold and the queue empties (R19) | `bash scripts/verify_sold_out.sh` | 2 min | Terminal, screenshot |
+| Registration, purchase, password recovery | `bash scripts/verify_h6.sh` | 1 min | Terminal, screenshots |
+| Adjacent seats, declined payment, 3 attempts, service down | `bash scripts/verify_h4.sh` | 2 min | Terminal, screenshots |
+| Manager: pause, prices, cancel, refunds (R12, R14, R15) | `bash scripts/verify_rules.sh` | 1 min | Terminal |
+| Unauthorised access (E4) | `bash scripts/verify_access.sh` | 1 min | Terminal |
+| Many people for the last seat (E1), peak (E2), failures (E3) | `tests/load`, results in `results.md` | Long | Grafana, slides |
+| Update and rollback without errors (E5) | `experiment-5-upgrade.md` | Long | Terminal, slides |
+
 ## 4. Likely questions
 
 - **Is the card real? Where is it stored?** It is only drawn: nothing typed there is sent or stored. The result is decided by the payment

@@ -451,7 +451,7 @@ services:
       CATALOG_URL: http://catalog-service:8000
       PROFILE_URL: http://profile-service:8000
     volumes: ["../../scripts:/scripts","../../contracts:/contracts:ro","../../scripts/out/demo:/demo"]
-    networks: [app]
+    networks: [edge, app]  # edge: demo_queue.py buys through the public entry
 
   # Load generator (tests/load/run.sh), with a CPU quota so as not to take it from the measured system.
   load:
