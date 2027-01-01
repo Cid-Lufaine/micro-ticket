@@ -42,6 +42,7 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         varchar20 genre
+        varchar80 city_name "nullable"
     }
     venues {
         uuid id PK
@@ -226,6 +227,7 @@ erDiagram
         timestamptz status_at "nullable"
         timestamptz opens_src
         integer cancellation_window_hours
+        boolean sold_out
     }
     friend_links {
         uuid user_id PK
@@ -262,6 +264,7 @@ erDiagram
         uuid event_id FK
         varchar64 seat_id PK,FK
         uuid beneficiary_id
+        bigint price_minor "nullable"
     }
     reservations {
         uuid id PK
@@ -274,6 +277,7 @@ erDiagram
         timestamptz expires_at
         timestamptz closed_at "nullable"
         varchar30 close_reason "nullable"
+        boolean active_buyer
     }
     seats {
         uuid event_id PK,FK
@@ -301,6 +305,8 @@ erDiagram
         uuid event_id PK,FK
         varchar64 zone_id PK
         bigint version
+        timestamptz priced_at "nullable"
+        timestamptz announced_at "nullable"
     }
     outbox {
         bigint id PK
@@ -349,6 +355,14 @@ erDiagram
         timestamptz refunded_at "nullable"
         timestamptz next_check_at
     }
+    refunds {
+        uuid id PK
+        uuid payment_id FK
+        uuid ticket_id UK
+        bigint amount_minor
+        varchar30 reason
+        timestamptz created_at
+    }
     outbox {
         bigint id PK
         uuid event_id UK
@@ -357,6 +371,13 @@ erDiagram
         timestamptz created_at
         timestamptz published_at "nullable"
     }
+    processed_messages {
+        varchar100 consumer PK
+        uuid event_id PK
+        varchar100 type
+        timestamptz processed_at
+    }
+    payments ||--o{ refunds : "payment_id"
 ```
 
 ## Redis stores
@@ -384,3 +405,4 @@ Not relational, so not generated: kept by hand from the code.
 | Key | Type | Content |
 |---|---|---|
 | `availability:{e}` | hash | One field per zone: JSON with available, held, sold, version and `as_of`; only newer versions replace it |
+| `availability-seats:{e}` | hash | One field per zone: JSON with the held and sold seats and `as_of`, for the public seat map |
