@@ -35,24 +35,48 @@
   </div>
 </section>
 
-<div id="tickets-app" class="narrow">
-  <div class="title-with-tip">
-    <h1>My tickets</h1>
-    <span class="info-tip" tabindex="0" aria-label="SRS UC13, UC14, R3, R6, R12, R17, R19: Named tickets and holder cancellation">
-      <span class="info-tip-badge" aria-hidden="true">?</span>
-      <span class="info-tip-box" role="tooltip">
-        <span class="info-tip-ref">SRS · UC13 · UC14 · R3 · R6 · R12 · R17 · R19</span>
-        <span class="info-tip-text">View named tickets held in your name or paid by you (non-transferable, max 1 per person per event). Only the holder can cancel up to the event's cancellation window (default 48 h) for a 100% refund, returning the seat to inventory and reopening the sale if needed.</span>
-      </span>
-    </span>
+<div id="tickets-app" class="tickets-shell">
+  <div class="page-head">
+    <div>
+      <div class="title-with-tip">
+        <h1>My tickets</h1>
+        <span class="info-tip" tabindex="0" aria-label="SRS UC13, UC14, R3, R6, R12, R17, R19: Named tickets and holder cancellation">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · UC13 · UC14 · R3 · R6 · R12 · R17 · R19</span>
+            <span class="info-tip-text">View named tickets held in your name or paid by you (non-transferable, max 1 per person per event). Only the holder can cancel up to the event's cancellation window (default 48 h) for a 100% refund, returning the seat to inventory and reopening the sale if needed.</span>
+          </span>
+        </span>
+      </div>
+      <p class="soft">Your named concert passes, upcoming dates, and friends attending with you.</p>
+    </div>
+    <span id="tickets-counter" class="badge badge-accent" hidden></span>
   </div>
-  <div class="tabs">
-    <button data-role="holder" aria-pressed="true">In my name</button>
-    <button data-role="buyer" aria-pressed="false">Paid by me</button>
+
+  <div class="tickets-toolbar">
+    <div class="tabs">
+      <button type="button" data-role="holder" aria-pressed="true">In my name</button>
+      <button type="button" data-role="buyer" aria-pressed="false">Paid by me</button>
+    </div>
+    <div class="tickets-filters">
+      <select id="ticket-filter" aria-label="Filter tickets">
+        <option value="all">All tickets</option>
+        <option value="upcoming">Upcoming only</option>
+        <option value="active">Active (issued)</option>
+        <option value="cancelled">Cancelled</option>
+      </select>
+      <select id="ticket-sort" aria-label="Sort tickets">
+        <option value="soonest">Soonest concerts first</option>
+        <option value="latest">Latest concerts first</option>
+        <option value="name">Concert name (A–Z)</option>
+      </select>
+      <input id="ticket-search" class="search-input" type="search" placeholder="Search concert, city, friend...">
+    </div>
   </div>
-  <ul id="list" class="plain"></ul>
-  <p id="empty" class="soft" hidden>There are no tickets.</p>
-  <div class="actions"><button id="more" hidden>See more</button></div>
+
+  <ul id="list" class="plain tickets-list"></ul>
+  <p id="empty" class="soft center" hidden>There are no tickets.</p>
+  <div class="actions center"><button type="button" id="more" hidden>See more</button></div>
 </div>
 </main>
 </body>

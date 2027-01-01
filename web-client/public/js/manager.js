@@ -1,5 +1,5 @@
 import {
-  $, ApiError, callWithEvent, el, explain, formatDateTime, infoTip, money, notice, publicGet, retryNotice,
+  $, ApiError, callWithEvent, confirmDialog, el, explain, formatDateTime, infoTip, money, notice, publicGet, retryNotice,
   show, start, statusBadge,
 } from './core.js';
 
@@ -276,8 +276,15 @@ function renderEventCard(ev) {
   }
   if (ev.status === 'DRAFT' || ev.status === 'ON_SALE' || ev.status === 'PAUSED') {
     const cancel = el('button', { type: 'button', className: 'small btn-danger', textContent: 'Cancel event' });
-    cancel.onclick = () => {
-      if (!confirm(`Cancel "${ev.title}"? Every sold ticket will be refunded 100%.`)) return;
+    cancel.onclick = async () => {
+      const confirmed = await confirmDialog({
+        title: `Cancel "${ev.title}"?`,
+        message: 'Every sold ticket will be refunded 100%, active holds will be released, and the virtual queue will close.',
+        confirmText: 'Yes, cancel event',
+        cancelText: 'Keep event',
+        danger: true,
+      });
+      if (!confirmed) return;
       runAction(cancel, 'POST', `/v1/manager/events/${ev.id}/cancel`, null,
         `Cancellation accepted for "${ev.title}" (refunds processing).`);
     };

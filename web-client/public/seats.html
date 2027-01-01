@@ -11,48 +11,95 @@
 </head>
 <body>
 <header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">My tickets</a><span id="who" class="soft"></span></header>
-<main>
+<main class="seats-page">
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-<h1 id="event"></h1>
-<p id="inactive" hidden>Hold your seats before <strong id="timer"></strong> or you will lose your turn.</p>
+<div class="seats-head">
+  <h1 id="event"></h1>
+  <p id="inactive" class="seats-turn-timer" hidden>Hold your seats before <strong id="timer"></strong> or you will lose your turn.</p>
+</div>
+
 <div class="seats">
-  <section class="card">
-    <div id="venue" class="venue-box"></div>
-    <p class="soft small-print">The darker a section, the fewer seats are left. Tap one, or choose it below, to see its seats.</p>
-    <div id="zones" class="tabs"></div>
-    <p id="zone-info" class="zone-info" role="status">Choose a section to see its seats.</p>
-    <div id="zone-map" hidden>
-    <div class="map"><div id="stage" class="stage">STAGE</div><div id="rows" class="plan"></div></div>
-    <p class="legend">
-      <span><i class="swatch free" aria-hidden="true">12</i>Available: you can choose it</span>
-      <span><i class="swatch chosen" aria-hidden="true">12</i>Your selection</span>
-      <span><i class="swatch taken" aria-hidden="true">×</i>Taken: cannot be chosen</span>
-    </p>
-    <p class="soft">Taken seats are updated every few seconds. Holding confirms that yours are still free.</p>
-    </div>
-  </section>
-  <aside class="card">
-    <div class="title-with-tip">
-      <h2>Your selection (<span id="count">0/6</span>)</h2>
-      <span class="info-tip info-tip--right" tabindex="0" aria-label="SRS UC09, UC10, R3, R4, R6, R7, R9, R10: Seat selection and friend assignment rules">
-        <span class="info-tip-badge" aria-hidden="true">?</span>
-        <span class="info-tip-box" role="tooltip">
-          <span class="info-tip-ref">SRS · UC09 · UC10 · R3 · R4 · R6 · R7 · R9 · R10</span>
-          <span class="info-tip-text">Hold 1 to 6 contiguous seats in the same row (all-or-nothing) for 10 minutes. Each seat must be assigned to yourself or a friend of at least 24 hours (max 1 ticket per person per event). Max 3 failed attempts per turn.</span>
+  <!-- Left column: Zoomed section seat map (top) + Collapsible Sections & prices (bottom) -->
+  <div class="seats-col seats-col-left">
+    <section class="card map-panel zoom-panel">
+      <div class="panel-head">
+        <h2>Section seat map</h2>
+        <span id="zone-price-pill" class="badge badge-accent" hidden></span>
+      </div>
+      <p id="zone-info" class="zone-info" role="status">Choose a section on the map or below to see its seats.</p>
+      <div id="zone-placeholder" class="zone-placeholder">
+        <p class="soft">Select any section on the venue overview to zoom in and pick 1 to 6 adjacent seats.</p>
+      </div>
+      <div id="zone-map" hidden>
+        <div class="map"><div id="stage" class="stage">STAGE</div><div id="rows" class="plan"></div></div>
+        <p class="legend">
+          <span><i class="swatch free" aria-hidden="true">12</i>Available</span>
+          <span><i class="swatch chosen" aria-hidden="true">12</i>Selected</span>
+          <span><i class="swatch taken" aria-hidden="true">×</i>Taken</span>
+        </p>
+        <p class="soft small-print">Taken seats refresh every few seconds. Holding confirms availability.</p>
+      </div>
+    </section>
+
+    <section class="card sections-panel">
+      <button type="button" id="toggle-sections" class="sections-toggle" aria-expanded="true" aria-controls="sections-body">
+        <span class="sections-toggle-title">
+          <strong>Sections &amp; prices</strong>
+          <span id="sections-count" class="badge badge-soft"></span>
         </span>
-      </span>
+        <span id="sections-toggle-label" class="sections-toggle-label">Hide &#9652;</span>
+      </button>
+      <div id="sections-body" class="sections-body">
+        <div id="zone-filters" class="zone-filters" role="group" aria-label="Filter sections by tier" hidden></div>
+        <div id="zones" class="zones-directory"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Right column: Full venue overview map -->
+  <div class="seats-col seats-col-right">
+    <section class="card map-panel overview-panel">
+      <div class="panel-head">
+        <h2>Venue overview</h2>
+        <span class="soft panel-hint">Click a zone to zoom in</span>
+      </div>
+      <div id="venue" class="venue-box"></div>
+      <p class="soft small-print">Darker sections have fewer seats left.</p>
+    </section>
+  </div>
+</div>
+
+<!-- Fixed bottom-right floating checkout dock with upward expandable seat summary -->
+<aside class="checkout-dock" aria-label="Selected seats and checkout">
+  <div id="dock-drawer" class="checkout-dock-drawer" hidden>
+    <div class="dock-drawer-head">
+      <div class="title-with-tip">
+        <h2>Selected seats</h2>
+        <span class="info-tip info-tip--up info-tip--right" tabindex="0" aria-label="SRS UC09, UC10, R3, R4, R6, R7, R9, R10: Seat selection and friend assignment rules">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · UC09 · UC10 · R3 · R4 · R6 · R7 · R9 · R10</span>
+            <span class="info-tip-text">Hold 1 to 6 contiguous seats in the same row (all-or-nothing) for 10 minutes. Each seat must be assigned to yourself or a friend of at least 24 hours (max 1 ticket per person per event). Max 3 failed attempts per turn.</span>
+          </span>
+        </span>
+      </div>
+      <span class="soft dock-attempts">Attempts left: <strong id="attempts">3</strong>/3</span>
     </div>
     <p id="people-info" class="people-info" role="status" aria-live="polite" hidden></p>
     <p id="empty" class="soft">Choose 1 to 6 adjacent seats in a row.</p>
-    <ul id="list" class="plain"></ul>
-    <p class="total"><span>Total</span><span id="total"></span></p>
-    <p class="soft">Attempts left: <span id="attempts"></span> of 3</p>
-    <div class="actions">
-      <button id="hold" class="primary" disabled>Hold seats</button>
-      <button id="leave">Leave</button>
-    </div>
-  </aside>
-</div>
+    <ul id="list" class="plain dock-list"></ul>
+  </div>
+
+  <div class="checkout-dock-bar">
+    <button type="button" id="toggle-dock" class="dock-toggle" aria-expanded="false" aria-controls="dock-drawer" title="Show or hide selected seats">
+      <span id="count" class="dock-count">0/6</span>
+      <span id="dock-summary" class="dock-summary">Select seats</span>
+      <span id="total" class="dock-total">$0</span>
+      <span id="dock-chevron" class="dock-chevron" aria-hidden="true">&#9652;</span>
+    </button>
+    <button type="button" id="hold" class="primary dock-pay" disabled>Hold &amp; Pay</button>
+  </div>
+</aside>
 </main>
 </body>
 </html>
