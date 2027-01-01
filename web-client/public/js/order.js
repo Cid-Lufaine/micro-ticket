@@ -29,6 +29,7 @@ try {
     const order = await persist(read);
     notice('');
     if (order.status === 'PAID') { // the only state shown as a success
+      save({ entryId: null, pass: null, deadPass: null, attemptsLeft: null });
       panel('paid');
       $('summary').textContent = `${order.ticket_ids.length} ticket(s) for ${money(order.total)}.`;
       break;

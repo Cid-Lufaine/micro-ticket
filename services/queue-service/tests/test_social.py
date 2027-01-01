@@ -26,9 +26,16 @@ class Bus:
         since = datetime.now(UTC) - timedelta(days=days)
         return await self.send(f"friendship.{kind}", at=at, user_id=a, friend_id=b, since=z(since))
 
-    async def ticket(self, holder, payer, seat="Z1-R01-S01"):
-        return await self.send("ticket.issued", event_id=self.q.event, ticket_id=str(uuid.uuid4()),
-                               holder_id=holder, payer_id=payer, seat_id=seat)
+    async def ticket(self, holder, payer, seat="Z1-R01-S01", ticket_id=None):
+        tid = ticket_id or str(uuid.uuid4())
+        await self.send("ticket.issued", event_id=self.q.event, ticket_id=tid,
+                        holder_id=holder, payer_id=payer, seat_id=seat)
+        return tid
+
+    async def cancel_ticket(self, holder, payer, ticket_id, seat="Z1-R01-S01"):
+        return await self.send("ticket.cancelled", event_id=self.q.event, ticket_id=ticket_id,
+                               holder_id=holder, payer_id=payer, seat_id=seat,
+                               reason="HOLDER_CANCELLED", refund_amount_minor=1000, currency="MXN")
 
 
 async def view(q, user, entry):
@@ -129,3 +136,26 @@ async def test_buyer_leaves_queue_on_paid_and_cannot_rejoin(make):
         # Ana cannot re-enter the queue and waste a slot after buying
         rejoin = await http.post(url, headers=auth(ana))
         assert rejoin.status_code == 409 and rejoin.json()["code"] == "already_has_ticket"
+
+
+async def test_buyer_can_rejoin_queue_after_cancelling_all_tickets(make):
+    q = make(admission_cap_active_passes=2)
+    bus = Bus(q)
+    await q.selling()
+    ana, bruno = str(uuid.uuid4()), str(uuid.uuid4())
+    url = f"/v1/queues/{q.event}/entries"
+    async with client(q.store) as http:
+        a = (await http.post(url, headers=auth(ana))).json()
+        await q.hold(ana, a["admission_pass"], "closed", "PAID", 1)
+        t_ana = await bus.ticket(ana, ana, "Z1-R01-S01")
+        t_bruno = await bus.ticket(bruno, ana, "Z1-R01-S02")
+
+        # While both or even 1 ticket remains active, Ana cannot rejoin.
+        assert (await http.post(url, headers=auth(ana))).status_code == 409
+        await bus.cancel_ticket(bruno, ana, t_bruno, "Z1-R01-S02")
+        assert (await http.post(url, headers=auth(ana))).status_code == 409
+
+        # Once Ana cancels her remaining ticket too, she can re-enter the queue!
+        await bus.cancel_ticket(ana, ana, t_ana, "Z1-R01-S01")
+        rejoin = await http.post(url, headers=auth(ana))
+        assert rejoin.status_code == 202 and rejoin.json()["status"] == "ADMITTED"

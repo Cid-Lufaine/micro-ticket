@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 import jwt
 from fastapi import APIRouter, Depends, FastAPI, Header, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from ticketguard_common.auth import require_service_scope
 from ticketguard_common.errors import ProblemError
@@ -13,8 +13,23 @@ from ticketguard_common.errors import ProblemError
 from .accounts import AccountService
 from .tokens import Signer
 
+def _check_password(value: str) -> str:
+    if (
+        len(value) < 10
+        or not any(c.isupper() for c in value)
+        or not any(c.isdigit() for c in value)
+        or not any(not c.isalnum() and not c.isspace() for c in value)
+    ):
+        raise ValueError(
+            "Password must be at least 10 characters and include at least "
+            "1 uppercase letter, 1 number, and 1 special character."
+        )
+    return value
+
+
 Email = Annotated[str, Field(min_length=3, max_length=254, pattern=r"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$")]
-Password = Annotated[str, Field(min_length=8, max_length=128)]  # NIST 800-63B: length, no composition rules
+Password = Annotated[str, Field(min_length=10, max_length=128), AfterValidator(_check_password)]
+SeedPassword = Annotated[str, Field(min_length=8, max_length=128)]
 Secret = Annotated[str, Field(min_length=16, max_length=128)]
 NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 
@@ -47,7 +62,9 @@ class PasswordChange(BaseModel):
     password: Password
 
 
-class SeedAccount(Credentials):
+class SeedAccount(BaseModel):
+    email: Email
+    password: SeedPassword
     role: Literal["user", "artist", "manager"] = "user"
     verified: bool = True
 

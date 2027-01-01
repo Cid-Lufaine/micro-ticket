@@ -27,10 +27,11 @@
   <form id="form" class="stack">
     <div>
       <label for="password">New password</label>
-      <input id="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+      <input id="password" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
       <p class="field-hint">Minimum 10 characters, at least 1 uppercase letter, 1 number, and 1 special character.</p>
+      <ul id="pw-rules" class="plain pw-rules" aria-live="polite"></ul>
     </div>
-    <div><label for="confirm">Repeat it</label><input id="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
+    <div><label for="confirm">Repeat it</label><input id="confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="128"></div>
     <div class="actions"><button class="primary" id="submit">Save</button></div>
   </form>
   <div class="links"><a href="/forgot.html">Ask for another link</a></div>

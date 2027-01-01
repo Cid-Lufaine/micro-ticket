@@ -59,6 +59,13 @@ async def cancel_tickets(session: AsyncSession, ids: Sequence[uuid.UUID], reason
         "AS t(order_id, holder_id) WHERE o.id = t.order_id AND c.reservation_id = o.reservation_id "
         "AND c.user_id = t.holder_id"),
         {"orders": [t.order_id for t in cancelled], "holders": [t.holder_id for t in cancelled]})
+    # If every ticket in an order is now cancelled, release the buyer's I3 lock so they can re-queue and buy again.
+    await session.execute(text(
+        "UPDATE reservations r SET active_buyer = false FROM orders o "
+        "WHERE o.id = ANY(CAST(:orders AS uuid[])) AND r.id = o.reservation_id "
+        "AND r.status = 'CONFIRMED' AND r.active_buyer "
+        "AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.order_id = o.id AND t.status = 'ISSUED')"),
+        {"orders": list({t.order_id for t in cancelled})})
     await session.execute(text("INSERT INTO availability_changes (event_id, zone_id) VALUES (:e, :z)"),
                           [{"e": e, "z": z} for e, z in {tuple(r) for r in freed}])
     for t in cancelled:

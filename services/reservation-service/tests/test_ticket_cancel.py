@@ -77,3 +77,25 @@ async def test_simultaneous_cancels_free_the_seat_once(make, psp):
     got = await asyncio.gather(*(cancel(e, payer, tickets[payer][0]) for _ in range(10)))
     assert {r.status_code for r in got} == {200}
     assert len(await e.outbox("ticket.cancelled")) == 1
+
+
+async def test_buyer_who_cancels_all_tickets_can_buy_again(make, psp):
+    e, payer, people, _, tickets = await paid(make, psp, seats=S[:2], friends=1)
+    friend = next(p for p in people if p != payer)
+    # While any ticket is active, buyer cannot make a second purchase.
+    r = await next(e._next).get(f"/v1/beneficiaries/{e.id}", headers=e.headers(payer))
+    assert r.json()["can_buy"] is False
+
+    # Cancelling only the friend's ticket still leaves payer's ticket active: still blocked.
+    assert (await cancel(e, friend, tickets[friend][0])).status_code == 200
+    r = await next(e._next).get(f"/v1/beneficiaries/{e.id}", headers=e.headers(payer))
+    assert r.json()["can_buy"] is False
+
+    # Cancelling payer's own ticket too: 0 active tickets remain -> payer can hold and buy again!
+    assert (await cancel(e, payer, tickets[payer][0])).status_code == 200
+    r = await next(e._next).get(f"/v1/beneficiaries/{e.id}", headers=e.headers(payer))
+    assert r.json()["can_buy"] is True
+    new_pass = await e.admit(payer)
+    again = await e.hold(payer, new_pass, S[2:3], [payer])
+    assert again.status_code == 201, again.text
+    assert (await e.pay(payer, again.json()["id"])).status_code == 200

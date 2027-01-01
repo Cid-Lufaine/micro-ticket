@@ -1,7 +1,8 @@
 import { $, authRequest, go, login, renderHeader } from './core.js';
-import { nextPage, onSubmit, samePasswords } from './forms.js';
+import { nextPage, onSubmit, samePasswords, watchPasswordRules } from './forms.js';
 
 renderHeader();
+watchPasswordRules();
 onSubmit(async () => {
   if (!samePasswords()) return;
   const email = $('email').value;

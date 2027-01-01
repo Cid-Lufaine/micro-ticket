@@ -1,5 +1,6 @@
 import {
-  $, ApiError, confirmDialog, el, explain, loadEvent, notice, persist, personName, seatLabel, serverNow, show, start,
+  $, ApiError, confirmDialog, el, explain, loadEvent, notice, persist, personName, save, seatLabel, serverNow, session,
+  show, start,
 } from './core.js';
 
 const STATUS = { ISSUED: 'Issued', CANCELLED: 'Cancelled' };
@@ -120,6 +121,7 @@ if (ctx.user.role !== 'user') {
       button.disabled = true;
       try {
         const { data } = await ctx.api('POST', `/v1/tickets/${t.id}/cancel`, { eventId: t.event_id });
+        if (session.eventId === t.event_id) save({ entryId: null, pass: null, deadPass: null, attemptsLeft: null });
         const idx = rawTickets.findIndex((item) => item.id === t.id);
         if (idx >= 0) rawTickets[idx] = data;
         button.closest('.ticket').replaceWith(card(data));

@@ -145,7 +145,7 @@ class HoldService:
             "created_at, expires_at) VALUES (:id, :e, :u, :p, 'ACTIVE', :total, "
             "clock_timestamp(), least(clock_timestamp() + :duration, "  # R16: no hold outlives the start
             "(SELECT starts_at FROM events WHERE event_id = :e))) "
-            "ON CONFLICT (event_id, buyer_id) WHERE status IN ('ACTIVE','PAYING','CONFIRMED') "
+            "ON CONFLICT (event_id, buyer_id) WHERE status IN ('ACTIVE','PAYING','CONFIRMED') AND active_buyer "
             "DO NOTHING RETURNING id, event_id, created_at, expires_at), "
             "c AS (INSERT INTO claims (event_id, user_id, reservation_id) "
             "SELECT r.event_id, u, r.id FROM r, unnest(CAST(:users AS uuid[])) AS u ORDER BY u "
@@ -194,7 +194,7 @@ class HoldService:
     async def _existing(self, session, buyer, event) -> tuple[int, dict]:
         found = await self._fetch(
             session, "r.event_id = :e AND r.buyer_id = :u "
-            "AND r.status IN ('ACTIVE','PAYING','CONFIRMED')", {"e": event, "u": buyer})
+            "AND r.status IN ('ACTIVE','PAYING','CONFIRMED') AND r.active_buyer", {"e": event, "u": buyer})
         if not found:  # it ended between the two queries (with another pass)
             raise service_unavailable()
         if found[0]["status"] == "CONFIRMED":

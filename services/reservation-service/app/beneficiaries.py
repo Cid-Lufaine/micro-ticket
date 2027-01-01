@@ -32,10 +32,10 @@ class BeneficiaryService:
             seated = set((await session.execute(text(
                 "SELECT user_id FROM claims WHERE event_id = :e AND user_id = ANY(:people)"),
                 {"e": event_id, "people": people})).scalars())
-            # I3: one purchase per account and event; once confirmed they can no longer hold.
+            # I3: one active purchase per account and event; unlocked again if all tickets are cancelled.
             bought = (await session.execute(text(
                 "SELECT EXISTS (SELECT 1 FROM reservations WHERE event_id = :e AND buyer_id = :u "
-                "AND status = 'CONFIRMED')"), {"e": event_id, "u": me})).scalar()
+                "AND status = 'CONFIRMED' AND active_buyer)"), {"e": event_id, "u": me})).scalar()
 
         def person(user_id: uuid.UUID, since=None) -> dict:
             reason = None

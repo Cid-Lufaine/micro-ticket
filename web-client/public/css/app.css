@@ -425,35 +425,73 @@ form.stack { display: flex; flex-direction: column; gap: 14px; }
 .links a { color: var(--blue); text-decoration: none; font-weight: 600; }
 .links a:hover { text-decoration: underline; }
 
-/* ── Auth Switcher & Demo Accounts (P4 style) ─────────────────────────────── */
+/* ── Auth Layout, Password Rules & Demo Accounts ──────────────────────────── */
 
-.auth-header { margin-bottom: 16px; }
-.auth-header p { margin: 4px 0 0; font-size: 0.9rem; }
+.auth-header { margin-bottom: 20px; }
+.auth-header p { margin: 5px 0 0; font-size: 0.9rem; }
 
-.auth-switcher {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+.label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.label-row label { margin-bottom: 0; }
+
+.label-link {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--blue);
+  text-decoration: none;
+}
+.label-link:hover { text-decoration: underline; }
+
+.auth-footer {
+  margin: 18px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-size: 0.88rem;
+}
+.auth-footer a {
+  color: var(--blue);
+  font-weight: 700;
+  text-decoration: none;
+}
+.auth-footer a:hover { text-decoration: underline; }
+
+.pw-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pw-rule {
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
   background: var(--surface-2);
   border: 1px solid var(--border);
-  padding: 4px;
-  border-radius: 9px;
-  margin-bottom: 18px;
+  transition: all 0.15s ease;
 }
-
-.auth-tab {
-  display: block;
-  text-align: center;
-  text-decoration: none;
-  color: var(--muted);
-  padding: 8px 6px;
-  border-radius: 6px;
-  font-weight: 600;
-  font-size: 0.82rem;
-  transition: all 0.15s;
+.pw-rule::before {
+  content: '○';
+  font-size: 0.7rem;
 }
-.auth-tab:hover { color: var(--text); }
-.auth-tab.active { background: var(--blue); color: #ffffff; }
+.pw-rule.met {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+}
+.pw-rule.met::before {
+  content: '✓';
+}
 
 .demo-accounts {
   margin-top: 20px;
@@ -1233,8 +1271,24 @@ tbody tr:hover { background: var(--surface-2); }
 
 .card-row-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.25fr 0.75fr;
   gap: 12px;
+}
+
+.expiry-selects {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 8px;
+}
+
+.card-digits-count {
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.card-digits-count.complete {
+  color: var(--ok);
 }
 
 /* ── My Tickets (Pass Cards, Filters & Companion Initials Avatars) ────────── */

@@ -16,7 +16,7 @@
 <section class="narrow auth-card card">
   <div class="auth-header">
     <div class="title-with-tip">
-      <h1>Sign in to TicketGuard</h1>
+      <h1>Sign in</h1>
       <span class="info-tip" tabindex="0" aria-label="SRS UC05, R2, R17: Authentication tokens and role separation">
         <span class="info-tip-badge" aria-hidden="true">?</span>
         <span class="info-tip-box" role="tooltip">
@@ -25,18 +25,23 @@
         </span>
       </span>
     </div>
-    <p class="soft">Access your concerts, virtual queue, friends list, or event console.</p>
-  </div>
-  <div class="auth-switcher" role="tablist">
-    <a class="auth-tab active" href="/login.html">Log in</a>
-    <a class="auth-tab" href="/register.html">Create account</a>
-    <a class="auth-tab" href="/forgot.html">Reset password</a>
+    <p class="soft">Access your concerts, virtual queue, tickets, or event console.</p>
   </div>
   <form id="form" class="stack">
-    <div><label for="email">Email address</label><input id="email" type="email" autocomplete="username" placeholder="name@ticketguard.test" required maxlength="254"></div>
-    <div><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="••••••••" required maxlength="128"></div>
+    <div>
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="username" placeholder="name@ticketguard.test" required maxlength="254">
+    </div>
+    <div>
+      <div class="label-row">
+        <label for="password">Password</label>
+        <a class="label-link" href="/forgot.html">Forgot password?</a>
+      </div>
+      <input id="password" type="password" autocomplete="current-password" placeholder="••••••••••" required maxlength="128">
+    </div>
     <div class="actions"><button class="primary btn-block" id="submit">Log in</button></div>
   </form>
+  <p class="auth-footer soft">Don't have an account? <a href="/register.html">Create account</a></p>
   <details class="demo-accounts">
     <summary>Demo accounts available</summary>
     <p class="soft">Shared demo password: <code>TicketGuard2026</code></p>

@@ -29,7 +29,7 @@ SELECT 'I2 claims do not match the live reservations', coalesce(c.event_id, l.ev
     WHERE c.user_id IS NULL OR l.id IS NULL
 UNION ALL
 SELECT 'I3 buyer with more than one live reservation', event_id, buyer_id::text
-    FROM reservations WHERE status IN ('ACTIVE','PAYING','CONFIRMED')
+    FROM reservations WHERE status IN ('ACTIVE','PAYING','CONFIRMED') AND active_buyer
     GROUP BY 2, 3 HAVING count(*) > 1
 UNION ALL
 SELECT 'R7 more than 6 seats in a reservation', event_id, id::text

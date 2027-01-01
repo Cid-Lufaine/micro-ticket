@@ -578,6 +578,95 @@ function tile(label, value) {
     typeof value === 'string' ? el('strong', { textContent: value }) : el('strong', {}, value));
 }
 
+const CUSTOM_DESCRIPTIONS = [
+  [/queen/i, 'A stadium-scale celebration of iconic rock anthems, soaring harmonies, and electrifying guitar solos performed live under full arena production.'],
+  [/daft punk/i, 'An immersive audiovisual electronic showcase featuring signature vocoder hooks, pulsing French house grooves, and synchronized pyramid laser staging.'],
+  [/caf[eé]\s+tacvba/i, 'A genre-bending symphonic journey blending Mexican alternative rock, folkloric rhythms, and orchestral arrangements in an unforgettable live set.'],
+  [/arctic monkeys/i, 'Razor-sharp indie rock riffs, atmospheric midnight ballads, and high-energy crowd singalongs spanning their acclaimed discography.'],
+  [/taylor swift/i, 'A multi-era pop spectacle packed with chart-topping hits, theatrical choreography, and dazzling stadium lighting from opening note to encore.'],
+  [/coldplay/i, 'An uplifting stadium experience lit by glowing wristbands, soaring anthemic choruses, and vibrant pyrotechnics beneath the night sky.'],
+  [/miles davis/i, 'An intimate evening honoring timeless modal jazz, warm brass improvisation, and soulful acoustic acoustics in a premier concert hall.'],
+  [/hans zimmer/i, 'Cinema\'s most iconic film scores brought to life by a powerhouse live orchestra, thunderous percussion, and immersive surround acoustics.'],
+  [/world tour/i, 'A flagship international stadium pop production bringing chart-topping hits, choreographed visuals, and massive arena sound to the main stage.'],
+  [/latin legends/i, 'An explosive open-air fiesta celebrating the biggest Latin classics and contemporary rhythms with live percussion, horns, and stadium energy.'],
+  [/northern rock/i, 'A high-voltage stadium rock showcase uniting roaring guitars, thunderous drums, and non-stop anthems built for a packed arena crowd.'],
+  [/rock night/i, 'An electric night of live rock featuring crisp acoustics, driving guitar riffs, and an up-close auditorium atmosphere.'],
+  [/indie festival/i, 'A curated live indie showcase spotlighting atmospheric guitars, vintage synths, and standout songwriting in a vibrant arena setting.'],
+  [/symphony/i, 'A grand classical performance showcasing lush strings, resonant brass, and timeless orchestral masterworks in refined concert acoustics.'],
+];
+
+const GENRE_BLURBS = {
+  rock: 'High-energy live rock production with arena-grade sound and full-stage lighting.',
+  pop: 'A vibrant pop concert packed with hit singles, choreography, and spectacular visuals.',
+  electronic: 'Immersive electronic beats, precision sound design, and synchronized laser visuals.',
+  indie: 'Atmospheric live indie performance showcasing guitar textures and intimate crowd energy.',
+  jazz: 'Warm, expressive jazz and soul improvisation performed live with rich hall acoustics.',
+  acoustic: 'An intimate unplugged acoustic session focused on pure vocals and live musicianship.',
+  classical: 'A refined orchestral concert celebrating timeless classical repertoire in concert-hall acoustics.',
+  latin: 'A high-spirit Latin music celebration brimming with rhythm, brass, and nonstop dancing.',
+  other: 'A premier live music event with curated staging and crisp venue acoustics.',
+};
+
+function eventDescription(e, event, tierCount) {
+  if (e.description) return e.description;
+  const hit = CUSTOM_DESCRIPTIONS.find(([rx]) => rx.test(e.title));
+  const lead = hit ? hit[1] : (GENRE_BLURBS[e.genre] || GENRE_BLURBS.other);
+  const shapeLabel = SHAPES[e.venue.shape] || e.venue.shape;
+  return `${lead} Hosted at ${e.venue.name} (${shapeLabel}) in ${e.venue.city} with ${event.capacity.toLocaleString('en')} seats across ${tierCount} ${tierCount === 1 ? 'price tier' : 'price tiers'}.`;
+}
+
+/** Summarizes consecutive coded sections like A01..A06, A13..A18 cleanly. */
+function summarizeZoneNames(zones) {
+  const names = zones.map((z) => z.name);
+  if (names.length <= 3) return names.join(', ');
+  const parsed = names.map((n) => {
+    const m = /^Section\s+([A-Z])(\d+)$/i.exec(n);
+    return m ? { prefix: m[1].toUpperCase(), num: Number(m[2]), raw: `${m[1].toUpperCase()}${m[2]}` } : null;
+  });
+  if (parsed.every(Boolean)) {
+    const ranges = [];
+    let i = 0;
+    while (i < parsed.length) {
+      let j = i;
+      while (j + 1 < parsed.length
+        && parsed[j + 1].prefix === parsed[i].prefix
+        && parsed[j + 1].num === parsed[j].num + 1) {
+        j += 1;
+      }
+      ranges.push(i === j ? parsed[i].raw : `${parsed[i].raw}–${parsed[j].raw}`);
+      i = j + 1;
+    }
+    return `Sections ${ranges.join(', ')}`;
+  }
+  return `${names.slice(0, 3).join(', ')} +${names.length - 3} more`;
+}
+
+function groupByPrice(zones, leftMap) {
+  const map = new Map();
+  zones.forEach((z, idx) => {
+    const key = z.price ? `${z.price.currency}:${z.price.amount_minor}` : 'none';
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        price: z.price,
+        amount: z.price ? z.price.amount_minor : -1,
+        zones: [],
+        seats: 0,
+        available: 0,
+        hasAvail: false,
+      });
+    }
+    const g = map.get(key);
+    g.zones.push({ ...z, index: idx });
+    g.seats += z.seat_count || 0;
+    if (leftMap.has(z.zone_id)) {
+      g.available += leftMap.get(z.zone_id);
+      g.hasAvail = true;
+    }
+  });
+  return [...map.values()].sort((a, b) => b.amount - a.amount);
+}
+
 async function detail(id) {
   const box = $('detail-card');
   box.replaceChildren(el('p', { className: 'soft', textContent: 'Loading…' }));
@@ -615,24 +704,21 @@ async function detail(id) {
   box.style.setProperty('--genre', colour);
 
   const shares = occupancy(event.zones, availability);
-  const rows = new Map();
-  const table = el('table', { className: 'prices' },
-    el('thead', {}, el('tr', {}, el('th', { textContent: 'Zone' }), el('th', { className: 'num', textContent: 'Seats' }),
-      el('th', { className: 'num', textContent: 'Available' }), el('th', { className: 'num', textContent: 'Price' }))),
-    el('tbody', {}, ...e.zones.map((z) => {
-      const row = el('tr', {}, el('td', { textContent: z.name }),
-        el('td', { className: 'num', textContent: z.seat_count.toLocaleString('en') }),
-        el('td', { className: 'num', textContent: left.has(z.zone_id) ? left.get(z.zone_id).toLocaleString('en') : '—' }),
-        el('td', { className: 'num', textContent: z.price ? money(z.price) : '—' }));
-      rows.set(z.zone_id, row);
-      return row;
-    })));
-  const picked = el('p', { className: 'zone-info', textContent: 'Choose a zone to see its seats.' });
+  const priceGroups = groupByPrice(e.zones, left);
+  const zoneChips = new Map();
+  const groupCards = new Map();
+  const picked = el('p', { className: 'zone-info', textContent: 'Choose a zone on the map or a price tier to preview its seats.' });
   let chosen = -1;
-  const plan = overview(event, async (i) => {
+
+  async function selectZoneOnPreview(i) {
     const zone = event.zones[i];
+    if (!zone) return;
     chosen = i;
-    for (const [zoneId, row] of rows) row.classList.toggle('on', zoneId === zone.zone_id);
+    for (const [zoneId, chip] of zoneChips) chip.classList.toggle('on', zoneId === zone.zone_id);
+    for (const [gKey, cardEl] of groupCards) {
+      const match = gKey === (zone.price ? `${zone.price.currency}:${zone.price.amount_minor}` : 'none');
+      cardEl.classList.toggle('on', match);
+    }
     picked.textContent = `${zone.name} · ${takenText(shares.get(zone.zone_id))} · ${money(zone.price)}`;
     plan.select(i);
     try {
@@ -641,8 +727,56 @@ async function detail(id) {
     } catch (err) {
       if (!(err instanceof ApiError)) throw err; // indicative only: the plan stays as it was
     }
-  });
+  }
+
+  const plan = overview(event, (i) => selectZoneOnPreview(i));
   plan.fill(shares);
+
+  const priceList = el('div', { className: 'price-tiers' }, ...priceGroups.map((g) => {
+    const pct = g.hasAvail && g.seats > 0
+      ? Math.min(100, Math.round(((g.seats - g.available) / g.seats) * 100))
+      : 0;
+    const availCopy = g.hasAvail
+      ? `${g.available.toLocaleString('en')} of ${g.seats.toLocaleString('en')} available`
+      : `${g.seats.toLocaleString('en')} seats`;
+
+    const chipRow = el('div', { className: 'tier-zone-chips' }, ...g.zones.map((z) => {
+      const shortName = e.zones.length > 8 ? z.name.replace(/^Section\s+/i, '') : z.name;
+      const zAvail = left.has(z.zone_id) ? `${left.get(z.zone_id).toLocaleString('en')} left` : '';
+      const chip = el('button', {
+        type: 'button',
+        className: 'tier-zone-chip',
+        title: `${z.name}${zAvail ? ` · ${zAvail}` : ''}`,
+      },
+      el('strong', { textContent: shortName }),
+      zAvail ? el('span', { textContent: zAvail }) : '');
+      chip.onclick = () => selectZoneOnPreview(z.index);
+      zoneChips.set(z.zone_id, chip);
+      return chip;
+    }));
+
+    const zonesBlock = g.zones.length > 1
+      ? el('details', { className: 'tier-zones-details' },
+        el('summary', { className: 'tier-zones-toggle' },
+          el('span', { textContent: `View ${g.zones.length} sections` }),
+          el('span', { className: 'tier-zones-chevron', ariaHidden: 'true', textContent: '\u25BE' })),
+        chipRow)
+      : chipRow;
+
+    const tierCard = el('div', { className: 'price-tier-card' },
+      el('div', { className: 'price-tier-head' },
+        el('div', {},
+          el('strong', { className: 'price-tier-amount', textContent: g.price ? money(g.price) : '—' }),
+          el('span', { className: 'price-tier-summary', textContent: summarizeZoneNames(g.zones) })),
+        el('div', { className: 'price-tier-stats' },
+          el('span', { className: 'badge badge-soft', textContent: `${g.zones.length} ${g.zones.length === 1 ? 'section' : 'sections'}` }),
+          el('span', { className: 'soft price-tier-avail', textContent: availCopy }))),
+      g.hasAvail ? meterBar(pct) : '',
+      zonesBlock);
+
+    groupCards.set(g.key, tierCard);
+    return tierCard;
+  }));
 
   const heroBanner = el('div', { className: 'detail-hero' },
     artworkImg(e, { eager: true, className: 'detail-hero-img' }),
@@ -655,6 +789,10 @@ async function detail(id) {
       el('h1', { textContent: e.title }),
       el('p', { className: 'detail-hero-sub', textContent: `${e.venue.city} · ${e.venue.name} · ${longDate.format(Date.parse(e.starts_at))}` })));
 
+  const aboutBox = el('div', { className: 'detail-about' },
+    el('h2', { textContent: 'About this concert' }),
+    el('p', { textContent: eventDescription(e, event, priceGroups.length) }));
+
   box.replaceChildren(
     heroBanner,
     el('div', { className: 'detail-inner' },
@@ -665,20 +803,21 @@ async function detail(id) {
         tile('Queue', dateTime.format(queueOpensAt(e)))),
       s.buy ? el('div', { className: 'actions' }, joinButton(e), queueNote(e)) : '',
       el('div', { className: 'detail-body' },
-        el('div', {},
+        el('div', { className: 'detail-left' },
+          aboutBox,
           el('div', { className: 'title-with-tip' },
-            el('h2', { textContent: 'Prices' }),
+            el('h2', { textContent: 'Prices by tier' }),
             infoTip('UC02 · R1 · R14 · R19',
-              'Public indicative availability refreshed every few seconds. Ticket prices are locked at hold time and can only change while an event is DRAFT or PAUSED. Once every seat is sold, the sale closes automatically.')),
-          table,
+              'Public indicative availability grouped by seat price. Ticket prices are locked at hold time and can only change while an event is DRAFT or PAUSED. Once every seat is sold, the sale closes automatically.')),
+          priceList,
           el('p', { className: 'soft note', textContent: !availability?.zones.length
             ? 'Availability is not available right now.' : availability.stale
             ? `Approximate availability, last updated ${dateTime.format(Date.parse(availability.as_of))}.` : 'Availability is indicative and updated every few seconds.' })),
-        el('div', { className: 'preview' },
+        el('div', { className: 'preview preview-sticky' },
           el('div', { className: 'title-with-tip' },
             el('h2', { textContent: 'Venue plan' }),
             infoTip('UC02 · R7',
-              'Darker zones have fewer remaining seats. Select any section to inspect individual seats before entering the queue; up to 6 contiguous seats in one row can be held per purchase.', 'right')),
+              'Darker zones have fewer remaining seats. Select any section on the map or inside a price tier to preview individual seats; up to 6 contiguous seats in one row can be held per purchase.', 'right')),
           plan.node,
           occupancyLegend(), picked)),
       el('div', { className: 'policy' },
