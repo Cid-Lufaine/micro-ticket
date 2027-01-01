@@ -28,11 +28,11 @@ the others**; the split below follows the folders of `work-plan.md` §4 and has 
 
 | # | What to do | What to say | What is seen |
 |---|---|---|---|
-| 1 | Without logging in, open an event | Browsing needs no account and does not depend on reservation | Prices, plan and free seats |
+| 1 | Without logging in, show the home page and open an event | Browsing needs no account and does not depend on reservation | Featured concerts and ranking by demand; then prices, plan and free seats |
 | 2 | Ana and Bruno join the queue before the sale opens; reload Ana's page | One place per person; reloading does not lose it | Positions 1 and 2, the same after reloading |
-| 3 | The sale opens. Ana chooses 2 seats, one for herself and one for Bruno | Tickets are named; only friends of more than 24 h can be chosen | Hold with a 10-minute countdown |
+| 3 | The sale opens. Ana chooses 2 seats, picks Bruno for the second one in the bar below, and presses *Hold & Pay* | Tickets are named; only friends of more than 24 h can be chosen | Hold with a 10-minute countdown |
 | 4 | Bruno opens the section Ana bought in | One `UPDATE` decides; whoever loses keeps nothing half done | Ana's seats are taken; the map colours each section by how full it is |
-| 5 | `bash scripts/run.sh psp --delay-ms 8000`, and Ana pays | The provider does not answer in time: nobody knows yet whether it charged | "We are confirming your payment", never a success |
+| 5 | `bash scripts/run.sh psp --delay-ms 8000`, and Ana presses *Pay now* (the card fields can stay empty) | The provider does not answer in time: nobody knows yet whether it charged | "We are confirming your payment", never a success |
 | 6 | Wait about 10 s | The reconciler asks with the same key: a single charge | The order becomes paid; tickets in *My tickets* for Ana and Bruno |
 | 7 | `bash scripts/run.sh psp --reset`, then `docker compose --env-file .env -f deploy/event/compose.yaml stop reservation-service` | Failure of the whole purchase path | Buying answers "not available" with a retry; the catalogue goes on |
 | 8 | `docker compose --env-file .env -f deploy/event/compose.yaml start reservation-service` | Nothing was lost: the state is in the database | Ana's tickets are still there |
@@ -46,6 +46,8 @@ In step 7 the event of the demo has to be the one of §2, and Bruno must still b
 
 ## 4. Likely questions
 
+- **Is the card real? Where is it stored?** It is only drawn: nothing typed there is sent or stored. The result is decided by the payment
+  simulator, which approves 80 %.
 - **Why not a lock in Redis for the seats?** The database already decides with one conditional `UPDATE`; a second source of truth could
   disagree with it (ADR-01).
 - **What if queue-service loses its data?** People join again; no seat or payment is lost (ADR-03).

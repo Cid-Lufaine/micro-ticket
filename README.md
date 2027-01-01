@@ -18,7 +18,7 @@ Course project *Resource Reservation Platform* (`docs/project-brief.pdf`); the a
 | `auth-service` | Accounts, passwords (Argon2id), RS256 tokens, JWKS | auth-db | Queue/sale section |
 | `queue-service` (×2) | Virtual queue and admission passes | redis-queue (AOF) | Queue/sale section |
 | `reservation-service` (×2, event stack) | Seats, holds, orders, tickets | reservation-db | Queue/sale section |
-| `payment-service` | Simulated charges and refunds, idempotent | payment-db | Queue/sale section |
+| `payment-service` (×3) | Simulated charges and refunds, idempotent | payment-db | Queue/sale section |
 | `psp-sim` | Payment gateway simulator with injectable faults | memory | Queue/sale section |
 
 Only reservation → payment (and payment → psp-sim) is synchronous. Everything else travels through RabbitMQ
@@ -80,7 +80,7 @@ It creates:
 
 | Stack | Containers |
 |---|---|
-| platform | traefik, api-gateway ×2, web-client, problem, socket-proxy · catalog-service ×2, catalog-db, redis-cache · profile-service, profile-db · auth-service, auth-db · queue-service ×2, redis-queue · payment-service, payment-db, psp-sim · rabbitmq · prometheus, grafana, loki, promtail, logs-socket-proxy · one-shot: `*-migrate`, seeder, profile-demo-seed |
+| platform | traefik, api-gateway ×2, web-client, problem, socket-proxy · catalog-service ×2, catalog-db, redis-cache · profile-service, profile-db · auth-service, auth-db · queue-service ×2, redis-queue · payment-service ×3, payment-db, psp-sim · rabbitmq · prometheus, grafana, loki, promtail, logs-socket-proxy · one-shot: `*-migrate`, seeder, profile-demo-seed |
 | event | event-gateway, reservation-service ×2 (API), reservation-worker (background work), reservation-db, problem, socket-proxy · one-shot: reservation-migrate |
 
 Each database runs its migrations in its own `*-migrate` container before its service starts; catalog's also loads
@@ -97,9 +97,22 @@ bash scripts/verify_h0.sh                                              # both st
 
 | What | URL |
 |---|---|
-| Web store | <https://localhost> (self-signed certificate: accept it once) |
+| Web store | <https://localhost> (self-signed certificate: accept it once, or see below) |
 | Public API | <https://localhost/v1/...> (see the OpenAPI) |
 | Grafana | <http://127.0.0.1:3000> (read-only, no password) |
+
+**Optional: remove the browser warning.** `deploy/tls-setup.sh` creates a local certificate authority and a certificate for `localhost` in
+`deploy/platform/certs/` (not committed: it holds private keys). It needs `openssl`, which Git Bash includes.
+
+```bash
+MSYS_NO_PATHCONV=1 bash deploy/tls-setup.sh           # the variable is only needed in Git Bash on Windows
+docker restart ticketguard-platform-traefik-1
+```
+
+The browser trusts it once `ca.crt` is trusted by the system. On Windows, from PowerShell:
+`certutil -user -addstore Root deploy\platform\certs\ca.crt`; on a Mac, the script prints the command. Whoever has `ca.key` could
+then imitate any site on this computer: do not share it, and remove the authority when you finish
+(`certutil -user -delstore Root "TicketGuard Local Dev CA"`).
 
 ### 6. Test data
 
@@ -154,7 +167,8 @@ python3 scripts/seed_events_tickets.py   # sells 56 tickets of the artists' conc
 They do not depend on each other. Both can be repeated; a data reset deletes what they create. An event created by hand in the manager console always starts empty.
 
 **First purchase.** Open <https://localhost>, log in as `ana@ticketguard.test`, choose *Rock Night*, join the queue (with few
-people the turn comes in seconds), choose up to 6 adjacent seats and a friend for each extra one, and pay. The ticket is in
+people the turn comes in seconds), choose up to 6 adjacent seats and a friend for each extra one, press *Hold & Pay* and then *Pay now* (the card is
+simulated: its fields can be left empty). The ticket is in
 *My tickets*. To try several accounts at once use one browser tab for each: the session belongs to the tab.
 
 ### Inspecting the data (development only)

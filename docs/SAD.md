@@ -284,7 +284,7 @@ Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 12
 | queue-service (platform) | 2 | app, queue data | 256 MB each | State in redis-queue; one admission worker at a time (lock) |
 | auth-service (platform) | 1 | app, auth data, link | 384 MB | Argon2id needs memory per login; reservation reads its public keys over `link` |
 | profile-service (platform) | 1 | app, profile data | 256 MB | — |
-| payment-service (platform) | 1 / 1,3 | app, payment data, link | 256 MB each | No public route; stateless, 3 instances recommended for a big opening (`results.md`) |
+| payment-service (platform) | 3 / 1,3 | app, payment data, link | 256 MB each | No public route; stateless, so that one overloaded instance does not open the circuit breaker (IMP-55) |
 | psp-sim (platform) | 1 | app | 128 MB | External payment gateway simulator |
 | catalog_db, auth_db, profile_db, payment_db | 1 each | own data network | 256 MB each | PostgreSQL 16 |
 | redis-cache (platform) | 1 | catalog data | 128 MB | Availability cache (disposable) |
@@ -296,7 +296,7 @@ Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 12
 | reservation-worker (event) | 1 | event, link | 256 MB | Same image, `ROLE=worker`: consumer, outbox relay, expiry, reconciler, availability |
 | reservation_db (event) | 1 | event | 1 GB | PostgreSQL 16; event's own DB |
 
-Memory limits: 9.6 GiB total (caps, 33 containers); 1.8 GiB in use at rest.
+Memory limits: 10.1 GiB total (caps, 35 containers); 1.8 GiB in use at rest.
 
 **Trust boundaries:**
 
@@ -723,6 +723,7 @@ Each decision, with its reason, is in [`decisions.md`](decisions.md). Integratio
 | Cap of admitted users | Admitted users | Active passes, counted in Redis | The counter cannot drift from the passes |
 | reservation-service | One process per instance | Two API instances and a `reservation-worker` | The consumers and loops took the CPU of the API (E2) |
 | queue-service | 1 instance | 2 instances, one admission worker at a time | One process did not reach the polling load |
+| payment-service | 1 instance | 3 instances | One is overloaded at 30 to 35 payments/s and the circuit breaker stops every payment for 30 s (E1 e) |
 | Call to payment | 1.4 s per attempt | 1.2 s per attempt | Three attempts and their waits must fit in the 5 s of the client |
 | Prices | — | `event.prices_changed`; the price paid is kept per seat | R14 needs the new price in reservation, and refunds the old one |
 | Availability route | Redis and database in each query | Each instance reuses its last answer for 0.5 s | M1 at 1,000 queries per second |

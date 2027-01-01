@@ -77,6 +77,12 @@ class PaymentClient:
                                                 headers=headers, **kwargs)
         except (httpx.HTTPError, TimeoutError):
             return None
+        except AttributeError as exc:
+            # httpcore reads the socket right after connecting. If payment dies in that instant anyio has already
+            # dropped it, and this comes out instead of a connection error (seen in E3 f).
+            if exc.name != "getpeername":
+                raise
+            return None
 
 
 def _payment(r: httpx.Response) -> Payment | None:

@@ -40,6 +40,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M26 | Review of the second part of PR #7: unanswered requests can be renewed and do not reveal a rejection; role tests in queue, reservation, catalog and auth | R17, R18 | Mario | ✅ | 2026-12-29 |
 | M27 | End of the queue when the last ticket is sold: notice page that closes after one minute, queue emptied; the 18 events on start | R19 | Mario | ✅ | 2026-12-29 |
 | M28 | Load round with the whole machine at 80 % approval: comparison with 1.2.0, one or three payment instances, the 1,000 seats sold, the notice to those left in the queue, and one instance killed on purpose (E3e, E3f) | M14, M16, M17 | Mario | ✅ | 2026-12-30 |
+| M29 | Three payment-service instances in the normal configuration (IMP-55); a payment cut while connecting no longer gives a 500 | M3, M16 | Mario | ✅ | 2026-12-30 |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ✅ | 2026-12-28 |
 | K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ✅ | 2026-12-29 |
 | K3 | Web client: shared header and helpers | G6 | mike | ✅ | 2026-12-28 |
@@ -53,6 +54,9 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | K13 | Famous users created through the services from the first start, some with recent friendships (PR #7) | — | mike | ✅ | 2026-12-29 |
 | K11 | **Managers and purchases**: only user accounts can queue, buy and have friends, enforced in the services; new role `artist` (PR #7) | R17 | mike | ✅ | 2026-12-29 |
 | K12 | **Repeated friend requests**: at most 5 in 24 h and one per recipient, without revealing the answer (PR #7) | R18 | mike | ✅ | 2026-12-29 |
+| K14 | New storefront: featured carousel, demand ranking, genre images, seat map with section tiles and a payment bar, simulated card form, redesigned tickets, in-page confirmations and "?" notes (PR #9, #10) | — | mike | ✅ | 2027-01-01 |
+| K15 | Optional local certificate so that the browser trusts `https://localhost` (`deploy/tls-setup.sh`, PR #11) | — | mike | ✅ | 2027-01-01 |
+| M30 | Documents brought up to date with PR #8 to #11; browser test H4 adapted to the new seat map and confirmations | — | Mario | ✅ | 2027-01-01 |
 | D1 | SAD update, including deviations | G11, N10 | both | ✅ | 2026-12-29 |
 | D2 | Translation to English | — | both | ✅ | 2026-12-29 |
 | D3 | Presentation and demo script (written; the rehearsal is left) | — | both | 🔄 | |
@@ -109,6 +113,9 @@ The reset is also needed for the artists to get their new role: the accounts cre
 
 | What | Who |
 |---|---|
+| The password hint of the register, account and reset screens (and `validation_error` in `core.js`) asks for 10 characters, an uppercase letter, a number and a special character, but auth-service and the contract only ask for 8 to 128 characters. Correct the text, or propose the stricter rule in `decisions.md` | mike |
+| `deploy/tls-setup.sh` stops in Git Bash on Windows unless it is run with `MSYS_NO_PATHCONV=1` (README, step 5): set it inside the script | mike |
+| The seat map no longer has a button to leave the queue: confirm that it is on purpose (the turn ends by inactivity) | mike |
 | Read the slides (`docs/slides.html`) and the script (`docs/presentation.md`), and agree who presents each part | both, and the rest of the group |
 | Rehearse the whole demo once on the computer that will be used (its commands were tried one by one, not the full sequence) | both |
 | Read SAD section 7 (what was built differently) and object now if something is wrong | both |

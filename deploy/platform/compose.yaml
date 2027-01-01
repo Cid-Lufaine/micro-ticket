@@ -214,6 +214,7 @@ services:
     environment: *payment-env
     networks: [app, link, payment_data]
     mem_limit: 256m
+    deploy: {replicas: 3} # IMP-55
     depends_on:
       payment-migrate: {condition: service_completed_successfully}
 
