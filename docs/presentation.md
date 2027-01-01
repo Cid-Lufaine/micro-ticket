@@ -9,10 +9,11 @@ the others**; the split below follows the folders of `work-plan.md` §4 and has 
 | Part | Slides | Speaker | Has to be able to answer |
 |---|---|---|---|
 | Problem, services, decisions | 1–5 | Mario | Why a queue, why seats are taken with one `UPDATE`, what each decision costs |
-| Accounts, friends, payments, access | 6, 9 | mike | What happens with a payment without an answer; what a stolen or forged token can do |
-| Catalogue and availability | 7 | Whoever presents catalog-service | Why availability can be a few seconds old, and what is shown when it is older than 30 s |
-| Peak, failure, update | 7, 8, 10 | Mario | Where the limit of each service is and how it was measured |
-| Limits and close | 11 | Any | What is not implemented (SAD §7) |
+| Accounts, friends, payments, access | 8, 9 | mike | What happens with a payment without an answer; what a stolen or forged token can do |
+| Catalogue and availability | 4, 7 | Whoever presents catalog-service | Why availability can be a few seconds old, and what is shown when it is older than 30 s |
+| Sales, peak, update | 6, 7, 10 | Mario | Where the limit of each service is and how it was measured |
+| Demo of the queue | 11 | Mario, with one person for each window | Why Bruno and Carla are told at once; why Carla can still buy |
+| Limits and close | 12 | Any | What is not implemented (SAD §7) |
 
 ## 2. Before starting (20 minutes earlier)
 
@@ -24,7 +25,9 @@ the others**; the split below follows the folders of `work-plan.md` §4 and has 
    `TicketGuard2026`), and Grafana → *Sale opening*. One tab for each account: the session belongs to the tab.
 5. In Git Bash, in the project folder, leave ready the commands of §3.
 
-## 3. Demo
+## 3. Demo of a purchase and its failures
+
+If there is only time for one demo, use §3b, which is the easiest to follow, and then steps 5 to 8 of this table.
 
 | # | What to do | What to say | What is seen |
 |---|---|---|---|
@@ -47,15 +50,18 @@ In step 7 the event of the demo has to be the one of §2, and Bruno must still b
 ## 3b. Demo of the queue: a friend buys for those still waiting
 
 `scripts/demo.sh` creates *Evento Demo* in the largest venue (20,000 seats) and a queue of 60 people that moves one place every few
-seconds. The others are demo accounts that buy through the public API; the three below are used by hand.
+seconds. The others are demo accounts that buy through the public API; the three below are used by hand. Slide 11 introduces it.
+
+**What it shows:** one place per person, a queue that moves only when somebody ends, a friend who buys for those still waiting, a notice that
+reaches them without leaving the queue, and that whoever received a ticket can still buy for others, but never a second one for the same person.
 
 | Account | Place | Role |
 |---|---|---|
 | `ana@ticketguard.test` | 1 | Goes in first and buys for the three |
 | `bruno@ticketguard.test` | 30 (middle) | Waits |
-| `carla@ticketguard.test` | 56 (near the end) | Waits |
+| `carla@ticketguard.test` | 56 (near the end) | Waits; later she buys for Diego |
 
-They have been friends for 30 days (R4 asks for 24 h). Password: `TicketGuard2026`.
+Diego is the fourth friend: he is not in the queue and only receives a ticket. All of them have been friends for 30 days (R4 asks for 24 h). Password: `TicketGuard2026`.
 
 1. In Git Bash: `bash scripts/demo.sh`. It prints the link of the event and leaves 3 minutes before the sale opens (`--opens-in`).
 2. Log in with each account in its own window, side by side, open the link and press *Join the queue*. Each one appears in the place of
@@ -64,9 +70,34 @@ They have been friends for 30 days (R4 asks for 24 h). Password: `TicketGuard202
 4. As Ana, open the section that the script names: seats are taken while you look. Choose 3 together, assign Bruno and Carla,
    press *Hold & Pay*, fill in the card (§3, step 5) and pay.
 5. A few seconds later Bruno and Carla read *"Ana bought you a ticket!"* with their seat, still in the queue.
-6. Carla presses *Leave the queue*: her ticket is in *My tickets*. Bruno presses *Stay to buy for my friends* and goes on. When he goes in,
-   the map does not let him choose Ana, Carla or himself again (R3).
-7. The script ends by checking the three tickets.
+6. Bruno presses *Leave the queue*: his ticket is in *My tickets*. Carla presses *Stay to buy for my friends* and keeps her place.
+7. Carla goes in near the end. The map does not let her choose herself, Ana or Bruno, because each one already has a ticket (R3). She chooses one
+   seat, assigns it to **Diego** and pays.
+8. Log in as `diego@ticketguard.test`: the ticket is in *My tickets*, paid by Carla. In Carla's, hers says it was paid by Ana, and *Paid by
+   me* shows the one of Diego.
+9. The script gives Carla 2 minutes after the others finish, more if she is already paying, and ends by checking the tickets:
+
+   ```
+   OK  Ana paid 3 ticket(s)
+   OK  Bruno has the ticket …, paid by Ana
+   OK  Carla has the ticket …, paid by Ana
+   OK  Carla bought the ticket … for Diego
+   ```
+
+**What to say at each moment**
+
+| Moment | Message |
+|---|---|
+| Before the sale opens | One place per person: the page can be reloaded or opened on another device |
+| The numbers go down | At most 5 people choose at once in this event. Nobody goes in until somebody finishes |
+| Ana pays | reservation publishes `ticket.issued` in RabbitMQ and queue-service tells whoever waits. Neither calls the other |
+| Carla stays | The rule is one ticket per person and one purchase per account. She has not bought yet, so she can buy for others |
+| Carla opens the list of people | Resale is avoided here: only friends of more than 24 h, each with one ticket in their name |
+
+**Times.** With the normal values about 10 minutes: Ana goes in when the sale opens, at minute 3, and Carla about 6 minutes later. For a
+presentation, `bash scripts/demo.sh --opens-in 60 --people 30 --pace 5` takes about 4. Have the three windows already logged in.
+
+**Checked by hand** on 2027-01-01 with the normal values: the four tickets were issued, Carla's purchase for Diego included.
 
 There is no hurry: if Ana has not paid when Bruno is about to go in, the others stop buying and the queue waits for her (her own limits still
 count: 10 minutes to hold the seats and 10 more to pay). Shorter: `--people 30 --pace 4`. Slower: `--pace 12`. To show a contrast, open a
@@ -89,6 +120,9 @@ fourth window as `gabriela@ticketguard.test`, who is not their friend: she joins
 
 - **Is the card real? Where is it stored?** It is only drawn: nothing typed there is sent or stored. The result is decided by the payment
   simulator, which approves 80 %.
+- **Carla already had a ticket: why could she buy?** Having a ticket and buying are different limits. A ticket in her name stops a second one for
+  her (I2); only a purchase of her own stops another purchase (I3).
+- **Is the queue of the demo real?** Yes. Only the number of people choosing at once is smaller, and only for that event (IMP-58).
 - **Why not a lock in Redis for the seats?** The database already decides with one conditional `UPDATE`; a second source of truth could
   disagree with it (ADR-01).
 - **What if queue-service loses its data?** People join again; no seat or payment is lost (ADR-03).
