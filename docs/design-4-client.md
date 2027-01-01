@@ -32,7 +32,7 @@ PR #9 and #10 changed only the client. PR #12 also changed two rules of the serv
   description is a text of the client (`home.js`) chosen by title or genre when the event has none.
 - **Seat map.** One tile per section with its price and how full it is, grouped by floor (A, B, C) in the large venues. The chosen seats,
   the person of each one and the total are in a bar that stays visible. Only the buyer is assigned by itself; the friend of each
-  extra seat is always chosen by hand. *Leave the queue* asks for confirmation and gives the turn to the next person.
+  extra seat is always chosen by hand. This screen has no button to leave the queue, on purpose: the turn ends by inactivity.
 - **Simulated card.** *Pay now* is enabled when the form is complete: name, 16 digits, an expiry date not in the past and a CVV of 3 or 4
   digits. Any invented number is accepted. The check is only of the client: the fields are emptied when paying, and nothing typed is stored or sent. The result is decided by psp-sim (IMP-54).
 - **Passwords.** Registration, change and recovery mark each rule as it is met (`watchPasswordRules` in `forms.js`).
