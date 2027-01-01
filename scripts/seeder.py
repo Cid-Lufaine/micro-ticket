@@ -71,13 +71,11 @@ def login(http: httpx.Client, address: str) -> httpx.Response:
 def create(http: httpx.Client, person: dict) -> str:
     """Creates the account (or reuses it if an earlier try left it) and returns its user_id."""
     body = {"email": person["email"], "password": PASSWORD}
-    if person["role"] == "user" and person["verified"]:
-        r = http.post("/v1/auth/register", json=body)
-    else:
-        token = issue_service_token(os.environ["SERVICE_TOKEN_SECRET"], issuer="seeder",
-                                    audience="auth-service", scope="accounts:seed")
-        r = http.post("/internal/v1/accounts", headers={"Authorization": f"Bearer {token}"},
-                      json=body | {"role": person["role"], "verified": person["verified"]})
+    # Not the public registration: the demo password does not meet its rules (IMP-56).
+    token = issue_service_token(os.environ["SERVICE_TOKEN_SECRET"], issuer="seeder",
+                                audience="auth-service", scope="accounts:seed")
+    r = http.post("/internal/v1/accounts", headers={"Authorization": f"Bearer {token}"},
+                  json=body | {"role": person["role"], "verified": person["verified"]})
     if r.status_code == 201:
         return r.json()["user_id"]
     if r.status_code == 409:

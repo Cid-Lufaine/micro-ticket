@@ -140,6 +140,8 @@ already accepted goes on and does not count for the cap until it ends.
 | K10 (mike, 2026-12-29, PR #6): joining the queue answers `409 already_has_ticket` to whoever already paid for a purchase in the event. Same rule as reservation (one paid purchase per person and event, also after cancelling its tickets), told before waiting. Someone who only holds a ticket paid by a friend can still join | Contract, additive (the code existed) |
 | K11 (mike, 2026-12-29, PR #7): role `artist` (token, `user.registered`, accounts of the seeder), with the permissions of `manager`. Artists and managers get `403 forbidden` in the queue, in the purchase routes of reservation and in `/v1/friends` (SAD R17) | Correction, enum widened |
 | K12 (mike, 2026-12-29, PR #7): `POST /v1/friends/requests` answers `429 daily_request_limit_reached` after 5 requests in 24 h, and one per recipient in 24 h; repeating it gives the same 202. New fields `daily_sent` and `daily_limit` (SAD R18) | Additive |
+| K16 (mike, 2027-01-01, PR #12): a new password needs 10 to 128 characters with an uppercase letter, a number and a special character (IMP-56). Before, 8 to 128 without more rules. Recorded after it was merged | Correction, stricter validation |
+| K16 (mike, 2027-01-01, PR #12): whoever cancels every ticket of their purchase can queue and buy again in the event (IMP-57). Replaces "also after cancelling its tickets" of K10. queue-service now consumes `ticket.cancelled`, whose schema does not change. Recorded after it was merged | Rule I3, relaxed; broker topology; migration 0008 |
 
 ## Implementation decisions
 
@@ -330,6 +332,17 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   at 70 % and 99.2 % do at 80 %. The other causes seen in E1 e were an error in the simulated buyer, corrected, and the circuit breaker opening when
   a single payment-service is overloaded, which more instances avoid (`results.md`, "Selling every ticket"). Results of 1.2.0 and of the first
   whole-machine round were measured at 70 %. An existing `.env` needs `PSP_APPROVAL_RATE=0.8`.
+- **IMP-57. Buying again after cancelling everything.** I3 counted a confirmed purchase for ever, so whoever cancelled their tickets could not
+  buy in that event again, although the seats were back on sale and the money refunded. Now only a purchase with some ticket not cancelled
+  counts. In reservation, `reservations.active_buyer` becomes false in the transaction that cancels the last ticket, and the partial unique index of
+  I3 includes it; the reservation stays CONFIRMED and the order PAID. In queue-service, `ticket.issued` adds to a counter of tickets per buyer
+  and `ticket.cancelled` subtracts; at zero the buyer can join again. If the friend's ticket is cancelled but not the buyer's, or the other way
+  round, nothing changes. reservation decides; the queue only saves a useless wait, and both agree once the message arrives.
+  Updating with data: restart RabbitMQ so that it reads the new binding (README, Troubleshooting), and see LIM-8.
+- **IMP-56. Password rules.** Registration, change and recovery ask for 10 to 128 characters, an uppercase letter, a number and a special
+  character. auth-service decides and the client shows each rule while typing. NIST 800-63B, followed until now, advises length without
+  composition rules; the stricter rule was preferred. Existing passwords go on working: login does not check it. The demo accounts
+  (`/internal/v1/accounts`) keep the old minimum of 8, because `TicketGuard2026` has no special character; the seeder creates all of them there.
 - **IMP-55. Three payment-service instances** (256 MB each, instead of one). At 30 to 35 payments/s a single one exceeds the 1.2 s per attempt and the
   circuit breaker stops every payment for 30 s: it happened in 1 of 3 sell-outs with the normal configuration and in 3 of 3 with the whole machine, and
   in none with three instances and nothing killed. With one of the three killed in the middle of the sale it opened in 2 of 6, and everything was sold.
@@ -359,7 +372,8 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   and disables whoever cannot be bought for, without forcing the user to be included; this avoids
   `409 beneficiary_already_has_ticket`. Only admitted users ask for it (within the cap of passes), every 5 s.
   I3 stays: one purchase per account and event. Whoever received their ticket from a friend did not buy, so they can make
-  their own purchase for others; whoever already bought can queue again (D5), but not hold again.
+  their own purchase for others; whoever already bought can neither queue (K10) nor hold again, unless every ticket of that purchase is
+  cancelled (IMP-57).
 
 ## Known limitations
 
@@ -382,3 +396,8 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
 - **LIM-7. 404 after restarting the edge.** A keep-alive connection opened while Traefik starts, before it loads its routes,
   receives `404 page not found` until it is closed. Reproduced without load on 2026-12-03: 34 of 60 connections stayed in 404
   and a new connection worked. In the full E2 there were 42,127 polls with 404 (analysis window).
+- **LIM-8. The count of tickets per buyer starts with PR #12.** queue-service counts only the `ticket.issued` that it processes from then on. For a
+  purchase made before, cancelling one of its tickets already lets the buyer join the queue, although reservation still refuses the
+  hold if another one is valid; if all were cancelled before, the queue goes on refusing them. `deploy/restore.sh` sends `ticket.issued` again but not
+  `ticket.cancelled`, so after a restore the queue also refuses whoever had cancelled everything. No seat or payment is affected. In the demo, a data
+  reset avoids the first case.

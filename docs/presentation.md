@@ -32,7 +32,7 @@ the others**; the split below follows the folders of `work-plan.md` §4 and has 
 | 2 | Ana and Bruno join the queue before the sale opens; reload Ana's page | One place per person; reloading does not lose it | Positions 1 and 2, the same after reloading |
 | 3 | The sale opens. Ana chooses 2 seats, picks Bruno for the second one in the bar below, and presses *Hold & Pay* | Tickets are named; only friends of more than 24 h can be chosen | Hold with a 10-minute countdown |
 | 4 | Bruno opens the section Ana bought in | One `UPDATE` decides; whoever loses keeps nothing half done | Ana's seats are taken; the map colours each section by how full it is |
-| 5 | `bash scripts/run.sh psp --delay-ms 8000`, and Ana presses *Pay now* (the card fields can stay empty) | The provider does not answer in time: nobody knows yet whether it charged | "We are confirming your payment", never a success |
+| 5 | `bash scripts/run.sh psp --delay-ms 8000`, and Ana fills in the card (`4532 1234 5678 9012`, a future date, CVV `123`) and presses *Pay now* | The provider does not answer in time: nobody knows yet whether it charged | "We are confirming your payment", never a success |
 | 6 | Wait about 10 s | The reconciler asks with the same key: a single charge | The order becomes paid; tickets in *My tickets* for Ana and Bruno |
 | 7 | `bash scripts/run.sh psp --reset`, then `docker compose --env-file .env -f deploy/event/compose.yaml stop reservation-service` | Failure of the whole purchase path | Buying answers "not available" with a retry; the catalogue goes on |
 | 8 | `docker compose --env-file .env -f deploy/event/compose.yaml start reservation-service` | Nothing was lost: the state is in the database | Ana's tickets are still there |

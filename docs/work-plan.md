@@ -57,6 +57,8 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | K14 | New storefront: featured carousel, demand ranking, genre images, seat map with section tiles and a payment bar, simulated card form, redesigned tickets, in-page confirmations and "?" notes (PR #9, #10) | — | mike | ✅ | 2027-01-01 |
 | K15 | Optional local certificate so that the browser trusts `https://localhost` (`deploy/tls-setup.sh`, PR #11) | — | mike | ✅ | 2027-01-01 |
 | M30 | Documents brought up to date with PR #8 to #11; browser test H4 adapted to the new seat map and confirmations | — | Mario | ✅ | 2027-01-01 |
+| K16 | Buying again after cancelling every ticket, password rules, prices by tier and a card form that has to be complete (PR #12) | — | mike | ✅ | 2027-01-01 |
+| M31 | Contract and documents brought up to date with PR #12 (IMP-56, IMP-57, LIM-8); a clean installation works again: the seeders no longer use the public registration, which rejects the demo password | — | Mario | ✅ | 2027-01-01 |
 | D1 | SAD update, including deviations | G11, N10 | both | ✅ | 2026-12-29 |
 | D2 | Translation to English | — | both | ✅ | 2026-12-29 |
 | D3 | Presentation and demo script (written; the rehearsal is left) | — | both | 🔄 | |
@@ -113,7 +115,7 @@ The reset is also needed for the artists to get their new role: the accounts cre
 
 | What | Who |
 |---|---|
-| The password hint of the register, account and reset screens (and `validation_error` in `core.js`) asks for 10 characters, an uppercase letter, a number and a special character, but auth-service and the contract only ask for 8 to 128 characters. Correct the text, or propose the stricter rule in `decisions.md` | mike |
+| `deploy/restore.sh` does not send `ticket.cancelled` again, so after a restore the queue refuses whoever had cancelled all their tickets (LIM-8) | Mario |
 | `deploy/tls-setup.sh` stops in Git Bash on Windows unless it is run with `MSYS_NO_PATHCONV=1` (README, step 5): set it inside the script | mike |
 | The seat map no longer has a button to leave the queue: confirm that it is on purpose (the turn ends by inactivity) | mike |
 | Read the slides (`docs/slides.html`) and the script (`docs/presentation.md`), and agree who presents each part | both, and the rest of the group |
