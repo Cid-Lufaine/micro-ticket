@@ -59,7 +59,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M30 | Documents brought up to date with PR #8 to #11; browser test H4 adapted to the new seat map and confirmations | — | Mario | ✅ | 2027-01-01 |
 | K16 | Buying again after cancelling every ticket, password rules, prices by tier and a card form that has to be complete (PR #12) | — | mike | ✅ | 2027-01-01 |
 | M31 | Contract and documents brought up to date with PR #12 (IMP-56, IMP-57, LIM-8); a clean installation works again: the seeders no longer use the public registration, which rejects the demo password | — | Mario | ✅ | 2027-01-01 |
-| M32 | Demo of the queue at human speed (`scripts/demo.sh`); restore sends the cancelled tickets again; certificate script on Windows; *Leave the queue* back in the seat map | — | Mario | ✅ | 2027-01-01 |
+| M32 | Demo of the queue at human speed (`scripts/demo.sh`); restore sends the cancelled tickets again; certificate script on Windows | — | Mario | ✅ | 2027-01-01 |
 | D1 | SAD update, including deviations | G11, N10 | both | ✅ | 2026-12-29 |
 | D2 | Translation to English | — | both | ✅ | 2026-12-29 |
 | D3 | Presentation and demo script (written; the rehearsal is left) | — | both | 🔄 | |
