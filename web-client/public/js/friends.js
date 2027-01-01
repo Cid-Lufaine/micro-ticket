@@ -1,4 +1,4 @@
-import { $, ApiError, el, explain, formatDateTime, notice, retryNotice, show, start } from './core.js';
+import { $, ApiError, confirmDialog, el, explain, formatDateTime, notice, retryNotice, show, start } from './core.js';
 
 const FRIEND_LIMIT = 50;
 const PAGE_SIZE = 20;
@@ -171,7 +171,14 @@ if (ctx.user.role !== 'user') {
   }
 
   async function rejectRequest(requestId, senderName, acceptBtn, rejectBtn) {
-    if (!confirm(`Reject friend request from ${senderName}?`)) return;
+    const confirmed = await confirmDialog({
+      title: 'Reject friend request?',
+      message: `Decline the friend request from ${senderName}? They will not be notified.`,
+      confirmText: 'Reject request',
+      cancelText: 'Keep pending',
+      danger: true,
+    });
+    if (!confirmed) return;
     acceptBtn.disabled = true;
     rejectBtn.disabled = true;
     notice('');
@@ -187,7 +194,14 @@ if (ctx.user.role !== 'user') {
   }
 
   async function removeFriend(friend, btn) {
-    if (!confirm(`Remove ${friend.friend_name || friend.friend_email} from your friends list?`)) return;
+    const confirmed = await confirmDialog({
+      title: 'Remove friend?',
+      message: `Remove ${friend.friend_name || friend.friend_email} from your friends list? You will need to wait 24 hours again if you re-add them later.`,
+      confirmText: 'Remove friend',
+      cancelText: 'Keep friend',
+      danger: true,
+    });
+    if (!confirmed) return;
     btn.disabled = true;
     notice('');
     try {

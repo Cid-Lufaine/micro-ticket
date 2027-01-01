@@ -82,6 +82,87 @@ function svgIcon(kind) {
 
 initTheme();
 
+// --- Global Tooltip Portal: renders every "?" SRS tooltip on document.body (z-index 9999)
+// so no overflow:auto/hidden ancestor can ever clip it. -------------------------
+
+function initTooltips() {
+  if (document.documentElement.classList.contains('js-tips')) return;
+  document.documentElement.classList.add('js-tips');
+  const portal = document.createElement('div');
+  portal.id = 'tip-portal';
+  portal.className = 'info-tip-portal';
+  portal.setAttribute('role', 'tooltip');
+  portal.hidden = true;
+  document.body.append(portal);
+
+  let active = null;
+
+  function position(tip) {
+    if (window.innerWidth <= 640) {
+      portal.style.left = '';
+      portal.style.top = '';
+      return;
+    }
+    const rect = tip.getBoundingClientRect();
+    const pr = portal.getBoundingClientRect();
+    const pad = 12;
+    const gap = 8;
+    const preferUp = tip.classList.contains('info-tip--up');
+    const fitsBelow = rect.bottom + gap + pr.height <= window.innerHeight - pad;
+    const fitsAbove = rect.top - gap - pr.height >= pad;
+    const placeAbove = (preferUp && fitsAbove) || (!fitsBelow && fitsAbove);
+    const top = placeAbove
+      ? Math.max(pad, rect.top - gap - pr.height)
+      : Math.min(window.innerHeight - pr.height - pad, rect.bottom + gap);
+    let left = rect.left;
+    if (tip.classList.contains('info-tip--right')) left = rect.right - pr.width;
+    else if (tip.classList.contains('info-tip--center')) left = rect.left + rect.width / 2 - pr.width / 2;
+    left = Math.max(pad, Math.min(window.innerWidth - pr.width - pad, left));
+    portal.style.left = `${Math.round(left)}px`;
+    portal.style.top = `${Math.round(top)}px`;
+  }
+
+  function open(tip) {
+    const src = tip.querySelector('.info-tip-box');
+    if (!src) return;
+    active = tip;
+    portal.replaceChildren(...[...src.children].map((n) => n.cloneNode(true)));
+    portal.hidden = false;
+    position(tip);
+  }
+
+  function close(tip) {
+    if (tip && active !== tip) return;
+    active = null;
+    portal.hidden = true;
+  }
+
+  document.addEventListener('mouseover', (ev) => {
+    const tip = ev.target.closest?.('.info-tip');
+    if (tip) open(tip);
+  });
+  document.addEventListener('mouseout', (ev) => {
+    const tip = ev.target.closest?.('.info-tip');
+    if (tip && !tip.contains(ev.relatedTarget)) close(tip);
+  });
+  document.addEventListener('focusin', (ev) => {
+    const tip = ev.target.closest?.('.info-tip');
+    if (tip) open(tip);
+  });
+  document.addEventListener('focusout', (ev) => {
+    const tip = ev.target.closest?.('.info-tip');
+    if (tip && !tip.contains(ev.relatedTarget)) close(tip);
+  });
+  window.addEventListener('scroll', () => { if (active) position(active); }, { passive: true, capture: true });
+  window.addEventListener('resize', () => { if (active) position(active); }, { passive: true });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initTooltips, { once: true });
+} else {
+  initTooltips();
+}
+
 // --- Session: per tab, so that two users can be used at once --------------------
 
 export const session = JSON.parse(sessionStorage.getItem(SESSION) || '{}');
@@ -648,6 +729,60 @@ export function infoTip(ref, text, align = '') {
     el('span', { className: 'info-tip-ref', textContent: `SRS · ${ref}` }),
     el('span', { className: 'info-tip-text', textContent: text })));
   return tip;
+}
+
+/** In-page styled confirmation dialog replacing browser window.confirm(). Returns Promise<boolean>. */
+export function confirmDialog({
+  title = 'Confirm action',
+  message = '',
+  confirmText = 'Confirm',
+  cancelText = 'Cancel',
+  danger = false,
+} = {}) {
+  return new Promise((resolve) => {
+    const prev = document.getElementById('tg-confirm-backdrop');
+    if (prev) prev.remove();
+
+    const cancelBtn = el('button', { type: 'button', id: 'modal-cancel', textContent: cancelText });
+    const okBtn = el('button', {
+      type: 'button',
+      id: 'modal-confirm',
+      className: danger ? 'btn-danger-solid' : 'primary',
+      textContent: confirmText,
+    });
+    const modal = el('div', {
+      className: 'tg-modal',
+      role: 'dialog',
+      ariaModal: 'true',
+      ariaLabelledby: 'tg-modal-title',
+    },
+    el('div', { className: 'tg-modal-head' },
+      el('span', { className: `tg-modal-icon${danger ? ' danger' : ''}`, ariaHidden: 'true', textContent: danger ? '!' : '?' }),
+      el('h3', { id: 'tg-modal-title', textContent: title })),
+    el('p', { className: 'tg-modal-body', textContent: message }),
+    el('div', { className: 'tg-modal-actions' }, cancelBtn, okBtn));
+
+    const backdrop = el('div', { id: 'tg-confirm-backdrop', className: 'tg-modal-backdrop' }, modal);
+
+    const finish = (answer) => {
+      document.removeEventListener('keydown', onKey);
+      backdrop.remove();
+      resolve(answer);
+    };
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        finish(false);
+      }
+    };
+
+    cancelBtn.onclick = () => finish(false);
+    okBtn.onclick = () => finish(true);
+    backdrop.onclick = (ev) => { if (ev.target === backdrop) finish(false); };
+    document.addEventListener('keydown', onKey);
+    document.body.append(backdrop);
+    okBtn.focus();
+  });
 }
 
 /** Renders a status badge pill element. */

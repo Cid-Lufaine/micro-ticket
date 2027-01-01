@@ -1,5 +1,5 @@
 import {
-  $, ApiError, countdown, el, endOperation, explain, go, money, notice, openHold, operationKey, passEnded,
+  $, ApiError, confirmDialog, countdown, el, endOperation, explain, go, money, notice, openHold, operationKey, passEnded,
   persist, personName, retryNotice, save, seatLabel, show, sleep, start,
 } from './core.js';
 
@@ -43,11 +43,87 @@ async function expired() {
 
 function busy(text) {
   $('pay').disabled = $('cancel').disabled = Boolean(text);
-  $('pay').textContent = text || 'Pay';
+  $('pay').textContent = text || 'Pay now';
+}
+
+// --- Fictional simulated card inputs (strict character filtering; never stored or sent) ---
+
+function setupCardInputs() {
+  const nameIn = $('card-name');
+  const numIn = $('card-number');
+  const expIn = $('card-expiry');
+  const cvvIn = $('card-cvv');
+
+  // Name field: letters (including accents), spaces, apostrophes, hyphens — never digits.
+  const cleanName = (v) => v.replace(/[^\p{L}\s'-]/gu, '').replace(/\s{2,}/g, ' ');
+  // Digits-only sanitizer
+  const onlyDigits = (v) => v.replace(/\D/g, '');
+
+  const formatCardNumber = (raw) => onlyDigits(raw).slice(0, 16).replace(/(.{4})(?=.)/g, '$1 ');
+  const formatExpiry = (raw) => {
+    const d = onlyDigits(raw).slice(0, 4);
+    return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+  };
+
+  const detectBrand = (digits) => {
+    if (digits.startsWith('4')) return 'VISA DEMO';
+    if (/^(5[1-5]|2[2-7])/.test(digits)) return 'MASTERCARD DEMO';
+    if (/^3[47]/.test(digits)) return 'AMEX DEMO';
+    return 'DEMO CARD';
+  };
+
+  const syncPreview = () => {
+    const digits = onlyDigits(numIn.value);
+    const padded = digits.padEnd(16, '\u2022').replace(/(.{4})(?=.)/g, '$1 ');
+    $('preview-number').textContent = digits.length ? padded : '\u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022';
+    $('preview-brand').textContent = detectBrand(digits);
+    $('preview-name').textContent = nameIn.value.trim() ? nameIn.value.trim().toUpperCase() : 'FULL NAME';
+    $('preview-expiry').textContent = expIn.value || 'MM/YY';
+  };
+
+  nameIn.addEventListener('beforeinput', (ev) => {
+    if (ev.data && /[^\p{L}\s'-]/u.test(ev.data)) ev.preventDefault();
+  });
+  nameIn.addEventListener('input', () => {
+    const cleaned = cleanName(nameIn.value);
+    if (cleaned !== nameIn.value) nameIn.value = cleaned;
+    syncPreview();
+  });
+
+  for (const field of [numIn, expIn, cvvIn]) {
+    field.addEventListener('beforeinput', (ev) => {
+      if (ev.data && /\D/.test(ev.data)) ev.preventDefault();
+    });
+  }
+
+  numIn.addEventListener('input', () => {
+    numIn.value = formatCardNumber(numIn.value);
+    syncPreview();
+  });
+  expIn.addEventListener('input', () => {
+    expIn.value = formatExpiry(expIn.value);
+    syncPreview();
+  });
+  cvvIn.addEventListener('input', () => {
+    cvvIn.value = onlyDigits(cvvIn.value).slice(0, 4);
+  });
+
+  $('card-form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    pay();
+  });
+  syncPreview();
+}
+
+function wipeCardInputs() {
+  for (const id of ['card-name', 'card-number', 'card-expiry', 'card-cvv']) {
+    if ($(id)) $(id).value = '';
+  }
 }
 
 async function pay() {
   notice('');
+  wipeCardInputs(); // fictional card values are never retained or sent
   busy('Processing the payment…');
   const key = operationKey(`pay:${id}`, body);
   try {
@@ -79,7 +155,14 @@ async function pay() {
 }
 
 async function cancel() {
-  if (!confirm('Cancelling releases the seats and uses one of your 3 attempts. Cancel?')) return;
+  const confirmed = await confirmDialog({
+    title: 'Cancel your seat hold?',
+    message: 'Cancelling releases your held seats immediately and counts as one of your 3 attempts for this turn.',
+    confirmText: 'Yes, cancel hold',
+    cancelText: 'Keep hold',
+    danger: true,
+  });
+  if (!confirmed) return;
   busy('Cancelling…');
   try {
     await ctx.api('DELETE', path);
@@ -106,6 +189,7 @@ try {
       el('td', { className: 'num', textContent: money(price) }))));
     $('total').textContent = money(hold.total);
     $('attempts').textContent = hold.attempts_left;
+    setupCardInputs();
     $('pay').onclick = pay;
     $('cancel').onclick = cancel;
     show('main');

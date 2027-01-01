@@ -22,6 +22,8 @@ const OCCUPANCY_MS = 15000;
 const opened = new Map(); // zone_id → { rows, offSale, taken }
 let shares = new Map(); // zone_id → occupancy, from 0 to 1
 let zone = null;
+let activeTier = 'all';
+let dockOpen = false;
 const venue = overview(event, (i) => pickZone(event.zones[i]));
 let chosen = []; // seat_id, in order of number
 const people = new Map(); // seat_id → user_id
@@ -66,7 +68,11 @@ function toggle(id) {
     chosen.push(id);
     chosen.sort((a, b) => seats.get(a).number - seats.get(b).number);
     const used = new Set(people.values());
-    people.set(id, candidates().find((p) => !used.has(p) && !blocked(p)) || '');
+    // Auto-assign only the buyer's own seat; extra seats always prompt to pick a friend explicitly.
+    const selfOk = !used.has(user.user_id) && !blocked(user.user_id);
+    const assigned = selfOk ? user.user_id : '';
+    people.set(id, assigned);
+    if (!assigned) setDockOpen(true);
   }
   render();
 }
@@ -182,12 +188,19 @@ async function watchSeats() {
   }
 }
 
-async function pickZone(z) {
+async function pickZone(z, { scrollToMap = false } = {}) {
   zone = z;
   venue.select(event.zones.indexOf(z));
   renderTabs();
+  show('zone-placeholder', false);
   show('zone-map', false);
+  const pill = $('zone-price-pill');
+  pill.textContent = z.price ? `${money(z.price)} / seat` : '';
+  pill.hidden = !z.price;
   $('zone-info').textContent = `${z.name}: loading its seats…`;
+  if (scrollToMap && window.scrollY > 260) {
+    document.querySelector('.zoom-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
   try {
     if (!opened.has(z.zone_id)) {
       const { rows, off_sale: offSale, unavailable } = await loadZone(event.event_id, z.zone_id);
@@ -205,24 +218,138 @@ async function pickZone(z) {
   refreshSeats();
 }
 
+/** Compact price label: "$2,200" when whole currency units, "$2,200.50" otherwise. */
+function shortMoney(price) {
+  if (!price) return '—';
+  const whole = price.amount_minor % 100 === 0;
+  return new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: price.currency,
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  }).format(price.amount_minor / 100);
+}
+
+/** Groups consecutive sections by letter ring/block (e.g. A01–A18 → Section A) while preserving exact event.zones order. */
+function groupZones(zones) {
+  const codeOf = (z) => z.name.replace(/^Section\s+/i, '');
+  const letterOf = (z) => {
+    const m = /^([A-Z])\d+/i.exec(codeOf(z));
+    return m ? m[1].toUpperCase() : null;
+  };
+  const hasCodes = zones.length > 8 && zones.filter((z) => letterOf(z)).length >= zones.length * 0.6;
+  if (!hasCodes) return [{ key: 'all', title: null, zones }];
+
+  const groups = [];
+  for (const z of zones) {
+    const letter = letterOf(z) || 'Other';
+    const last = groups[groups.length - 1];
+    if (last && last.key === letter) {
+      last.zones.push(z);
+    } else {
+      groups.push({ key: letter, title: letter === 'Other' ? 'Other sections' : `Tier ${letter}`, zones: [z] });
+    }
+  }
+  return groups;
+}
+
+function priceRangeText(zones) {
+  const amounts = zones.map((z) => z.price).filter(Boolean);
+  if (!amounts.length) return '';
+  const min = amounts.reduce((a, b) => (b.amount_minor < a.amount_minor ? b : a));
+  const max = amounts.reduce((a, b) => (b.amount_minor > a.amount_minor ? b : a));
+  return min.amount_minor === max.amount_minor
+    ? shortMoney(min)
+    : `${shortMoney(min)} – ${shortMoney(max)}`;
+}
+
+function renderZoneFilters(groups) {
+  const bar = $('zone-filters');
+  if (groups.length <= 1) {
+    bar.hidden = true;
+    bar.replaceChildren();
+    return;
+  }
+  bar.hidden = false;
+  const makeBtn = (key, label) => {
+    const btn = el('button', {
+      type: 'button',
+      className: `zone-filter-chip${activeTier === key ? ' active' : ''}`,
+      textContent: label,
+    });
+    btn.setAttribute('aria-pressed', String(activeTier === key));
+    btn.onclick = () => {
+      activeTier = key;
+      renderTabs();
+    };
+    return btn;
+  };
+  bar.replaceChildren(
+    makeBtn('all', `All (${event.zones.length})`),
+    ...groups.map((g) => {
+      const range = priceRangeText(g.zones);
+      return makeBtn(g.key, range ? `${g.title} · ${range}` : g.title);
+    }),
+  );
+}
+
 function renderTabs() {
-  // With many zones (stadium) the tab shows only the code; the full name goes in aria-label.
   const compact = event.zones.length > 8;
-  const focused = [...$('zones').children].indexOf(document.activeElement); // redrawn every few seconds
-  $('zones').replaceChildren(...event.zones.map((z) => {
-    const b = el('button', { type: 'button', title: z.name },
-      el('span', { textContent: compact ? z.name.replace('Section ', '') : z.name }), el('small', { textContent: takenText(shares.get(z.zone_id)) }));
-    b.style.setProperty('--taken', `${Math.round((shares.get(z.zone_id) ?? 0) * 100)}%`);
-    b.setAttribute('aria-pressed', z === zone);
-    b.setAttribute('aria-label', `${z.name} · ${money(z.price)} · ${takenText(shares.get(z.zone_id))}`);
-    b.onclick = () => pickZone(z);
+  const prevButtons = [...$('zones').querySelectorAll('button')];
+  const focused = prevButtons.indexOf(document.activeElement);
+  const groups = groupZones(event.zones);
+  renderZoneFilters(groups);
+
+  const makeTile = (z) => {
+    const share = shares.get(z.zone_id);
+    const pct = share === undefined ? 0 : Math.round(share * 100);
+    const code = compact ? z.name.replace(/^Section\s+/i, '') : z.name;
+    const status = share === undefined ? '—' : share >= 1 ? 'Full' : `${pct}% taken`;
+
+    const barFill = el('span', { className: 'zone-tile-fill' });
+    barFill.style.width = `${pct}%`;
+
+    const b = el('button', { type: 'button', className: `zone-tile${share >= 1 ? ' full' : ''}`, title: `${z.name} · ${money(z.price)} · ${takenText(share)}` },
+      el('span', { className: 'zone-tile-top' },
+        el('strong', { className: 'zone-tile-code', textContent: code }),
+        el('span', { className: 'zone-tile-occ', textContent: status })),
+      el('span', { className: 'zone-tile-price', textContent: shortMoney(z.price) }),
+      el('span', { className: 'zone-tile-bar', ariaHidden: 'true' }, barFill));
+    b.style.setProperty('--taken', `${pct}%`);
+    b.setAttribute('aria-pressed', String(z === zone));
+    b.setAttribute('aria-label', `${z.name} · ${money(z.price)} · ${takenText(share)}`);
+    b.onclick = () => pickZone(z, { scrollToMap: true });
     return b;
-  }));
-  if (focused >= 0) $('zones').children[focused].focus();
+  };
+
+  if (groups.length === 1 && !groups[0].title) {
+    $('zones').replaceChildren(
+      el('div', { className: 'zone-grid zone-grid--wide' }, ...groups[0].zones.map(makeTile)),
+    );
+  } else {
+    $('zones').replaceChildren(...groups.map((g) => {
+      const range = priceRangeText(g.zones);
+      const wrap = el('div', { className: 'zone-group' },
+        el('div', { className: 'zone-group-head' },
+          el('strong', { textContent: g.title }),
+          el('span', { className: 'zone-group-meta', textContent: `${g.zones.length} sections${range ? ` · ${range}` : ''}` })),
+        el('div', { className: 'zone-grid' }, ...g.zones.map(makeTile)));
+      wrap.hidden = activeTier !== 'all' && activeTier !== g.key;
+      return wrap;
+    }));
+  }
+
+  const nextButtons = [...$('zones').querySelectorAll('button')];
+  if (focused >= 0 && nextButtons[focused]) nextButtons[focused].focus();
 }
 
 function renderZone() {
-  $('zone-info').textContent = `${zone.name} · ${money(zone.price)} per seat · ${zone.seat_count} seats`;
+  const share = shares.get(zone.zone_id);
+  const occPart = share !== undefined ? ` · ${takenText(share)}` : '';
+  $('zone-info').textContent = `${zone.name} · ${zone.seat_count} seats${occPart}`;
+  const pill = $('zone-price-pill');
+  pill.textContent = zone.price ? `${money(zone.price)} / seat` : '';
+  pill.hidden = !zone.price;
   const plan = zoneLayout(opened.get(zone.zone_id).rows, event.plan);
   const at = (node, o) => {
     node.style.left = `${o.x * UNIT}rem`;
@@ -238,6 +365,7 @@ function renderZone() {
   );
   $('stage').textContent = event.plan.field ? 'FIELD' : 'STAGE';
   $('stage').style.width = rows.style.width;
+  show('zone-placeholder', false);
   show('zone-map', true);
 }
 
@@ -253,7 +381,12 @@ function renderList() {
   $('list').replaceChildren(...chosen.map((id) => {
     const select = el('select', { name: id });
     select.setAttribute('aria-label', `Person for ${seatLabel(event, id)}`);
-    select.append(el('option', { value: '', textContent: 'Choose a person…' }),
+    const cur = people.get(id) || '';
+    const selfTakenElsewhere = [...people].some(([s, q]) => s !== id && q === user.user_id);
+    const promptText = selfTakenElsewhere || blocked(user.user_id) ? '— Choose a friend —' : '— Choose a person —';
+    const placeholder = el('option', { value: '', textContent: promptText, disabled: true });
+    placeholder.selected = !cur;
+    select.append(placeholder,
       ...candidates().map((p) => {
         const why = blocked(p);
         const note = why === 'has_seat' && p === user.user_id ? 'you already have a ticket' : REASON[why];
@@ -262,12 +395,19 @@ function renderList() {
           disabled: Boolean(why) || [...people].some(([s, q]) => s !== id && q === p),
         });
       }));
-    select.value = people.get(id);
+    select.value = cur;
     select.disabled = busy;
     select.onchange = () => { people.set(id, select.value); render(); };
     return el('li', {}, el('span', { textContent: seatLabel(event, id) }), select);
   }));
   if (focused) $('list').querySelector(`select[name="${CSS.escape(focused)}"]`)?.focus();
+}
+
+function setDockOpen(open) {
+  dockOpen = Boolean(open);
+  $('dock-drawer').hidden = !dockOpen;
+  $('toggle-dock').setAttribute('aria-expanded', String(dockOpen));
+  $('dock-chevron').textContent = dockOpen ? '\u25BE' : '\u25B4';
 }
 
 function render() {
@@ -279,10 +419,20 @@ function render() {
   $('count').textContent = `${chosen.length}/${MAX}`;
   renderList();
   show('empty', chosen.length === 0);
-  const total = chosen.reduce((sum, id) => sum + seats.get(id).zone.price.amount_minor, 0);
-  $('total').textContent = money({ amount_minor: total, currency: 'MXN' });
+  const totalMinor = chosen.reduce((sum, id) => sum + seats.get(id).zone.price.amount_minor, 0);
+  const currency = chosen.length ? seats.get(chosen[0]).zone.price.currency : 'MXN';
+  const totalText = shortMoney({ amount_minor: totalMinor, currency });
+  $('total').textContent = totalText;
+  if (chosen.length) {
+    const unitPrice = seats.get(chosen[0]).zone.price;
+    const unitText = shortMoney(unitPrice);
+    const word = chosen.length === 1 ? 'ticket' : 'tickets';
+    $('dock-summary').textContent = `${chosen.length} ${word} \u00D7 ${unitText} =`;
+  } else {
+    $('dock-summary').textContent = 'No seats yet \u00B7';
+  }
   $('hold').disabled = busy || !canBuy || !chosen.length || chosen.some((id) => !people.get(id));
-  $('hold').textContent = busy ? 'Holding…' : 'Hold seats';
+  $('hold').textContent = busy ? 'Holding…' : 'Hold & Pay';
   $('attempts').textContent = session.attemptsLeft ?? 3;
 }
 
@@ -362,18 +512,41 @@ async function watchPass() {
   }
 }
 
+function syncDockGeometry() {
+  const dock = document.querySelector('.checkout-dock');
+  const overviewCard = document.querySelector('.overview-panel');
+  if (!dock || !overviewCard) return;
+  if (window.innerWidth > 960) {
+    const r = overviewCard.getBoundingClientRect();
+    if (r.width > 0) {
+      dock.style.left = `${Math.round(r.left)}px`;
+      dock.style.width = `${Math.round(r.width)}px`;
+      dock.style.right = 'auto';
+    }
+  } else {
+    dock.style.left = '';
+    dock.style.width = '';
+    dock.style.right = '';
+  }
+}
+
 $('event').textContent = event.name;
 $('venue').append(venue.node, occupancyLegend());
-$('hold').onclick = hold;
-$('leave').onclick = async () => {
-  if (!confirm('If you leave you lose your turn. Leave?')) return;
-  try {
-    await ctx.api('DELETE', `${base}/${session.entryId}`);
-  } catch (e) {
-    if (e.status !== 404) { notice(explain(e), 'error'); return; }
-  }
-  passEnded('You left the queue.', 'info');
+$('sections-count').textContent = `${event.zones.length} ${event.zones.length === 1 ? 'section' : 'sections'}`;
+$('toggle-sections').onclick = () => {
+  const body = $('sections-body');
+  const nextOpen = body.hidden;
+  body.hidden = !nextOpen;
+  $('toggle-sections').setAttribute('aria-expanded', String(nextOpen));
+  $('sections-toggle-label').textContent = nextOpen ? 'Hide \u25B4' : 'Show \u25BE';
 };
+$('toggle-dock').onclick = () => setDockOpen(!dockOpen);
+$('hold').onclick = hold;
+syncDockGeometry();
+window.addEventListener('resize', syncDockGeometry, { passive: true });
+if (window.ResizeObserver) {
+  new ResizeObserver(syncDockGeometry).observe(document.querySelector('.overview-panel'));
+}
 renderTabs();
 render();
 watchPass();

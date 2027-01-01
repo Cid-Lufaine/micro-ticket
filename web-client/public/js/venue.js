@@ -2,7 +2,7 @@
 // requested when somebody chooses it. Coordinates (unit = distance between seats, y axis downwards) and the plan
 // (stage, field, point the seats face) come from the catalogue.
 
-import { el, rowName } from './core.js';
+import { el, money, rowName } from './core.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -37,6 +37,40 @@ export function occupancyLegend() {
     el('i', { className: 'occupancy-ramp' }), el('span', { textContent: 'Full' }));
 }
 
+function zoneCenter(pts) {
+  const half = Math.floor(pts.length / 2);
+  if (half < 2) {
+    const [x0, y0, x1, y1] = bounds(pts);
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, width: x1 - x0, depth: y1 - y0 };
+  }
+  const mid = (start, len) => {
+    const a = pts[start + Math.floor((len - 1) / 2)];
+    const b = pts[start + Math.ceil((len - 1) / 2)];
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  };
+  const front = mid(0, half);
+  const back = mid(half, pts.length - half);
+  const frontW = Math.hypot(pts[half - 1][0] - pts[0][0], pts[half - 1][1] - pts[0][1]);
+  const backW = Math.hypot(pts[pts.length - 1][0] - pts[half][0], pts[pts.length - 1][1] - pts[half][1]);
+  const depth = Math.hypot(back[0] - front[0], back[1] - front[1]);
+  return {
+    x: (front[0] + back[0]) / 2,
+    y: (front[1] + back[1]) / 2,
+    width: (frontW + backW) / 2,
+    depth,
+  };
+}
+
+function zoneLines(name, compact) {
+  const short = compact ? name.replace(/^Section\s+/i, '') : name;
+  const words = short.split(/\s+/).filter(Boolean);
+  if (words.length >= 2 && short.length > 8) {
+    const cut = Math.ceil(words.length / 2);
+    return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
+  }
+  return [short];
+}
+
 /**
  * Overview of the venue: one shape per zone. Click on a zone → onPick(index).
  * Returns { node, select(index), fill(shares), seats(index, rows, unavailable) }; seats draws the ones of a single zone.
@@ -50,16 +84,22 @@ export function overview({ zones, plan }, onPick) {
   }
   const [x0, y0, x1, y1] = bounds(pts);
   const pad = 1.5;
+  const viewW = x1 - x0 + 2 * pad;
+  const viewH = y1 - y0 + 2 * pad;
+  const viewSpan = Math.max(viewW, viewH);
+  const compact = zones.length > 8;
   const root = svg('svg', {
-    viewBox: `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`, class: 'venue', 'aria-hidden': 'true',
+    viewBox: `${x0 - pad} ${y0 - pad} ${viewW} ${viewH}`, class: 'venue', 'aria-hidden': 'true',
   });
   if (plan.field) {
     const [cx, cy, rx, ry] = plan.field;
     root.append(svg('ellipse', { cx, cy, rx, ry, class: 'field' }));
   }
   root.append(svg('rect', { x: stageX, y: stageY, width: stageW, height: stageH, rx: 0.6, class: 'stage-shape' }));
+  const stageFs = Math.max(1.4, Math.min(viewSpan * 0.024, Math.min(stageW, stageH) * 0.55));
   const label = svg('text', {
     x: stageX + stageW / 2, y: stageY + stageH / 2, class: 'stage-label',
+    'font-size': stageFs.toFixed(2),
     transform: stageH > stageW ? `rotate(-90 ${stageX + stageW / 2} ${stageY + stageH / 2})` : '',
   });
   label.textContent = 'STAGE';
@@ -68,8 +108,39 @@ export function overview({ zones, plan }, onPick) {
   const shapes = zones.map((z, i) => {
     const g = svg('g', { class: 'zone unknown' });
     const title = svg('title');
-    title.textContent = z.name;
+    title.textContent = z.price ? `${z.name} · ${money(z.price)}` : z.name;
     g.append(title, svg('polygon', { points: z.outline.map((p) => p.join(',')).join(' ') }));
+
+    const c = zoneCenter(z.outline);
+    const lines = zoneLines(z.name, compact);
+    const maxChars = Math.max(...lines.map((l) => l.length));
+    const fs = Math.max(
+      viewSpan * 0.016,
+      Math.min(
+        viewSpan * (compact ? 0.026 : 0.042),
+        (c.depth * 0.68) / lines.length,
+        (c.width * 0.84) / Math.max(1.8, maxChars * 0.6),
+      ),
+    );
+    const text = svg('text', {
+      x: c.x.toFixed(2),
+      y: c.y.toFixed(2),
+      class: 'zone-label',
+      'font-size': fs.toFixed(2),
+    });
+    if (lines.length === 1) {
+      text.textContent = lines[0];
+    } else {
+      const step = fs * 1.15;
+      const startY = c.y - ((lines.length - 1) * step) / 2;
+      lines.forEach((line, li) => {
+        const tspan = svg('tspan', { x: c.x.toFixed(2), y: (startY + li * step).toFixed(2) });
+        tspan.textContent = line;
+        text.append(tspan);
+      });
+    }
+    g.append(text);
+
     g.addEventListener('click', () => onPick(i));
     root.append(g);
     return g;
@@ -86,9 +157,11 @@ export function overview({ zones, plan }, onPick) {
   function fill(shares) {
     shapes.forEach((g, i) => {
       const share = shares.get(zones[i].zone_id);
+      const price = zones[i].price ? ` · ${money(zones[i].price)}` : '';
       g.classList.toggle('unknown', share === undefined);
+      g.classList.toggle('dark', share !== undefined && share >= 0.45);
       g.style.setProperty('--taken', `${Math.round((share ?? 0) * 100)}%`);
-      g.querySelector('title').textContent = `${zones[i].name} · ${takenText(share)}`;
+      g.querySelector('title').textContent = `${zones[i].name}${price} · ${takenText(share)}`;
     });
   }
   function seats(i, rows, unavailable) {

@@ -13,29 +13,94 @@
 <header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">My tickets</a><span id="who" class="soft"></span></header>
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
-<section id="main" class="narrow card" hidden>
-  <div class="title-with-tip">
-    <h1>Pay for your seats</h1>
-    <span class="info-tip" tabindex="0" aria-label="SRS UC11, UC15, UC21, R9-R11, R14: Hold expiry, idempotent payment, and cancellation rules">
-      <span class="info-tip-badge" aria-hidden="true">?</span>
-      <span class="info-tip-box" role="tooltip">
-        <span class="info-tip-ref">SRS · UC11 · UC15 · UC21 · R9–R11 · R14</span>
-        <span class="info-tip-text">Seats stay held for 10 min (extended up to 120 s during payment) at the price locked on hold. Payment is idempotent through a simulated gateway (80% approval / 20% decline). Expiring, declining, or cancelling counts as 1 of 3 attempts; expired holds release seats within 15 s.</span>
-      </span>
-    </span>
-  </div>
-  <p class="soft">Your seats are held for</p>
-  <p id="timer" class="timer" role="timer"></p>
-  <p id="state" class="soft"></p>
-  <table>
-    <thead><tr><th>Seat</th><th>Person</th><th class="num">Price</th></tr></thead>
-    <tbody id="list"></tbody>
-  </table>
-  <p class="total"><span>Total</span><span id="total"></span></p>
-  <p class="soft">Simulated card. Attempts left: <span id="attempts"></span> of 3.</p>
-  <div id="actions" class="actions">
-    <button id="pay" class="primary">Pay</button>
-    <button id="cancel">Cancel hold</button>
+<section id="main" class="checkout-shell" hidden>
+  <div class="card">
+    <div class="checkout-top">
+      <div>
+        <div class="title-with-tip">
+          <h1>Pay for your seats</h1>
+          <span class="info-tip" tabindex="0" aria-label="SRS UC11, UC15, UC21, R9-R11, R14: Hold expiry, idempotent payment, and cancellation rules">
+            <span class="info-tip-badge" aria-hidden="true">?</span>
+            <span class="info-tip-box" role="tooltip">
+              <span class="info-tip-ref">SRS · UC11 · UC15 · UC21 · R9–R11 · R14</span>
+              <span class="info-tip-text">Seats stay held for 10 min (extended up to 120 s during payment) at the price locked on hold. Payment is idempotent through a simulated gateway (80% approval / 20% decline). Expiring, declining, or cancelling counts as 1 of 3 attempts; expired holds release seats within 15 s.</span>
+            </span>
+          </span>
+        </div>
+        <p class="soft">Complete your simulated payment before the hold timer ends.</p>
+      </div>
+      <div class="hold-timer-box">
+        <span class="soft">Seats held for</span>
+        <p id="timer" class="timer" role="timer"></p>
+      </div>
+    </div>
+
+    <p id="state" class="soft"></p>
+
+    <div class="checkout-grid">
+      <!-- Order summary -->
+      <div class="checkout-summary">
+        <h2>Order summary</h2>
+        <table>
+          <thead><tr><th>Seat</th><th>Person</th><th class="num">Price</th></tr></thead>
+          <tbody id="list"></tbody>
+        </table>
+        <p class="total"><span>Total</span><span id="total"></span></p>
+        <p class="soft checkout-attempts">Attempts left: <strong id="attempts"></strong> of 3</p>
+      </div>
+
+      <!-- Simulated Card Form (fictional data only, never stored or sent) -->
+      <div class="checkout-payment">
+        <div class="card-head">
+          <h2>Simulated card payment</h2>
+          <span class="badge badge-soft">Demo · Never stored</span>
+        </div>
+
+        <div class="sim-card-preview" aria-hidden="true">
+          <div class="sim-card-top">
+            <span class="sim-card-chip"></span>
+            <span id="preview-brand" class="sim-card-brand">DEMO CARD</span>
+          </div>
+          <div id="preview-number" class="sim-card-number">•••• •••• •••• ••••</div>
+          <div class="sim-card-bottom">
+            <div>
+              <span class="sim-card-label">Cardholder</span>
+              <span id="preview-name" class="sim-card-val">FULL NAME</span>
+            </div>
+            <div>
+              <span class="sim-card-label">Expires</span>
+              <span id="preview-expiry" class="sim-card-val">MM/YY</span>
+            </div>
+          </div>
+        </div>
+
+        <form id="card-form" class="stack" autocomplete="off" novalidate>
+          <div>
+            <label for="card-name">Cardholder name</label>
+            <input id="card-name" type="text" inputmode="text" maxlength="60" placeholder="e.g. Sergio Perez" autocomplete="off">
+          </div>
+          <div>
+            <label for="card-number">Card number</label>
+            <input id="card-number" type="text" inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000" autocomplete="off">
+          </div>
+          <div class="card-row-2">
+            <div>
+              <label for="card-expiry">Expiry (MM/YY)</label>
+              <input id="card-expiry" type="text" inputmode="numeric" maxlength="5" placeholder="12/29" autocomplete="off">
+            </div>
+            <div>
+              <label for="card-cvv">CVV</label>
+              <input id="card-cvv" type="password" inputmode="numeric" maxlength="4" placeholder="123" autocomplete="off">
+            </div>
+          </div>
+          <p class="field-hint">Fictional card data for demonstration only — nothing entered here is ever stored or transmitted.</p>
+          <div id="actions" class="actions">
+            <button type="button" id="pay" class="primary">Pay now</button>
+            <button type="button" id="cancel">Cancel hold</button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </section>
 </main>

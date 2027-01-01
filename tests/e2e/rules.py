@@ -154,8 +154,8 @@ def main():
             title = manager("GET", f"/v1/manager/events/{event}").json()["title"]
             card = page.locator(".ticket", has_text=title)
             expect(card).to_have_count(1)
-            page.on("dialog", lambda d: d.accept())
             card.get_by_role("button", name="Cancel ticket").click()
+            page.click("#modal-confirm")
             expect(card.get_by_text("Cancelled")).to_be_visible()
             expect(card.get_by_role("button")).to_have_count(0)
             page.click("[data-role=buyer]")
