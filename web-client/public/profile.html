@@ -15,10 +15,19 @@
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <section class="narrow card">
   <div class="card-head">
-    <h1 id="profile-title">My User Profile</h1>
+    <div class="title-with-tip">
+      <h1 id="profile-title">My User Profile</h1>
+      <span class="info-tip" tabindex="0" aria-label="SRS UC23, R17: Profile details and role separation">
+        <span class="info-tip-badge" aria-hidden="true">?</span>
+        <span class="info-tip-box" role="tooltip">
+          <span class="info-tip-ref">SRS · UC23 · R17</span>
+          <span class="info-tip-text">View and edit your display name, phone, and city. Accounts are strictly separated by role: users buy tickets and manage friends; artists offer concerts; managers administer events.</span>
+        </span>
+      </span>
+    </div>
     <span id="role-badge" class="badge badge-accent">User</span>
   </div>
-  <p id="profile-desc" class="soft">Manage your personal details used across TicketGuard and friend lists (UC23).</p>
+  <p id="profile-desc" class="soft">Manage your personal details used across TicketGuard and friend lists.</p>
   <p><strong>Email:</strong> <span id="email"></span></p>
   <p class="soft"><strong>Account ID:</strong> <code id="user-id"></code></p>
 

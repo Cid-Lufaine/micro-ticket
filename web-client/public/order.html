@@ -14,12 +14,30 @@
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <section id="pending" class="narrow card center" hidden>
-  <h1>We are confirming your payment</h1>
+  <div class="title-with-tip">
+    <h1>We are confirming your payment</h1>
+    <span class="info-tip info-tip--center" tabindex="0" aria-label="SRS UC12, UC22, R11: Uncertain payment reconciliation">
+      <span class="info-tip-badge" aria-hidden="true">?</span>
+      <span class="info-tip-box" role="tooltip">
+        <span class="info-tip-ref">SRS · UC12 · UC22 · R11</span>
+        <span class="info-tip-text">When a payment outcome is uncertain, TicketGuard reconciles automatically with the payment provider every 10 s for up to 120 s. Do not pay again.</span>
+      </span>
+    </span>
+  </div>
   <p><strong>Do not pay again.</strong> Your seats are still held while we ask the payment provider (up to 2 minutes).</p>
   <p id="wait" class="soft"></p>
 </section>
 <section id="paid" class="narrow card center" hidden>
-  <h1 class="ok">✓ Purchase confirmed</h1>
+  <div class="title-with-tip">
+    <h1 class="ok">✓ Purchase confirmed</h1>
+    <span class="info-tip info-tip--center" tabindex="0" aria-label="SRS UC11, UC12, R6: Named non-transferable tickets">
+      <span class="info-tip-badge" aria-hidden="true">?</span>
+      <span class="info-tip-box" role="tooltip">
+        <span class="info-tip-ref">SRS · UC11 · UC12 · R6</span>
+        <span class="info-tip-text">Each ticket is issued in its beneficiary's name and cannot be transferred or resold. Your queue turn closes automatically after confirmation.</span>
+      </span>
+    </span>
+  </div>
   <p id="summary"></p>
   <div class="actions"><a class="button primary" href="/tickets.html">See my tickets</a></div>
 </section>

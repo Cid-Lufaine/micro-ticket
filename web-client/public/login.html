@@ -15,8 +15,17 @@
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <section class="narrow auth-card card">
   <div class="auth-header">
-    <h1>Sign in to TicketGuard</h1>
-    <p class="soft">Access your concerts, virtual queue, friends list, and manager console.</p>
+    <div class="title-with-tip">
+      <h1>Sign in to TicketGuard</h1>
+      <span class="info-tip" tabindex="0" aria-label="SRS UC05, R2, R17: Authentication tokens and role separation">
+        <span class="info-tip-badge" aria-hidden="true">?</span>
+        <span class="info-tip-box" role="tooltip">
+          <span class="info-tip-ref">SRS · UC05 · R2 · R17</span>
+          <span class="info-tip-text">Issues a 15-minute access JWT and 7-day rotating refresh token. Verified user accounts buy tickets; artist and manager accounts administer concerts.</span>
+        </span>
+      </span>
+    </div>
+    <p class="soft">Access your concerts, virtual queue, friends list, or event console.</p>
   </div>
   <div class="auth-switcher" role="tablist">
     <a class="auth-tab active" href="/login.html">Log in</a>

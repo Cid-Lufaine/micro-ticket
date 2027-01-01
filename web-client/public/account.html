@@ -16,29 +16,46 @@
 <section class="narrow card stack-gap">
   <div>
     <div class="card-head">
-      <h1>My account</h1>
+      <div class="title-with-tip">
+        <h1>My account</h1>
+        <span class="info-tip" tabindex="0" aria-label="SRS UC05, UC23, R17: Account session and role">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · UC05 · UC23 · R17</span>
+            <span class="info-tip-text">Sessions use a 15-minute access JWT and a 7-day rotating refresh token. Signing out revokes the current refresh token.</span>
+          </span>
+        </span>
+      </div>
       <span id="role-badge" class="badge badge-accent">user</span>
     </div>
     <p><strong id="email"></strong> <span id="role" class="soft"></span></p>
   </div>
 
   <div>
-    <h2>Change password</h2>
+    <div class="title-with-tip">
+      <h2>Change password</h2>
+      <span class="info-tip" tabindex="0" aria-label="SRS UC04, UC05: Password change revokes other sessions">
+        <span class="info-tip-badge" aria-hidden="true">?</span>
+        <span class="info-tip-box" role="tooltip">
+          <span class="info-tip-ref">SRS · UC04 · UC05</span>
+          <span class="info-tip-text">Changing your password immediately revokes all active refresh tokens and closes your sessions in other browsers.</span>
+        </span>
+      </span>
+    </div>
     <form id="form" class="stack">
       <div><label for="current">Current password</label><input id="current" type="password" autocomplete="current-password" required maxlength="128"></div>
-      <div><label for="password">New password (8 to 128 characters)</label><input id="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
+      <div>
+        <label for="password">New password</label>
+        <input id="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+        <p class="field-hint">Minimum 10 characters, at least 1 uppercase letter, 1 number, and 1 special character.</p>
+      </div>
       <div><label for="confirm">Repeat it</label><input id="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
       <div class="actions"><button class="primary" id="submit">Change password</button></div>
     </form>
-    <p class="field-hint">Changing it closes your sessions in other browsers.</p>
   </div>
 
-  <div class="subbox">
-    <h4>Session</h4>
-    <p class="soft">Sign out of TicketGuard in this browser tab.</p>
-    <div class="actions">
-      <button type="button" id="logout" class="btn-danger">Log out</button>
-    </div>
+  <div class="logout-box">
+    <button type="button" id="logout" class="btn-danger">Log out</button>
   </div>
 </section>
 </main>

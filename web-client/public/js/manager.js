@@ -1,5 +1,5 @@
 import {
-  $, ApiError, callWithEvent, el, explain, formatDateTime, money, notice, publicGet, retryNotice,
+  $, ApiError, callWithEvent, el, explain, formatDateTime, infoTip, money, notice, publicGet, retryNotice,
   show, start, statusBadge,
 } from './core.js';
 
@@ -123,7 +123,9 @@ async function runAction(btn, method, path, body, successText) {
 
 function buildPricesEditor(ev) {
   const panel = el('div', { className: 'subbox', hidden: true });
-  panel.append(el('h4', { textContent: 'Update zone prices (R14: DRAFT or PAUSED)' }));
+  panel.append(el('div', { className: 'title-with-tip' },
+    el('h4', { textContent: 'Update zone prices' }),
+    infoTip('UC18 · R14', 'Zone prices can only be updated while the event is in DRAFT or PAUSED status.')));
   const grid = el('div', { className: 'price-grid' });
   const inputs = [];
   for (const z of ev.zones) {
@@ -275,7 +277,7 @@ function renderEventCard(ev) {
   if (ev.status === 'DRAFT' || ev.status === 'ON_SALE' || ev.status === 'PAUSED') {
     const cancel = el('button', { type: 'button', className: 'small btn-danger', textContent: 'Cancel event' });
     cancel.onclick = () => {
-      if (!confirm(`Cancel "${ev.title}"? Every sold ticket will be refunded 100% (R15).`)) return;
+      if (!confirm(`Cancel "${ev.title}"? Every sold ticket will be refunded 100%.`)) return;
       runAction(cancel, 'POST', `/v1/manager/events/${ev.id}/cancel`, null,
         `Cancellation accepted for "${ev.title}" (refunds processing).`);
     };

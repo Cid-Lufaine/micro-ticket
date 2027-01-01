@@ -14,7 +14,16 @@
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <section id="main" class="narrow card" hidden>
-  <h1>Pay for your seats</h1>
+  <div class="title-with-tip">
+    <h1>Pay for your seats</h1>
+    <span class="info-tip" tabindex="0" aria-label="SRS UC11, UC15, UC21, R9-R11, R14: Hold expiry, idempotent payment, and cancellation rules">
+      <span class="info-tip-badge" aria-hidden="true">?</span>
+      <span class="info-tip-box" role="tooltip">
+        <span class="info-tip-ref">SRS · UC11 · UC15 · UC21 · R9–R11 · R14</span>
+        <span class="info-tip-text">Seats stay held for 10 min (extended up to 120 s during payment) at the price locked on hold. Payment is idempotent through a simulated gateway (80% approval / 20% decline). Expiring, declining, or cancelling counts as 1 of 3 attempts; expired holds release seats within 15 s.</span>
+      </span>
+    </span>
+  </div>
   <p class="soft">Your seats are held for</p>
   <p id="timer" class="timer" role="timer"></p>
   <p id="state" class="soft"></p>

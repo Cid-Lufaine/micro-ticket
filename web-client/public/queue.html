@@ -15,7 +15,16 @@
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <section id="waiting" class="narrow card center">
   <p id="event" class="soft"></p>
-  <h1>Your place in the queue</h1>
+  <div class="title-with-tip">
+    <h1>Your place in the queue</h1>
+    <span class="info-tip info-tip--center" tabindex="0" aria-label="SRS UC07, UC08, R2, R8, R19: Virtual queue rules">
+      <span class="info-tip-badge" aria-hidden="true">?</span>
+      <span class="info-tip-box" role="tooltip">
+        <span class="info-tip-ref">SRS · UC07 · UC08 · R2 · R8 · R19</span>
+        <span class="info-tip-text">Verified user accounts get one place per event (queue opens 15 min before sale, capped at 3× venue capacity). Status refreshes on a server-paced interval; an admission pass grants up to 3 attempts, and the queue closes automatically when the last ticket is paid.</span>
+      </span>
+    </span>
+  </div>
   <p id="position" class="big">…</p>
   <p id="status"></p>
   <p id="next" class="soft"></p>

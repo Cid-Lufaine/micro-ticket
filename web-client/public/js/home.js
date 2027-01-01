@@ -1,9 +1,9 @@
-// Home page: the public catalogue (catalog-service) and the entry to the purchase flow.
-// List: GET /v1/events (FILTERS, keyset pages). Detail (#/event/<id>): the event, its plan and
-// availability per zone. "Join the queue" keeps the event in the session and goes to queue.html (or to log in).
+// Home page: Ticketmaster-inspired storefront over catalog-service with WebP artwork,
+// an upcoming featured carousel, live-demand trending ranking, quick genre chips,
+// keyset-paginated concert cards, and full event detail (#/event/<id>).
 import {
-  $, ApiError, countdown, currentUser, el, go, loadEvent, loadZone, money, notice, publicGet, queueOpensAt, renderHeader,
-  resetSession, session, show, showFlash,
+  $, ApiError, countdown, currentUser, el, go, infoTip, loadEvent, loadZone, money, notice, publicGet, queueOpensAt,
+  renderHeader, resetSession, session, show, showFlash,
 } from './core.js';
 import { occupancy, occupancyLegend, overview, takenText } from './venue.js';
 
@@ -16,21 +16,41 @@ const GENRES = {
 };
 const SHAPES = { theater: 'theater', auditorium: 'auditorium', stadium: 'stadium', grand_stadium: 'grand stadium' };
 const dateTime = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
+const shortDate = new Intl.DateTimeFormat('en', { weekday: 'short', day: 'numeric', month: 'short' });
 const longDate = new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   hour: 'numeric', minute: '2-digit' });
+
+const HERO_LIMIT = 5;
+const TRENDING_LIMIT = 4;
+const DEMAND_SCAN_LIMIT = 18;
+const HERO_AUTOPLAY_MS = 6500;
 
 let cursor = null;
 let turn = 0; // drops the answer of a filter that is no longer selected
 let shown = 0;
+let loadedItems = [];
+const demandCache = new Map(); // eventId -> { capacity, available, held, taken, pct, soldOut, stale }
+
+// Hero carousel state
+let heroEvents = [];
+let heroIndex = 0;
+let heroTimer = null;
+let heroPaused = false;
+const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** Today where the venues are (UTC-6, as catalog's event_date), whatever the time zone of the browser. */
 const today = () => new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
 const genreOf = (g) => GENRES[g] || GENRES.other;
+const genreImage = (g) => `/img/genres/${GENRES[g] ? g : 'other'}.webp`;
 
 function cheapest(zones) {
-  const prices = zones.map((z) => z.price).filter(Boolean);
+  const prices = (zones || []).map((z) => z.price).filter(Boolean);
   if (!prices.length) return null;
   return prices.reduce((a, b) => (b.amount_minor < a.amount_minor ? b : a));
+}
+
+function totalCapacity(e) {
+  return (e.zones || []).reduce((sum, z) => sum + (z.seat_count || 0), 0);
 }
 
 /** Sale state: a pill text and class, and whether buying is possible. */
@@ -59,17 +79,19 @@ function opening(e) {
   return node;
 }
 
-function joinButton(e) {
+function startPurchase(e) {
+  if (session.eventId !== e.id) resetSession({ eventId: e.id });
+  go(currentUser() ? '/queue.html' : '/login.html?next=/queue.html');
+}
+
+function joinButton(e, label = 'Join the queue') {
   const user = currentUser();
   if (user && user.role !== 'user') {
-    const label = user.role === 'artist' ? 'Artist account · Offer concerts only' : 'Manager account · Admin only';
-    return el('span', { className: 'badge badge-soft', textContent: label });
+    const roleLabel = user.role === 'artist' ? 'Artist account · Offer concerts only' : 'Manager account · Admin only';
+    return el('span', { className: 'badge badge-soft', textContent: roleLabel });
   }
-  const join = el('button', { type: 'button', className: 'primary', textContent: 'Join the queue' });
-  join.onclick = () => {
-    if (session.eventId !== e.id) resetSession({ eventId: e.id });
-    go(currentUser() ? '/queue.html' : '/login.html?next=/queue.html');
-  };
+  const join = el('button', { type: 'button', className: 'primary', textContent: label });
+  join.onclick = () => startPurchase(e);
   return join;
 }
 
@@ -79,28 +101,334 @@ function queueNote(e) {
     ? el('span', { className: 'soft note', textContent: `The queue opens ${dateTime.format(opens)}.` }) : '';
 }
 
+function hasActiveFilters() {
+  return FILTERS.some((id) => Boolean($(id).value));
+}
+
+function artworkImg(e, { eager = false, className = '' } = {}) {
+  const [genre] = genreOf(e.genre);
+  const img = el('img', {
+    src: genreImage(e.genre),
+    alt: `${e.title} — ${genre} concert`,
+    width: 960,
+    height: 540,
+    decoding: 'async',
+    loading: eager ? 'eager' : 'lazy',
+    className,
+  });
+  if (eager) img.fetchPriority = 'high';
+  return img;
+}
+
+function demandTag(d) {
+  if (!d) return null;
+  if (d.soldOut) return { text: 'Sold out', cls: 'hot' };
+  if (d.pct >= 75) return { text: `Selling fast · ${d.pct}% booked`, cls: 'hot' };
+  if (d.pct >= 25) return { text: `High demand · ${d.pct}% booked`, cls: 'warm' };
+  if (d.taken > 0) return { text: `${d.taken.toLocaleString('en')} reserved`, cls: 'active' };
+  return null;
+}
+
+function meterBar(pct) {
+  const fill = el('span', { className: `demand-fill${pct >= 80 ? ' hot' : pct >= 40 ? ' warm' : ''}` });
+  fill.style.width = `${Math.max(pct > 0 ? 4 : 0, Math.min(100, pct))}%`;
+  return el('div', { className: 'demand-track', ariaHidden: 'true' }, fill);
+}
+
+// --- Hero Carousel (Upcoming Featured Concerts) -----------------------------------
+
+function stopHeroAutoplay() {
+  if (heroTimer) {
+    clearInterval(heroTimer);
+    heroTimer = null;
+  }
+}
+
+function startHeroAutoplay() {
+  stopHeroAutoplay();
+  if (prefersReducedMotion || heroEvents.length <= 1 || heroPaused || $('hero-section').hidden) return;
+  heroTimer = setInterval(() => setHeroSlide(heroIndex + 1), HERO_AUTOPLAY_MS);
+}
+
+function setHeroSlide(next) {
+  if (!heroEvents.length) return;
+  heroIndex = (next + heroEvents.length) % heroEvents.length;
+  $('hero-track').style.setProperty('--slide', String(heroIndex));
+  $('hero-count').textContent = `${heroIndex + 1} / ${heroEvents.length}`;
+  const dots = $('hero-dots').children;
+  for (let i = 0; i < dots.length; i += 1) {
+    dots[i].classList.toggle('active', i === heroIndex);
+    dots[i].setAttribute('aria-selected', String(i === heroIndex));
+  }
+}
+
+function pickHeroEvents(items) {
+  const upcoming = items.filter((e) => state(e).buy);
+  const pool = upcoming.length ? upcoming : items;
+  return [...pool]
+    .sort((a, b) => {
+      const sa = state(a);
+      const sb = state(b);
+      if (Boolean(sa.cls === 'open') !== Boolean(sb.cls === 'open')) return sa.cls === 'open' ? -1 : 1;
+      const capDiff = totalCapacity(b) - totalCapacity(a);
+      if (capDiff !== 0) return capDiff;
+      return Date.parse(a.starts_at) - Date.parse(b.starts_at);
+    })
+    .slice(0, HERO_LIMIT);
+}
+
+function heroSlide(e, idx) {
+  const [genre, colour] = genreOf(e.genre);
+  const s = state(e);
+  const from = cheapest(e.zones);
+  const d = demandCache.get(e.id);
+  const tag = demandTag(d);
+  const user = currentUser();
+  const canBuy = s.buy && (!user || user.role === 'user');
+
+  const actions = el('div', { className: 'hero-actions' });
+  if (canBuy) {
+    const cta = el('button', { type: 'button', className: 'primary hero-cta', textContent: 'Get tickets' });
+    cta.onclick = () => startPurchase(e);
+    actions.append(cta);
+  }
+  actions.append(el('a', {
+    href: `#/event/${e.id}`,
+    className: canBuy ? 'button hero-secondary' : 'button primary hero-cta',
+    textContent: 'Event details →',
+  }));
+
+  const slide = el('article', { className: 'hero-slide' },
+    artworkImg(e, { eager: idx === 0, className: 'hero-img' }),
+    el('div', { className: 'hero-scrim', ariaHidden: 'true' }),
+    el('div', { className: 'hero-content' },
+      el('div', { className: 'hero-badges' },
+        el('span', { className: 'hero-eyebrow', textContent: 'Featured upcoming' }),
+        el('span', { className: 'pill genre solid', textContent: genre }),
+        el('span', { className: `pill state ${s.cls}`, textContent: s.text }),
+        tag ? el('span', { className: `pill demand ${tag.cls}`, textContent: tag.text }) : ''),
+      el('h2', { className: 'hero-title', textContent: e.title }),
+      el('p', { className: 'hero-meta', textContent: `${shortDate.format(Date.parse(e.starts_at))} · ${e.venue.name}, ${e.venue.city}` }),
+      el('div', { className: 'hero-footer' },
+        from ? el('div', { className: 'hero-price' },
+          el('span', { textContent: 'From' }),
+          el('strong', { textContent: money(from) })) : '',
+        actions)));
+  slide.style.setProperty('--genre', colour);
+  return slide;
+}
+
+function renderHero(items) {
+  if (hasActiveFilters() || !items.length) {
+    show('hero-section', false);
+    stopHeroAutoplay();
+    return;
+  }
+  heroEvents = pickHeroEvents(items);
+  if (heroIndex >= heroEvents.length) heroIndex = 0;
+  $('hero-track').replaceChildren(...heroEvents.map((e, i) => heroSlide(e, i)));
+  $('hero-dots').replaceChildren(...heroEvents.map((e, i) => {
+    const dot = el('button', {
+      type: 'button',
+      className: `hero-dot${i === heroIndex ? ' active' : ''}`,
+      ariaLabel: `Show featured concert ${i + 1}: ${e.title}`,
+    });
+    dot.setAttribute('role', 'tab');
+    dot.setAttribute('aria-selected', String(i === heroIndex));
+    dot.onclick = () => {
+      setHeroSlide(i);
+      startHeroAutoplay();
+    };
+    return dot;
+  }));
+  const multi = heroEvents.length > 1;
+  show('hero-prev', multi);
+  show('hero-next', multi);
+  show('hero-section', true);
+  setHeroSlide(heroIndex);
+  startHeroAutoplay();
+}
+
+function setupHeroControls() {
+  $('hero-prev').onclick = () => { setHeroSlide(heroIndex - 1); startHeroAutoplay(); };
+  $('hero-next').onclick = () => { setHeroSlide(heroIndex + 1); startHeroAutoplay(); };
+  const frame = $('hero-frame');
+  frame.addEventListener('mouseenter', () => { heroPaused = true; stopHeroAutoplay(); });
+  frame.addEventListener('mouseleave', () => { heroPaused = false; startHeroAutoplay(); });
+  frame.addEventListener('focusin', () => { heroPaused = true; stopHeroAutoplay(); });
+  frame.addEventListener('focusout', () => { heroPaused = false; startHeroAutoplay(); });
+  frame.addEventListener('keydown', (ev) => {
+    if (ev.key === 'ArrowLeft') { ev.preventDefault(); setHeroSlide(heroIndex - 1); }
+    if (ev.key === 'ArrowRight') { ev.preventDefault(); setHeroSlide(heroIndex + 1); }
+  });
+  let touchX = 0;
+  frame.addEventListener('touchstart', (ev) => { touchX = ev.changedTouches[0]?.clientX || 0; }, { passive: true });
+  frame.addEventListener('touchend', (ev) => {
+    const dx = (ev.changedTouches[0]?.clientX || 0) - touchX;
+    if (Math.abs(dx) > 45) setHeroSlide(heroIndex + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+}
+
+// --- Trending / Most Anticipated Concerts (Ranked by Live Reservations) -----------
+
+function computeDemand(e, av) {
+  const capacity = totalCapacity(e);
+  if (!av?.zones?.length || capacity <= 0) return null;
+  const available = av.zones.reduce((sum, z) => sum + (z.available || 0), 0);
+  const held = av.zones.reduce((sum, z) => sum + (z.held || 0), 0);
+  const taken = Math.max(0, capacity - available);
+  const pct = Math.min(100, Math.round((taken / capacity) * 100));
+  const soldOut = !av.stale && av.zones.every((z) => (z.available || 0) + (z.held || 0) === 0);
+  return { capacity, available, held, taken, pct, soldOut, stale: Boolean(av.stale) };
+}
+
+function renderTrending(items) {
+  if (hasActiveFilters() || !items.length) {
+    show('trending-section', false);
+    return;
+  }
+  const ranked = [...items]
+    .filter((e) => e.status !== 'CANCELLED' && e.status !== 'CLOSED' && Date.parse(e.starts_at) > Date.now())
+    .sort((a, b) => {
+      const da = demandCache.get(a.id);
+      const db = demandCache.get(b.id);
+      const aHas = da && da.taken > 0 ? 1 : 0;
+      const bHas = db && db.taken > 0 ? 1 : 0;
+      if (aHas !== bHas) return bHas - aHas;
+      const pctDiff = (db?.pct || 0) - (da?.pct || 0);
+      if (pctDiff !== 0) return pctDiff;
+      const takenDiff = (db?.taken || 0) - (da?.taken || 0);
+      if (takenDiff !== 0) return takenDiff;
+      const capDiff = totalCapacity(b) - totalCapacity(a);
+      if (capDiff !== 0) return capDiff;
+      return Date.parse(a.starts_at) - Date.parse(b.starts_at);
+    })
+    .slice(0, TRENDING_LIMIT);
+
+  if (!ranked.length) {
+    show('trending-section', false);
+    return;
+  }
+
+  $('trending-list').replaceChildren(...ranked.map((e, idx) => {
+    const [genre, colour] = genreOf(e.genre);
+    const from = cheapest(e.zones);
+    const d = demandCache.get(e.id);
+    const tag = demandTag(d);
+    const demandCopy = d
+      ? (d.soldOut
+        ? '100% booked · Sold out'
+        : d.taken > 0
+          ? `${d.pct}% reserved · ${d.taken.toLocaleString('en')} seats booked`
+          : `${d.available.toLocaleString('en')} seats open`)
+      : `${totalCapacity(e).toLocaleString('en')} seats · ${SHAPES[e.venue.shape] || e.venue.shape}`;
+
+    const item = el('li', { className: 'trend-card' },
+      el('a', { href: `#/event/${e.id}`, className: 'trend-link' },
+        el('div', { className: 'trend-media' },
+          artworkImg(e, { className: 'trend-img' }),
+          el('span', { className: 'trend-rank', textContent: `#${idx + 1}` }),
+          tag
+            ? el('span', { className: `pill demand ${tag.cls}`, textContent: tag.text })
+            : el('span', { className: 'pill genre solid', textContent: genre })),
+        el('div', { className: 'trend-body' },
+          el('span', { className: 'trend-date', textContent: `${shortDate.format(Date.parse(e.starts_at))} · ${e.venue.city}` }),
+          el('h3', { textContent: e.title }),
+          el('p', { className: 'soft trend-venue', textContent: e.venue.name }),
+          el('div', { className: 'trend-demand' },
+            el('div', { className: 'trend-demand-row' },
+              el('span', { textContent: demandCopy }),
+              from ? el('strong', { textContent: money(from) }) : ''),
+            meterBar(d ? d.pct : 0)))));
+    item.style.setProperty('--genre', colour);
+    return item;
+  }));
+  show('trending-section', true);
+}
+
+function updateCardDemand(e, d) {
+  const cardNode = document.getElementById(`event-${e.id}`);
+  if (!cardNode || !d) return;
+  const slot = cardNode.querySelector('.card-demand');
+  if (!slot) return;
+  if (d.taken <= 0 && !d.soldOut) {
+    slot.replaceChildren();
+    slot.hidden = true;
+    return;
+  }
+  const label = d.soldOut
+    ? 'Sold out · 100% reserved'
+    : d.pct > 0
+      ? `${d.pct}% reserved · ${d.taken.toLocaleString('en')} booked`
+      : `${d.taken.toLocaleString('en')} ${d.taken === 1 ? 'seat' : 'seats'} booked`;
+  slot.replaceChildren(
+    el('div', { className: 'card-demand-meta' },
+      el('span', { textContent: label }),
+      el('span', { className: 'soft', textContent: `${d.available.toLocaleString('en')} left` })),
+    meterBar(d.pct));
+  slot.hidden = false;
+}
+
+async function hydrateDemand(items, mine) {
+  const toScan = items.slice(0, DEMAND_SCAN_LIMIT);
+  const results = await Promise.allSettled(
+    toScan.map(async (e) => {
+      const av = await publicGet(`/v1/events/${e.id}/availability`);
+      return [e, computeDemand(e, av)];
+    }),
+  );
+  if (mine !== turn) return;
+  for (const res of results) {
+    if (res.status === 'fulfilled' && res.value[1]) {
+      const [e, d] = res.value;
+      demandCache.set(e.id, d);
+      updateCardDemand(e, d);
+    }
+  }
+  if (!hasActiveFilters()) {
+    renderHero(loadedItems);
+    renderTrending(loadedItems);
+  }
+}
+
+// --- Catalogue Event Cards --------------------------------------------------------
+
 function card(e) {
   const [genre, colour] = genreOf(e.genre);
   const s = state(e);
   const from = cheapest(e.zones);
-  return el('li', { className: 'show-card', id: `event-${e.id}`, style: `--genre: ${colour}` },
-    el('div', {},
-      el('div', { className: 'pills' },
-        el('span', { className: 'pill genre', textContent: genre }),
-        el('span', { className: `pill state ${s.cls}`, textContent: s.text })),
-      el('h2', { textContent: e.title }),
-      el('p', { className: 'soft', textContent: `${e.venue.city} · ${e.venue.name}` }),
-      el('p', { textContent: dateTime.format(Date.parse(e.starts_at)) }),
-      s.buy ? el('p', { className: 'soft' }, opening(e)) : ''),
-    el('div', {},
-      from ? el('div', { className: 'price-from' }, el('span', { className: 'soft', textContent: 'Tickets from' }),
-        el('strong', { textContent: money(from) })) : '',
-      el('div', { className: 'actions' }, s.buy ? joinButton(e) : '',
-        el('a', { href: `#/event/${e.id}`, textContent: 'Details →' })),
-      s.buy ? queueNote(e) : ''));
+  const d = demandCache.get(e.id);
+  const demandSlot = el('div', { className: 'card-demand', hidden: true });
+
+  const li = el('li', { className: 'show-card', id: `event-${e.id}` },
+    el('a', { href: `#/event/${e.id}`, className: 'card-media', ariaLabel: `View ${e.title}` },
+      artworkImg(e, { className: 'card-img' }),
+      el('div', { className: 'card-media-scrim', ariaHidden: 'true' }),
+      el('div', { className: 'pills card-pills' },
+        el('span', { className: 'pill genre solid', textContent: genre }),
+        el('span', { className: `pill state ${s.cls}`, textContent: s.text }))),
+    el('div', { className: 'card-body' },
+      el('div', { className: 'card-info' },
+        el('p', { className: 'card-date', textContent: dateTime.format(Date.parse(e.starts_at)) }),
+        el('h2', { textContent: e.title }),
+        el('p', { className: 'soft card-venue', textContent: `${e.venue.city} · ${e.venue.name}` }),
+        s.buy ? el('p', { className: 'soft card-opening' }, opening(e)) : '',
+        demandSlot),
+      el('div', { className: 'card-foot' },
+        from ? el('div', { className: 'price-from' }, el('span', { className: 'soft', textContent: 'Tickets from' }),
+          el('strong', { textContent: money(from) })) : '',
+        el('div', { className: 'actions' }, s.buy ? joinButton(e) : '',
+          el('a', { href: `#/event/${e.id}`, textContent: 'Details →' })),
+        s.buy ? queueNote(e) : '')));
+  li.style.setProperty('--genre', colour);
+  if (d) {
+    // Paint cached occupancy immediately on re-render
+    requestAnimationFrame(() => updateCardDemand(e, d));
+  }
+  return li;
 }
 
-// --- List -------------------------------------------------------------------------
+// --- List & Filters ---------------------------------------------------------------
 
 function query() {
   const q = new URLSearchParams({ limit: PAGE });
@@ -110,24 +438,65 @@ function query() {
   return q;
 }
 
+function syncGenreChips() {
+  const current = $('genre').value;
+  for (const btn of $('genre-chips').children) {
+    const active = btn.dataset.genre === current;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+  show('reset-filters', hasActiveFilters());
+}
+
+function renderGenreChips() {
+  const box = $('genre-chips');
+  const entries = [['', 'All concerts', 'var(--blue)'], ...Object.entries(GENRES).map(([k, [label, col]]) => [k, label, col])];
+  box.replaceChildren(...entries.map(([key, label, col]) => {
+    const btn = el('button', { type: 'button', className: 'genre-chip', textContent: label });
+    btn.dataset.genre = key;
+    btn.style.setProperty('--chip', col);
+    btn.onclick = () => {
+      $('genre').value = key;
+      keepFilters();
+      syncGenreChips();
+      load(true);
+    };
+    return btn;
+  }));
+  syncGenreChips();
+}
+
 async function load(reset) {
   const mine = ++turn;
+  syncGenreChips();
   if (reset) {
     cursor = null;
     shown = 0;
+    loadedItems = [];
     $('events').replaceChildren();
     show('empty', false);
+    if (hasActiveFilters()) {
+      show('hero-section', false);
+      show('trending-section', false);
+      stopHeroAutoplay();
+    }
   }
   show('more', false);
   try {
     const page = await publicGet(`/v1/events?${query()}`);
     if (mine !== turn) return;
+    loadedItems.push(...page.items);
     $('events').append(...page.items.map(card));
     shown += page.items.length;
     cursor = page.next_cursor;
     show('more', Boolean(cursor));
     show('empty', shown === 0);
     $('counter').textContent = `${shown}${cursor ? '+' : ''} ${shown === 1 ? 'event' : 'events'}`;
+    if (reset && !hasActiveFilters()) {
+      renderHero(loadedItems);
+      renderTrending(loadedItems);
+    }
+    hydrateDemand(page.items, mine);
   } catch (e) {
     if (!(e instanceof ApiError)) throw e;
     if (mine === turn) unavailable(e);
@@ -183,14 +552,23 @@ async function filters() {
       limitDates(id);
       if ($(id).validity.rangeUnderflow) return;
       keepFilters();
+      syncGenreChips();
       load(true);
     };
   }
+  $('reset-filters').onclick = () => {
+    for (const id of FILTERS) $(id).value = '';
+    limitDates();
+    keepFilters();
+    syncGenreChips();
+    load(true);
+  };
   setMin($('from'), today());
   if ($('from').validity.rangeUnderflow) $('from').value = ''; // an old link
   limitDates();
   $('from').onblur = correctDate;
   $('to').onblur = correctDate;
+  renderGenreChips();
 }
 
 // --- Detail ------------------------------------------------------------------------
@@ -203,6 +581,7 @@ function tile(label, value) {
 async function detail(id) {
   const box = $('detail-card');
   box.replaceChildren(el('p', { className: 'soft', textContent: 'Loading…' }));
+  stopHeroAutoplay();
   show('catalog', false);
   show('detail', true);
   window.scrollTo({ top: 0 });
@@ -231,6 +610,8 @@ async function detail(id) {
     && availability.zones.every((z) => z.available + z.held === 0)) {
     Object.assign(s, { buy: false, text: 'Sold out', cls: 'ended' });
   }
+  const d = computeDemand(e, availability);
+  const tag = demandTag(d);
   box.style.setProperty('--genre', colour);
 
   const shares = occupancy(event.zones, availability);
@@ -263,29 +644,48 @@ async function detail(id) {
   });
   plan.fill(shares);
 
+  const heroBanner = el('div', { className: 'detail-hero' },
+    artworkImg(e, { eager: true, className: 'detail-hero-img' }),
+    el('div', { className: 'detail-hero-scrim', ariaHidden: 'true' }),
+    el('div', { className: 'detail-hero-content' },
+      el('div', { className: 'pills' },
+        el('span', { className: 'pill genre solid', textContent: genre }),
+        el('span', { className: `pill state ${s.cls}`, textContent: s.text }),
+        tag ? el('span', { className: `pill demand ${tag.cls}`, textContent: tag.text }) : ''),
+      el('h1', { textContent: e.title }),
+      el('p', { className: 'detail-hero-sub', textContent: `${e.venue.city} · ${e.venue.name} · ${longDate.format(Date.parse(e.starts_at))}` })));
+
   box.replaceChildren(
-    el('div', { className: 'pills' }, el('span', { className: 'pill genre', textContent: genre }),
-      el('span', { className: `pill state ${s.cls}`, textContent: s.text })),
-    el('h1', { textContent: e.title }),
-    el('p', { className: 'soft', textContent: `${e.venue.city} · ${e.venue.name}` }),
-    el('div', { className: 'tiles' },
-      tile('Date', longDate.format(Date.parse(e.starts_at))),
-      tile('Venue', `${e.venue.name}, ${SHAPES[e.venue.shape] || e.venue.shape} · ${event.capacity.toLocaleString('en')} seats on sale`),
-      tile('Sale', s.text === 'Sold out' ? s.text : opening(e)),
-      tile('Queue', dateTime.format(queueOpensAt(e)))),
-    s.buy ? el('div', { className: 'actions' }, joinButton(e), queueNote(e)) : '',
-    el('div', { className: 'detail-body' },
-      el('div', {}, el('h2', { textContent: 'Prices' }), table,
-        el('p', { className: 'soft note', textContent: !availability?.zones.length
-          ? 'Availability is not available right now.' : availability.stale
-          ? `Approximate availability, last updated ${dateTime.format(Date.parse(availability.as_of))}.` : 'Availability is indicative and updated every few seconds.' })),
-      el('div', { className: 'preview' }, el('h2', { textContent: 'Venue plan' }), plan.node,
-        occupancyLegend(), picked,
-        el('p', { className: 'soft note', textContent: 'The darker a zone, the fewer seats are left. Click one to see its seats: the grey ones are taken.' }))),
-    el('div', { className: 'policy' }, el('strong', { textContent: 'TicketGuard anti-resale policy' }),
-      el('p', { textContent: 'Each person can hold one ticket per event. You can buy up to 6 adjacent seats for '
-        + 'yourself and friends of at least 24 hours; every ticket is issued in its holder\'s name and cannot be '
-        + 'transferred or resold.' })));
+    heroBanner,
+    el('div', { className: 'detail-inner' },
+      el('div', { className: 'tiles' },
+        tile('Date', longDate.format(Date.parse(e.starts_at))),
+        tile('Venue', `${e.venue.name}, ${SHAPES[e.venue.shape] || e.venue.shape} · ${event.capacity.toLocaleString('en')} seats on sale`),
+        tile('Sale', s.text === 'Sold out' ? s.text : opening(e)),
+        tile('Queue', dateTime.format(queueOpensAt(e)))),
+      s.buy ? el('div', { className: 'actions' }, joinButton(e), queueNote(e)) : '',
+      el('div', { className: 'detail-body' },
+        el('div', {},
+          el('div', { className: 'title-with-tip' },
+            el('h2', { textContent: 'Prices' }),
+            infoTip('UC02 · R1 · R14 · R19',
+              'Public indicative availability refreshed every few seconds. Ticket prices are locked at hold time and can only change while an event is DRAFT or PAUSED. Once every seat is sold, the sale closes automatically.')),
+          table,
+          el('p', { className: 'soft note', textContent: !availability?.zones.length
+            ? 'Availability is not available right now.' : availability.stale
+            ? `Approximate availability, last updated ${dateTime.format(Date.parse(availability.as_of))}.` : 'Availability is indicative and updated every few seconds.' })),
+        el('div', { className: 'preview' },
+          el('div', { className: 'title-with-tip' },
+            el('h2', { textContent: 'Venue plan' }),
+            infoTip('UC02 · R7',
+              'Darker zones have fewer remaining seats. Select any section to inspect individual seats before entering the queue; up to 6 contiguous seats in one row can be held per purchase.', 'right')),
+          plan.node,
+          occupancyLegend(), picked)),
+      el('div', { className: 'policy' },
+        el('div', { className: 'title-with-tip' },
+          el('strong', { textContent: 'Named anti-resale ticketing policy' }),
+          infoTip('R3 · R4 · R6 · R7 · R12 · R16',
+            'Each person can hold at most one ticket per event. Buyers can purchase 1 to 6 adjacent seats for themselves and friends added at least 24 hours before sale opening. Tickets are non-transferable and can only be cancelled by the holder within the cancellation window.', 'up')))));
 }
 
 // --- Routing: #/event/<id> shows the detail; anything else, the list ---------------
@@ -297,12 +697,14 @@ function route() {
   } else {
     show('detail', false);
     show('catalog', true);
+    startHeroAutoplay();
   }
 }
 
 $('more').onclick = () => load(false);
 $('filters').onsubmit = (ev) => ev.preventDefault();
 window.addEventListener('hashchange', route);
+setupHeroControls();
 renderHeader();
 showFlash();
 await filters();

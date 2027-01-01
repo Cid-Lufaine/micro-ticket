@@ -26,23 +26,49 @@ function initTheme() {
 function svgIcon(kind) {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', kind === 'shield' ? '20' : '18');
-  svg.setAttribute('height', kind === 'shield' ? '20' : '18');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', kind === 'shield' ? '2.2' : '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
   const add = (tag, attrs) => {
     const node = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
     svg.append(node);
   };
   if (kind === 'shield') {
-    add('path', { d: 'M12 2L4 5v6c0 5.5 3.4 10.3 8 11 4.6-.7 8-5.5 8-11V5l-8-3z' });
-    add('path', { d: 'M9 12l2 2 4-4' });
-  } else if (kind === 'moon') {
+    svg.setAttribute('viewBox', '0 0 64 64');
+    svg.setAttribute('width', '38');
+    svg.setAttribute('height', '38');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    add('path', {
+      class: 'logo-shield',
+      d: 'M32 3 Q22 10 11 11 L11 24 A5.5 5.5 0 0 1 11 35 C11 47 21 55 32 60 C43 55 53 47 53 35 A5.5 5.5 0 0 1 53 24 L53 11 Q42 10 32 3 Z',
+    });
+    add('path', {
+      class: 'logo-lock-shackle',
+      'stroke-width': '4.2',
+      'stroke-linecap': 'round',
+      d: 'M25.5 27 V23 A6.5 6.5 0 0 1 38.5 23 V27',
+    });
+    add('rect', {
+      class: 'logo-lock-body',
+      x: '20.5', y: '26.5', width: '23', height: '18.5', rx: '3.6',
+    });
+    add('path', {
+      class: 'logo-check',
+      'stroke-width': '4',
+      'stroke-linecap': 'butt',
+      'stroke-linejoin': 'miter',
+      d: 'M25.5 35.5 L30.2 40.2 L45.5 25',
+    });
+    return svg;
+  }
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  if (kind === 'moon') {
     add('path', { d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' });
   } else {
     add('circle', { cx: '12', cy: '12', r: '5' });
@@ -241,12 +267,14 @@ export async function renderHeader(name) {
   const path = location.pathname;
   const isActive = (href) => (href === '/' ? (path === '/' || path === '/index.html') : path === href);
 
-  // Brand lockup (shield icon + TicketGuard + subtitle)
+  // Brand lockup (Ticket-shield SVG + ticketguard wordmark + Anti-Resale Platform)
   const brand = el('a', { className: 'brand', href: '/' },
     el('span', { className: 'brand-mark' }, svgIcon('shield')),
     el('span', { className: 'brand-text' },
-      el('span', { className: 'brand-name', textContent: 'TicketGuard' }),
-      el('span', { className: 'brand-sub', textContent: 'Named Event Ticketing Platform' })));
+      el('span', { className: 'brand-name' },
+        el('span', { className: 'brand-ticket', textContent: 'ticket' }),
+        el('span', { className: 'brand-guard', textContent: 'guard' })),
+      el('span', { className: 'brand-sub', textContent: 'Anti-Resale Platform' })));
 
   // Center pill navigation (strictly separated across User, Artist, and Manager portals)
   const role = user?.role;
@@ -435,21 +463,21 @@ const TEXT = {
   invalid_credentials: 'The email or the password is not correct.',
   email_taken: 'That email already has an account. Log in or recover your password.',
   token_expired: 'The link expired or was already used. Ask for a new one.',
-  validation_error: 'Check the data: the password must have 8 to 128 characters.',
+  validation_error: 'Check the data: minimum 10 characters, at least 1 uppercase letter, 1 number, and 1 special character.',
   forbidden: 'You do not have permission to perform this action.',
   profile_not_found: 'Your profile is still being created; try again in a moment.',
-  friend_limit_reached: 'Friend limit reached (maximum 50 friends per user, R4).',
+  friend_limit_reached: 'Friend limit reached (maximum 50 friends per user).',
   daily_request_limit_reached: 'Daily friend request limit reached (maximum 5 requests per 24 hours).',
   invalid_cursor: 'Invalid pagination cursor.',
-  venue_date_taken: 'That venue already has an event scheduled on that date (R13).',
-  prices_locked: 'Prices can only be edited while the event is in DRAFT or PAUSED status (R14).',
-  pause_window_closed: 'A sale cannot be paused within 48 hours of the event start (R14).',
+  venue_date_taken: 'That venue already has an event scheduled on that date.',
+  prices_locked: 'Prices can only be edited while the event is in DRAFT or PAUSED status.',
+  pause_window_closed: 'A sale cannot be paused within 48 hours of the event start.',
   price_missing: 'Every zone must have a price before publishing the event.',
   invalid_transition: 'This action is not allowed in the event current status.',
   venue_not_found: 'The selected venue does not exist.',
   zone_not_found: 'One of the selected zones does not belong to this venue.',
-  cancellation_window_closed: 'Too close to the event to cancel this ticket (R12).',
-  not_ticket_holder: 'Only the ticket holder can cancel a ticket (R12).',
+  cancellation_window_closed: 'Too close to the event to cancel this ticket.',
+  not_ticket_holder: 'Only the ticket holder can cancel a ticket.',
 };
 export function explain(e) {
   return TEXT[e.problem?.reason] || TEXT[e.code] || `${e.message} (${e.code})`;
@@ -607,6 +635,20 @@ const BADGE_CLASS = {
   CANCELLED: 'badge-bad',
   CLOSED: 'badge-soft',
 };
+
+/** Renders a subtle "?" hover/focus tooltip displaying an SRS specification note. */
+export function infoTip(ref, text, align = '') {
+  const tip = el('span', {
+    className: `info-tip${align ? ` info-tip--${align}` : ''}`,
+    tabIndex: 0,
+    ariaLabel: `${ref}: ${text}`,
+  },
+  el('span', { className: 'info-tip-badge', textContent: '?', ariaHidden: 'true' }),
+  el('span', { className: 'info-tip-box', role: 'tooltip' },
+    el('span', { className: 'info-tip-ref', textContent: `SRS · ${ref}` }),
+    el('span', { className: 'info-tip-text', textContent: text })));
+  return tip;
+}
 
 /** Renders a status badge pill element. */
 export function statusBadge(status) {

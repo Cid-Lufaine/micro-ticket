@@ -13,7 +13,16 @@
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <section class="narrow card center">
-  <h1>The queue is full</h1>
+  <div class="title-with-tip">
+    <h1>The queue is full</h1>
+    <span class="info-tip info-tip--center" tabindex="0" aria-label="SRS UC07, R8: Virtual queue capacity cap">
+      <span class="info-tip-badge" aria-hidden="true">?</span>
+      <span class="info-tip-box" role="tooltip">
+        <span class="info-tip-ref">SRS · UC07 · R8</span>
+        <span class="info-tip-text">To protect checkout availability under traffic peaks, the virtual queue is capped at 3× the venue capacity. New slots open as shoppers finish or leave.</span>
+      </span>
+    </span>
+  </div>
   <p>Try again in a few minutes. Places are freed as other people finish their purchase.</p>
   <div class="actions"><a class="button" href="/queue.html">Try again</a></div>
 </section>
