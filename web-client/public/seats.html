@@ -32,7 +32,16 @@
     </div>
   </section>
   <aside class="card">
-    <h2>Your selection (<span id="count">0/6</span>)</h2>
+    <div class="title-with-tip">
+      <h2>Your selection (<span id="count">0/6</span>)</h2>
+      <span class="info-tip info-tip--right" tabindex="0" aria-label="SRS UC09, UC10, R3, R4, R6, R7, R9, R10: Seat selection and friend assignment rules">
+        <span class="info-tip-badge" aria-hidden="true">?</span>
+        <span class="info-tip-box" role="tooltip">
+          <span class="info-tip-ref">SRS · UC09 · UC10 · R3 · R4 · R6 · R7 · R9 · R10</span>
+          <span class="info-tip-text">Hold 1 to 6 contiguous seats in the same row (all-or-nothing) for 10 minutes. Each seat must be assigned to yourself or a friend of at least 24 hours (max 1 ticket per person per event). Max 3 failed attempts per turn.</span>
+        </span>
+      </span>
+    </div>
     <p id="people-info" class="people-info" role="status" aria-live="polite" hidden></p>
     <p id="empty" class="soft">Choose 1 to 6 adjacent seats in a row.</p>
     <ul id="list" class="plain"></ul>

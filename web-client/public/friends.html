@@ -16,8 +16,17 @@
 
 <section id="manager-guard" class="narrow card" hidden>
   <div class="card-head">
-    <h1>Artist / Manager account</h1>
-    <span class="badge badge-accent">Role separation (UC06)</span>
+    <div class="title-with-tip">
+      <h1>Artist / Manager account</h1>
+      <span class="info-tip" tabindex="0" aria-label="SRS R17: Role separation">
+        <span class="info-tip-badge" aria-hidden="true">?</span>
+        <span class="info-tip-box" role="tooltip">
+          <span class="info-tip-ref">SRS · R17</span>
+          <span class="info-tip-text">Only regular user accounts can manage friends and purchase tickets. Artist and manager accounts exclusively offer and administer concerts.</span>
+        </span>
+      </span>
+    </div>
+    <span class="badge badge-accent">Role separation</span>
   </div>
   <p class="soft">Artist and concert manager profiles are separate from regular user accounts and do not include a personal friends list.</p>
   <div class="actions">
@@ -29,15 +38,33 @@
 <div id="friends-app">
   <div class="page-head">
     <div>
-      <h1>My Friends</h1>
-      <p class="soft">Friends authorized to receive named tickets during checkout (UC06, R4, R5).</p>
+      <div class="title-with-tip">
+        <h1>My Friends</h1>
+        <span class="info-tip" tabindex="0" aria-label="SRS UC06, R4, R5, R17, R18: Friends management rules">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · UC06 · R4 · R5 · R17 · R18</span>
+            <span class="info-tip-text">Up to 50 mutual friends per user account. Friendships must exist at least 24 hours before sale opening to assign named tickets during checkout. Pending email invitations expire after 7 days.</span>
+          </span>
+        </span>
+      </div>
+      <p class="soft">People authorized to receive named tickets during checkout.</p>
     </div>
     <button type="button" id="refresh" class="small">Refresh</button>
   </div>
 
   <section class="kpi-row">
     <div class="card">
-      <div class="kpi-label">Friend capacity (R4)</div>
+      <div class="kpi-label title-with-tip">
+        <span>Friend capacity</span>
+        <span class="info-tip" tabindex="0" aria-label="SRS R4: Maximum 50 friends per user">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · R4</span>
+            <span class="info-tip-text">Each user can hold at most 50 active friends (enforced on both sender and recipient).</span>
+          </span>
+        </span>
+      </div>
       <div class="kpi-head">
         <span id="r4-count" class="kpi-val">0 / 50</span>
         <span id="r4-badge" class="badge badge-accent">Available</span>
@@ -45,14 +72,30 @@
       <div class="progress-track"><div id="r4-bar" class="progress-fill"></div></div>
     </div>
     <div class="card">
-      <div class="kpi-label">Eligible for checkout (≥ 24 h)</div>
+      <div class="kpi-label title-with-tip">
+        <span>Eligible for checkout</span>
+        <span class="info-tip" tabindex="0" aria-label="SRS R4: Minimum 24-hour friendship">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · R4</span>
+            <span class="info-tip-text">Friendships must be active for at least 24 hours before sale opening to assign seats at checkout.</span>
+          </span>
+        </span>
+      </div>
       <div id="eligible-count" class="kpi-val ok">0</div>
-      <p class="field-hint">Friendships active for at least 24 hours before sale opening.</p>
     </div>
     <div class="card">
-      <div class="kpi-label">Incoming pending requests</div>
+      <div class="kpi-label title-with-tip">
+        <span>Incoming pending requests</span>
+        <span class="info-tip info-tip--right" tabindex="0" aria-label="SRS R4, R5: Mutual acceptance and 7-day expiry">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · R4 · R5</span>
+            <span class="info-tip-text">Friendships require mutual acceptance. Unanswered invitations expire automatically after 7 days.</span>
+          </span>
+        </span>
+      </div>
       <div id="pending-count" class="kpi-val">0</div>
-      <p class="field-hint">Mutual acceptance required; requests expire after 7 days.</p>
     </div>
   </section>
 
@@ -60,14 +103,23 @@
     <div class="stack-gap">
       <section class="card">
         <div class="card-head">
-          <h2>Add friend by email</h2>
+          <div class="title-with-tip">
+            <h2>Add friend by email</h2>
+            <span class="info-tip" tabindex="0" aria-label="SRS R5, R18: Friend request rate limits and privacy">
+              <span class="info-tip-badge" aria-hidden="true">?</span>
+              <span class="info-tip-box" role="tooltip">
+                <span class="info-tip-ref">SRS · R5 · R18</span>
+                <span class="info-tip-text">Maximum 5 friend requests per 24 hours and 1 per recipient per day. Invitations for unregistered emails expire in 7 days. For privacy, TicketGuard never reveals whether an account exists, received, or declined a request.</span>
+              </span>
+            </span>
+          </div>
           <span id="daily-quota-badge" class="badge badge-accent">0 / 5 sent today</span>
         </div>
         <form id="invite-form" class="stack">
           <div>
             <label for="invite-email">Email address</label>
             <input id="invite-email" type="email" required maxlength="254" placeholder="friend@ticketguard.test">
-            <p id="daily-quota-hint" class="field-hint">Maximum 5 requests per 24 hours and 1 per recipient per day. For privacy, TicketGuard never reveals whether an account exists, received, or declined a request.</p>
+            <p id="daily-quota-hint" class="field-hint" hidden></p>
           </div>
           <div class="actions">
             <button class="primary" id="invite-submit" type="submit">Send request</button>

@@ -17,8 +17,17 @@
 <div id="console" hidden>
   <div class="page-head">
     <div>
-      <h1>Manager Console</h1>
-      <p class="soft">Create and administer your own events, zone prices, sale states and sales totals (UC16–UC20, R13–R15).</p>
+      <div class="title-with-tip">
+        <h1>Manager Console</h1>
+        <span class="info-tip" tabindex="0" aria-label="SRS UC16-UC20, R13-R17: Event administration rules">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · UC16–UC20 · R13–R17</span>
+            <span class="info-tip-text">Create, publish, pause/resume, reprice, cancel, and monitor sales totals for your own events. Restricted strictly to artist and manager accounts.</span>
+          </span>
+        </span>
+      </div>
+      <p class="soft">Create and administer your own events, zone prices, sale states, and sales totals.</p>
     </div>
     <button type="button" id="refresh" class="small">Refresh events</button>
   </div>
@@ -26,8 +35,16 @@
   <div class="stack-gap">
     <section class="card">
       <div class="card-head">
-        <h2>Create event (DRAFT)</h2>
-        <span class="badge badge-accent">Rule R13 · 1 show / venue / day</span>
+        <div class="title-with-tip">
+          <h2>Create event (DRAFT)</h2>
+          <span class="info-tip" tabindex="0" aria-label="SRS UC16, R13, R16: One event per venue per day">
+            <span class="info-tip-badge" aria-hidden="true">?</span>
+            <span class="info-tip-box" role="tooltip">
+              <span class="info-tip-ref">SRS · UC16 · R13 · R16</span>
+              <span class="info-tip-text">Events start in DRAFT. Only one event per venue per day is allowed, only the event owner can manage it, and events already past their start time cannot be created or published.</span>
+            </span>
+          </span>
+        </div>
       </div>
       <form id="create-form" class="stack">
         <div class="form-grid">
@@ -73,7 +90,16 @@
             <input id="queue-opens-at" type="datetime-local">
           </div>
           <div>
-            <label for="cancel-hours">Cancellation window (hours, R12)</label>
+            <label for="cancel-hours" class="title-with-tip">
+              <span>Cancel window (h)</span>
+              <span class="info-tip info-tip--right" tabindex="0" aria-label="SRS R12: Ticket holder cancellation window">
+                <span class="info-tip-badge" aria-hidden="true">?</span>
+                <span class="info-tip-box" role="tooltip">
+                  <span class="info-tip-ref">SRS · UC14 · R12</span>
+                  <span class="info-tip-text">Hours before the event starts during which only the ticket holder may cancel for a 100% refund and return the seat to inventory (default 48 h).</span>
+                </span>
+              </span>
+            </label>
             <input id="cancel-hours" type="number" min="0" max="720" value="48" required>
           </div>
         </div>
@@ -92,7 +118,16 @@
 
     <section class="card">
       <div class="card-head">
-        <h2>My events</h2>
+        <div class="title-with-tip">
+          <h2>My events</h2>
+          <span class="info-tip" tabindex="0" aria-label="SRS UC17-UC20, R14-R16: Lifecycle, pricing, cancellation, and sales totals">
+            <span class="info-tip-badge" aria-hidden="true">?</span>
+            <span class="info-tip-box" role="tooltip">
+              <span class="info-tip-ref">SRS · UC17–UC20 · R14 · R15 · R16</span>
+              <span class="info-tip-text">Pause/resume sales up to 48 h before start; edit zone prices only in DRAFT or PAUSED; cancelling an event closes the queue, releases holds, and refunds 100% of sold tickets; inspect free/held/sold totals per zone.</span>
+            </span>
+          </span>
+        </div>
         <span id="events-count" class="badge badge-soft">0 events</span>
       </div>
       <div id="events-list" class="stack-gap"></div>

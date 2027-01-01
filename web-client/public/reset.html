@@ -14,9 +14,22 @@
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <section class="narrow card">
-  <h1>New password</h1>
+  <div class="title-with-tip">
+    <h1>New password</h1>
+    <span class="info-tip" tabindex="0" aria-label="SRS UC04: Single-use password reset">
+      <span class="info-tip-badge" aria-hidden="true">?</span>
+      <span class="info-tip-box" role="tooltip">
+        <span class="info-tip-ref">SRS · UC04</span>
+        <span class="info-tip-text">Reset links can only be used once. Saving a new password invalidates the link and closes active sessions everywhere.</span>
+      </span>
+    </span>
+  </div>
   <form id="form" class="stack">
-    <div><label for="password">New password (8 to 128 characters)</label><input id="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
+    <div>
+      <label for="password">New password</label>
+      <input id="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+      <p class="field-hint">Minimum 10 characters, at least 1 uppercase letter, 1 number, and 1 special character.</p>
+    </div>
     <div><label for="confirm">Repeat it</label><input id="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
     <div class="actions"><button class="primary" id="submit">Save</button></div>
   </form>

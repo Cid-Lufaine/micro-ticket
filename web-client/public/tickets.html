@@ -16,7 +16,16 @@
 
 <section id="manager-guard" class="narrow card" hidden>
   <div class="card-head">
-    <h1>Artist / Manager account</h1>
+    <div class="title-with-tip">
+      <h1>Artist / Manager account</h1>
+      <span class="info-tip" tabindex="0" aria-label="SRS R17: Role separation">
+        <span class="info-tip-badge" aria-hidden="true">?</span>
+        <span class="info-tip-box" role="tooltip">
+          <span class="info-tip-ref">SRS · R17</span>
+          <span class="info-tip-text">Only regular user accounts hold or purchase tickets. Artist and manager accounts administer concerts and sales totals.</span>
+        </span>
+      </span>
+    </div>
     <span class="badge badge-accent">Role separation</span>
   </div>
   <p class="soft">Artist and concert manager accounts administer events and sales totals rather than holding personal tickets.</p>
@@ -27,7 +36,16 @@
 </section>
 
 <div id="tickets-app" class="narrow">
-  <h1>My tickets</h1>
+  <div class="title-with-tip">
+    <h1>My tickets</h1>
+    <span class="info-tip" tabindex="0" aria-label="SRS UC13, UC14, R3, R6, R12, R17, R19: Named tickets and holder cancellation">
+      <span class="info-tip-badge" aria-hidden="true">?</span>
+      <span class="info-tip-box" role="tooltip">
+        <span class="info-tip-ref">SRS · UC13 · UC14 · R3 · R6 · R12 · R17 · R19</span>
+        <span class="info-tip-text">View named tickets held in your name or paid by you (non-transferable, max 1 per person per event). Only the holder can cancel up to the event's cancellation window (default 48 h) for a 100% refund, returning the seat to inventory and reopening the sale if needed.</span>
+      </span>
+    </span>
+  </div>
   <div class="tabs">
     <button data-role="holder" aria-pressed="true">In my name</button>
     <button data-role="buyer" aria-pressed="false">Paid by me</button>

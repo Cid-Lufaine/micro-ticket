@@ -26,9 +26,11 @@ if (ctx.user.role !== 'user') {
     badge.className = `badge ${reached ? 'badge-bad' : dailySent >= dailyLimit - 1 ? 'badge-warn' : 'badge-accent'}`;
     $('invite-submit').disabled = reached;
     $('invite-email').disabled = reached;
-    $('daily-quota-hint').textContent = reached
+    const hint = $('daily-quota-hint');
+    hint.textContent = reached
       ? `Daily limit reached (${dailyLimit} requests per 24 hours). You can send more requests once a slot frees up.`
-      : `Maximum ${dailyLimit} requests per 24 hours and 1 per recipient per day. For privacy, TicketGuard never reveals whether an account exists, received, or declined a request.`;
+      : '';
+    hint.hidden = !reached;
   }
 
   const isEligible24h = (iso) => Boolean(iso) && (Date.now() - Date.parse(iso) >= DAY_MS);

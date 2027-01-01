@@ -15,8 +15,17 @@
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <section class="narrow auth-card card">
   <div class="auth-header">
-    <h1>Create account</h1>
-    <p class="soft">In the demo the email is taken as verified.</p>
+    <div class="title-with-tip">
+      <h1>Create account</h1>
+      <span class="info-tip" tabindex="0" aria-label="SRS UC03, R2: Account registration and verification">
+        <span class="info-tip-badge" aria-hidden="true">?</span>
+        <span class="info-tip-box" role="tooltip">
+          <span class="info-tip-ref">SRS · UC03 · R2</span>
+          <span class="info-tip-text">Requires a unique email address. Only verified accounts can join virtual queues and purchase tickets (in the demo, newly registered accounts are verified automatically).</span>
+        </span>
+      </span>
+    </div>
+    <p class="soft">Register to join virtual queues, manage friends, and hold named tickets.</p>
   </div>
   <div class="auth-switcher" role="tablist">
     <a class="auth-tab" href="/login.html">Log in</a>
@@ -25,7 +34,11 @@
   </div>
   <form id="form" class="stack">
     <div><label for="email">Email address</label><input id="email" type="email" autocomplete="username" placeholder="new.user@ticketguard.test" required maxlength="254"></div>
-    <div><label for="password">Password (8 to 128 characters)</label><input id="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required minlength="8" maxlength="128"></div>
+    <div>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="new-password" placeholder="Enter a strong password" required minlength="8" maxlength="128">
+      <p class="field-hint">Minimum 10 characters, at least 1 uppercase letter, 1 number, and 1 special character.</p>
+    </div>
     <div><label for="confirm">Repeat the password</label><input id="confirm" type="password" autocomplete="new-password" placeholder="Re-enter your password" required minlength="8" maxlength="128"></div>
     <div class="actions"><button class="primary btn-block" id="submit">Create account</button></div>
   </form>

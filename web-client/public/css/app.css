@@ -45,25 +45,29 @@
   /* Occupancy of a zone: one hue; light is free and dark is full, in both themes */
   --zone-free: #d5f3e1;
   --zone-full: #0b4a2b;
+  /* Brand logo */
+  --logo-shield: #102030;
+  --logo-inner: #ffffff;
+  --logo-guard: #16a34a;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a1120;
-  --card: #111c33;
-  --surface: #111c33;
-  --surface-2: #172544;
-  --line: #243659;
-  --border: #243659;
-  --ink: #eef4ff;
-  --text: #eef4ff;
-  --soft: #93a7c8;
-  --muted: #93a7c8;
-  --accent: #3b82f6;
-  --blue: #3b82f6;
-  --blue-hover: #60a5fa;
-  --blue-soft: rgba(59, 130, 246, 0.16);
-  --blue-border: rgba(96, 165, 250, 0.35);
+  --bg: #0b0e11;
+  --card: #13181e;
+  --surface: #13181e;
+  --surface-2: #1b222a;
+  --line: #27313d;
+  --border: #27313d;
+  --ink: #f3f6f9;
+  --text: #f3f6f9;
+  --soft: #9aa7b6;
+  --muted: #9aa7b6;
+  --accent: #159947;
+  --blue: #16a34a;
+  --blue-hover: #22c55e;
+  --blue-soft: rgba(22, 163, 74, 0.16);
+  --blue-border: rgba(34, 197, 94, 0.36);
   --on-accent: #ffffff;
   --ok: #34d399;
   --ok-soft: rgba(16, 185, 129, 0.15);
@@ -76,16 +80,19 @@
   --danger: #f87171;
   --danger-soft: rgba(239, 68, 68, 0.16);
   --danger-border: rgba(248, 113, 113, 0.38);
-  --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.48);
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.58);
   --seat-free: rgba(16, 185, 129, 0.18);
   --seat-free-line: #34d399;
-  --seat-chosen: #3b82f6;
-  --seat-on-chosen: #ffffff;
-  --seat-taken: #243659;
-  --seat-on-taken: #64748b;
-  --zone-free: #b9aee6;
-  --zone-full: #2c1f5c;
+  --seat-chosen: #f59e0b;
+  --seat-on-chosen: #0b0e11;
+  --seat-taken: #27313d;
+  --seat-on-taken: #718096;
+  --zone-free: #9fe8c4;
+  --zone-full: #0a4d2c;
+  --logo-shield: #f3f6f9;
+  --logo-inner: #13181e;
+  --logo-guard: #22c55e;
 }
 
 * { box-sizing: border-box; }
@@ -143,18 +150,21 @@ header .brand {
 .brand-mark {
   width: 38px;
   height: 38px;
-  border-radius: 10px;
-  background: var(--blue);
-  color: #ffffff;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(29, 78, 216, 0.25);
 }
 
-.brand-text { display: flex; flex-direction: column; line-height: 1.15; }
-.brand-name { font-weight: 800; font-size: 1.05rem; letter-spacing: -0.02em; color: var(--ink); }
-.brand-sub { font-size: 0.74rem; font-weight: 500; color: var(--muted); }
+.logo-shield { fill: var(--logo-shield); }
+.logo-lock-body { fill: var(--logo-inner); }
+.logo-lock-shackle { stroke: var(--logo-inner); fill: none; }
+.logo-check { stroke: var(--logo-shield); fill: none; }
+
+.brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.brand-name { font-weight: 800; font-size: 1.2rem; letter-spacing: -0.03em; }
+.brand-ticket { color: var(--logo-shield); }
+.brand-guard { color: var(--logo-guard); }
+.brand-sub { font-size: 0.72rem; font-weight: 600; color: var(--muted); letter-spacing: 0.01em; margin-top: 1px; }
 
 .nav-tabs {
   display: flex;
@@ -779,3 +789,155 @@ tbody tr:hover { background: var(--surface-2); }
 .subbox { padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); overflow-x: auto; }
 .subbox h4 { margin: 0 0 10px; font-size: 0.92rem; color: var(--text); }
 .field-hint { font-size: 0.8rem; color: var(--muted); margin: 4px 0 0; }
+
+.logout-box {
+  margin: 6px auto 0;
+  text-align: center;
+}
+
+/* ── Subtle "?" SRS Info Tooltips (hover & keyboard focus) ────────────────── */
+
+.title-with-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.title-with-tip h1,
+.title-with-tip h2,
+.title-with-tip h4 {
+  margin: 0;
+}
+.center .title-with-tip {
+  justify-content: center;
+}
+
+.info-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  cursor: help;
+  outline: none;
+  flex-shrink: 0;
+}
+
+.info-tip-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-family: var(--font);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1;
+  font-style: normal;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.info-tip:hover .info-tip-badge,
+.info-tip:focus .info-tip-badge,
+.info-tip:focus-within .info-tip-badge {
+  color: #ffffff;
+  background: var(--blue);
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-soft);
+}
+
+.info-tip-box {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  z-index: 60;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #f1f5f9;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.38);
+  font-family: var(--font);
+  font-size: 0.79rem;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: normal;
+  pointer-events: none;
+}
+
+[data-theme="dark"] .info-tip-box {
+  background: #1b222a;
+  border-color: var(--blue-border);
+}
+
+[data-theme="dark"] .info-tip-ref {
+  color: #4ade80;
+  background: rgba(22, 163, 74, 0.22);
+  border-color: rgba(74, 222, 128, 0.36);
+}
+
+.info-tip--right .info-tip-box {
+  left: auto;
+  right: 0;
+}
+
+.info-tip--center .info-tip-box {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.info-tip--up .info-tip-box {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+.info-tip:hover .info-tip-box,
+.info-tip:focus .info-tip-box,
+.info-tip:focus-within .info-tip-box {
+  display: block;
+}
+
+.info-tip-ref {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.22);
+  border: 1px solid rgba(147, 197, 253, 0.32);
+}
+
+.info-tip-text {
+  display: block;
+  color: #e2e8f0;
+}
+
+@media (max-width: 640px) {
+  .info-tip-box,
+  .info-tip--right .info-tip-box,
+  .info-tip--center .info-tip-box {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: 16px;
+    top: auto;
+    transform: none;
+    width: auto;
+    max-width: none;
+  }
+}

@@ -15,7 +15,16 @@
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <section class="narrow card center">
   <p id="event" class="soft"></p>
-  <h1>The sale has ended</h1>
+  <div class="title-with-tip">
+    <h1>The sale has ended</h1>
+    <span class="info-tip info-tip--center" tabindex="0" aria-label="SRS R19: Sold-out queue closure">
+      <span class="info-tip-badge" aria-hidden="true">?</span>
+      <span class="info-tip-box" role="tooltip">
+        <span class="info-tip-ref">SRS · R19</span>
+        <span class="info-tip-text">Once the last ticket is paid, the queue empties immediately. If a ticket holder cancels later within the cancellation window, the seat returns to inventory and the sale reopens.</span>
+      </span>
+    </span>
+  </div>
   <p>Every ticket has been sold, so the queue is closed. You were not charged.</p>
   <p class="soft">This page closes by itself in</p>
   <p id="timer" class="big">01:00</p>

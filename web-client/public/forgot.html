@@ -15,7 +15,16 @@
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <section class="narrow auth-card card">
   <div class="auth-header">
-    <h1>Recover password</h1>
+    <div class="title-with-tip">
+      <h1>Recover password</h1>
+      <span class="info-tip" tabindex="0" aria-label="SRS UC04: Password recovery and anti-enumeration">
+        <span class="info-tip-badge" aria-hidden="true">?</span>
+        <span class="info-tip-box" role="tooltip">
+          <span class="info-tip-ref">SRS · UC04</span>
+          <span class="info-tip-text">Generates a single-use password reset link valid for 30 minutes and always returns a neutral response so account existence is never leaked.</span>
+        </span>
+      </span>
+    </div>
     <p class="soft">Enter your account email to request a reset link.</p>
   </div>
   <div class="auth-switcher" role="tablist">

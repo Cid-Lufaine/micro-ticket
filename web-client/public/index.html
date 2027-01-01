@@ -16,16 +16,57 @@
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 
 <section id="catalog">
-  <h1>Concerts</h1>
-  <p class="soft">One ticket per person per event, in the holder's name. The virtual queue opens before the sale.</p>
+  <section id="hero-section" class="hero-section" aria-label="Featured upcoming concerts" hidden>
+    <div id="hero-frame" class="hero-frame">
+      <div id="hero-track" class="hero-track"></div>
+      <button type="button" id="hero-prev" class="hero-nav hero-prev" aria-label="Previous featured concert">&#8249;</button>
+      <button type="button" id="hero-next" class="hero-nav hero-next" aria-label="Next featured concert">&#8250;</button>
+      <div class="hero-bar">
+        <div id="hero-dots" class="hero-dots" role="tablist" aria-label="Featured slides"></div>
+        <span id="hero-count" class="hero-count"></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="trending-section" class="trending-section" aria-labelledby="trending-heading" hidden>
+    <div class="section-head">
+      <div>
+        <span class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Live demand</span>
+        <h2 id="trending-heading">Trending &amp; most anticipated</h2>
+      </div>
+      <p class="soft section-sub">Top upcoming concerts ranked by real-time seat reservations.</p>
+    </div>
+    <ol id="trending-list" class="plain trending-grid"></ol>
+  </section>
+
+  <div class="catalog-head">
+    <div>
+      <div class="title-with-tip">
+        <h1>Concerts</h1>
+        <span class="info-tip" tabindex="0" aria-label="SRS UC01, R1, R3, R6, R8, R16: Public catalogue">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · UC01 · R1 · R3 · R6 · R8 · R16</span>
+            <span class="info-tip-text">Public catalogue with city, genre, venue, and date filters (no account required). One named, non-transferable ticket per person per event; the virtual queue opens 15 min before sale and closes automatically when the event starts.</span>
+          </span>
+        </span>
+      </div>
+      <p class="soft">Explore upcoming live shows and join the virtual queue when sales open.</p>
+    </div>
+  </div>
+
+  <div id="genre-chips" class="genre-chips" role="group" aria-label="Filter by genre"></div>
+
   <form class="filters" id="filters">
     <label>City <select id="city"><option value="">All cities</option></select></label>
     <label>Genre <select id="genre"><option value="">All genres</option></select></label>
     <label>Venue <select id="shape"><option value="">All types</option><option value="grand_stadium">Grand stadium</option><option value="stadium">Stadium</option><option value="auditorium">Auditorium</option><option value="theater">Theater</option></select></label>
     <label>From <input type="date" id="from" max="9999-12-31"></label>
     <label>To <input type="date" id="to" max="9999-12-31"></label>
+    <button type="button" id="reset-filters" class="small" hidden>Reset filters</button>
     <span id="counter" class="soft counter" aria-live="polite"></span>
   </form>
+
   <ul id="events" class="plain show-grid"></ul>
   <p id="empty" class="soft center" hidden>No events match these filters.</p>
   <div class="center"><button type="button" id="more" hidden>Load more</button></div>
