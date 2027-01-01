@@ -55,7 +55,6 @@ with sync_playwright() as p:
                                       **{"viewport": {"width": 1280, "height": 900}, **options})
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(f"{name}: {e}"))
-        page.on("dialog", lambda d: d.accept())
         return page
 
     def find_event(page: Page) -> None:
@@ -94,8 +93,10 @@ with sync_playwright() as p:
         for s in seats:
             page.click(f"#{s}")
 
-    def hold(page: Page, *seats: str) -> None:
+    def hold(page: Page, *seats: str, friend: str | None = None) -> None:
         pick(page, *seats)
+        if friend:  # only the buyer is assigned by itself
+            page.locator("#list select").nth(1).select_option(label=friend)
         page.click("#hold")
         page.wait_for_url("**/checkout.html*")
 
@@ -170,6 +171,7 @@ with sync_playwright() as p:
     need(info.value.status == 201 and info.value.headers.get("x-served-by"),
          "hold 201 through Traefik → api-gateway → event gateway")
     ana.wait_for_url("**/checkout.html*")
+    bruno.click("#toggle-dock")  # the bar stays closed when nobody is left to choose
     bruno.locator("#list select").nth(0).select_option(label="Carla")
     bruno.click("#hold")
     expect(bruno.locator("#notice")).to_contain_text("no longer free")
@@ -196,7 +198,7 @@ with sync_playwright() as p:
     expect(ana.locator("#notice")).to_contain_text("You have 2 attempts left")
     ok("payment declined: back to the map with 2 attempts")
     faults(delay_min_ms=8000, delay_max_ms=8000)
-    hold(ana, "Z1-R05-S01", "Z1-R05-S02")
+    hold(ana, "Z1-R05-S01", "Z1-R05-S02", friend="Bruno")
     ana.click("#pay")
     expect(ana.locator("#pending")).to_be_visible()
     expect(ana.locator("#paid")).to_be_hidden()
@@ -221,6 +223,7 @@ with sync_playwright() as p:
     for left in (2, 1, 0):
         hold(gabriela, "Z1-R10-S05")
         gabriela.click("#cancel")
+        gabriela.click("#modal-confirm")
         gabriela.wait_for_url("**/seats.html" if left else "**/queue.html")
     expect(gabriela.locator("#reason")).to_contain_text("the 3 attempts", timeout=20_000)
     gabriela.click("#again")
