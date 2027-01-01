@@ -1,0 +1,5 @@
+# The normal configuration with a single payment-service instance, as before IMP-55. VARIANT=pay1
+services:
+  payment-service:
+    deploy:
+      replicas: 1

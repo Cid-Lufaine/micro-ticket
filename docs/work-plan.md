@@ -40,6 +40,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M26 | Review of the second part of PR #7: unanswered requests can be renewed and do not reveal a rejection; role tests in queue, reservation, catalog and auth | R17, R18 | Mario | ✅ | 2026-12-29 |
 | M27 | End of the queue when the last ticket is sold: notice page that closes after one minute, queue emptied; the 18 events on start | R19 | Mario | ✅ | 2026-12-29 |
 | M28 | Load round with the whole machine at 80 % approval: comparison with 1.2.0, one or three payment instances, the 1,000 seats sold, the notice to those left in the queue, and one instance killed on purpose (E3e, E3f) | M14, M16, M17 | Mario | ✅ | 2026-12-30 |
+| M29 | Three payment-service instances in the normal configuration (IMP-55); a payment cut while connecting no longer gives a 500 | M3, M16 | Mario | ✅ | 2026-12-30 |
 | K1 | profile fixes: cursors, friend limit race, request edge cases | N8 | mike | ✅ | 2026-12-28 |
 | K2 | **Refund consumer, and refund what was already cancelled** | G1, G2, N2 | mike | ✅ | 2026-12-29 |
 | K3 | Web client: shared header and helpers | G6 | mike | ✅ | 2026-12-28 |

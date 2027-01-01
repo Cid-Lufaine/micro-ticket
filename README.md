@@ -80,7 +80,7 @@ It creates:
 
 | Stack | Containers |
 |---|---|
-| platform | traefik, api-gateway ×2, web-client, problem, socket-proxy · catalog-service ×2, catalog-db, redis-cache · profile-service, profile-db · auth-service, auth-db · queue-service ×2, redis-queue · payment-service, payment-db, psp-sim · rabbitmq · prometheus, grafana, loki, promtail, logs-socket-proxy · one-shot: `*-migrate`, seeder, profile-demo-seed |
+| platform | traefik, api-gateway ×2, web-client, problem, socket-proxy · catalog-service ×2, catalog-db, redis-cache · profile-service, profile-db · auth-service, auth-db · queue-service ×2, redis-queue · payment-service ×3, payment-db, psp-sim · rabbitmq · prometheus, grafana, loki, promtail, logs-socket-proxy · one-shot: `*-migrate`, seeder, profile-demo-seed |
 | event | event-gateway, reservation-service ×2 (API), reservation-worker (background work), reservation-db, problem, socket-proxy · one-shot: reservation-migrate |
 
 Each database runs its migrations in its own `*-migrate` container before its service starts; catalog's also loads
