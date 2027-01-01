@@ -27,18 +27,17 @@
     </div>
     <p class="soft">Enter your account email to request a reset link.</p>
   </div>
-  <div class="auth-switcher" role="tablist">
-    <a class="auth-tab" href="/login.html">Log in</a>
-    <a class="auth-tab" href="/register.html">Create account</a>
-    <a class="auth-tab active" href="/forgot.html">Reset password</a>
-  </div>
   <form id="form" class="stack">
-    <div><label for="email">Email of your account</label><input id="email" type="email" autocomplete="username" placeholder="you@ticketguard.test" required maxlength="254"></div>
+    <div>
+      <label for="email">Email of your account</label>
+      <input id="email" type="email" autocomplete="username" placeholder="you@ticketguard.test" required maxlength="254">
+    </div>
     <div class="actions"><button class="primary btn-block" id="submit">Send link</button></div>
   </form>
   <p id="sent" hidden>If the email has an account, we sent you a link valid for 30 minutes.
     The demo sends no emails: the link appears in the log of auth-service
     (<code>docker logs ticketguard-platform-auth-service-1</code>).</p>
+  <p class="auth-footer soft">Remembered your password? <a href="/login.html">Back to log in</a></p>
 </section>
 </main>
 </body>

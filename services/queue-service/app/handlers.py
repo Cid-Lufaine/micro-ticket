@@ -90,6 +90,10 @@ def make_handlers(store: QueueStore) -> dict:
         return store.ticket(key, _id(d["event_id"]), _id(d["holder_id"]), _id(d["payer_id"]),
                             _id(d["ticket_id"]), str(d["seat_id"]))
 
+    def ticket_cancelled(_envelope, d, key):
+        return store.ticket_cancelled(key, _id(d["event_id"]), _id(d["holder_id"]), _id(d["payer_id"]),
+                                      _id(d["ticket_id"]))
+
     def sold_out(envelope, d, key):
         if not isinstance(d["sold_out"], bool):
             raise ValueError("sold_out must be a boolean")
@@ -102,4 +106,5 @@ def make_handlers(store: QueueStore) -> dict:
             "friendship.created": permanent(friendship(True)),
             "friendship.removed": permanent(friendship(False)),
             "ticket.issued": permanent(ticket_issued),
+            "ticket.cancelled": permanent(ticket_cancelled),
             "event.sold_out": permanent(sold_out)}

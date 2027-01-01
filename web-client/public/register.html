@@ -27,21 +27,24 @@
     </div>
     <p class="soft">Register to join virtual queues, manage friends, and hold named tickets.</p>
   </div>
-  <div class="auth-switcher" role="tablist">
-    <a class="auth-tab" href="/login.html">Log in</a>
-    <a class="auth-tab active" href="/register.html">Create account</a>
-    <a class="auth-tab" href="/forgot.html">Reset password</a>
-  </div>
   <form id="form" class="stack">
-    <div><label for="email">Email address</label><input id="email" type="email" autocomplete="username" placeholder="new.user@ticketguard.test" required maxlength="254"></div>
+    <div>
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="username" placeholder="new.user@ticketguard.test" required maxlength="254">
+    </div>
     <div>
       <label for="password">Password</label>
-      <input id="password" type="password" autocomplete="new-password" placeholder="Enter a strong password" required minlength="8" maxlength="128">
+      <input id="password" type="password" autocomplete="new-password" placeholder="Enter a strong password" required minlength="10" maxlength="128">
       <p class="field-hint">Minimum 10 characters, at least 1 uppercase letter, 1 number, and 1 special character.</p>
+      <ul id="pw-rules" class="plain pw-rules" aria-live="polite"></ul>
     </div>
-    <div><label for="confirm">Repeat the password</label><input id="confirm" type="password" autocomplete="new-password" placeholder="Re-enter your password" required minlength="8" maxlength="128"></div>
+    <div>
+      <label for="confirm">Repeat password</label>
+      <input id="confirm" type="password" autocomplete="new-password" placeholder="Re-enter your password" required minlength="10" maxlength="128">
+    </div>
     <div class="actions"><button class="primary btn-block" id="submit">Create account</button></div>
   </form>
+  <p class="auth-footer soft">Already have an account? <a href="/login.html">Log in</a></p>
 </section>
 </main>
 </body>

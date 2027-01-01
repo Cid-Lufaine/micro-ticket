@@ -29,7 +29,7 @@ from ticketguard_common.db import install_db_error_handlers, make_engine, make_s
 from ticketguard_common.errors import ProblemError
 
 URL, SECRET = os.environ["TEST_DB_URL"], "s" * 40
-PASSWORD = "sécure-password"
+PASSWORD = "Sécure-Password1!"
 SCHEMAS = [json.loads(p.read_text(encoding="utf-8")) for p in Path("/contracts/events").glob("*.json")]
 VALIDATOR = Draft202012Validator(
     next(s for s in SCHEMAS if s["title"] == "user.registered"),
@@ -148,8 +148,15 @@ async def test_duplicated_email_ignoring_case_and_validations(make):
     assert (await api.register(address)).status_code == 201
     r = await api.register(address.upper())
     assert r.status_code == 409 and problem(r) == "email_taken"
-    for body in ({"email": "no-at-sign", "password": PASSWORD}, {"email": email(), "password": "short"},
-                 {"email": email(), "password": "x" * 129}, {"email": email()}):
+    for body in (
+        {"email": "no-at-sign", "password": PASSWORD},
+        {"email": email(), "password": "Short1!Aa"},         # < 10 chars
+        {"email": email(), "password": "lowercase-1234!"},   # no uppercase
+        {"email": email(), "password": "NoDigitsHere!@"},    # no number
+        {"email": email(), "password": "NoSpecial12345"},    # no special char
+        {"email": email(), "password": "A1!" + "x" * 126},   # > 128 chars
+        {"email": email()},
+    ):
         r = await api.http.post("/v1/auth/register", json=body)
         assert r.status_code == 422 and problem(r) == "validation_error", body
     # The validation answer does not return the password that was sent.
@@ -242,15 +249,15 @@ async def test_recovery_with_a_single_use_link(make):
     assert (await api.http.post("/v1/auth/password-reset", json={"email": address})).status_code == 202
     token = api.mail.reset_token(address)
     assert token and re.fullmatch(r"[A-Za-z0-9_-]{43}", token)
-    body = {"token": token, "password": "néw-password"}
+    body = {"token": token, "password": "Néw-Password1!"}
     assert (await api.http.post("/v1/auth/password-reset/confirm", json=body)).status_code == 204
     assert (await api.login(address)).status_code == 401
-    assert (await api.login(address, "néw-password")).status_code == 200
+    assert (await api.login(address, "Néw-Password1!")).status_code == 200
     assert (await api.refresh(tokens["refresh_token"])).status_code == 401  # sessions closed
     r = await api.http.post("/v1/auth/password-reset/confirm", json=body)
     assert r.status_code == 410 and problem(r) == "token_expired"
     r = await api.http.post("/v1/auth/password-reset/confirm",
-                            json={"token": "z" * 43, "password": "another-password"})
+                            json={"token": "z" * 43, "password": "Another-Password2!"})
     assert r.status_code == 410
 
 
@@ -263,10 +270,10 @@ async def test_expired_link_and_old_links_after_a_change(make):
     fresh = api.mail.reset_token(address)
     await api.rows("UPDATE password_resets SET expires_at = clock_timestamp() - interval '1 s' "
                    "WHERE token_hash = encode(sha256(convert_to(:t, 'UTF8')), 'hex')", t=old)
-    r = await api.http.post("/v1/auth/password-reset/confirm", json={"token": old, "password": "fresh-1234"})
+    r = await api.http.post("/v1/auth/password-reset/confirm", json={"token": old, "password": "Fresh-Password1!"})
     assert r.status_code == 410
     assert (await api.http.post("/v1/auth/password-reset/confirm",
-                                json={"token": fresh, "password": "fresh-1234"})).status_code == 204
+                                json={"token": fresh, "password": "Fresh-Password1!"})).status_code == 204
 
 
 async def test_password_change(make):
@@ -274,22 +281,22 @@ async def test_password_change(make):
     address, tokens = await api.account()
     auth = {"Authorization": f"Bearer {tokens['access_token']}"}
     r = await api.http.post("/v1/auth/password", headers=auth,
-                            json={"current_password": "wrong", "password": "néw-password"})
+                            json={"current_password": "wrong", "password": "Néw-Password1!"})
     assert r.status_code == 401 and problem(r) == "invalid_credentials"
     r = await api.http.post("/v1/auth/password", headers=auth,
-                            json={"current_password": PASSWORD, "password": "short"})
+                            json={"current_password": PASSWORD, "password": "weakpassword"})
     assert r.status_code == 422
     r = await api.http.post("/v1/auth/password", headers=auth,
-                            json={"current_password": PASSWORD, "password": "néw-password"})
+                            json={"current_password": PASSWORD, "password": "Néw-Password1!"})
     assert r.status_code == 204
     assert (await api.refresh(tokens["refresh_token"])).status_code == 401
-    assert (await api.login(address, "néw-password")).status_code == 200
+    assert (await api.login(address, "Néw-Password1!")).status_code == 200
 
 
 async def test_password_change_needs_a_token_signed_by_auth(make):
     api = await make()
     _, tokens = await api.account()
-    body = {"current_password": PASSWORD, "password": "néw-password"}
+    body = {"current_password": PASSWORD, "password": "Néw-Password1!"}
     other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     forged = jwt.encode(jwt.decode(tokens["access_token"], options={"verify_signature": False}),
                         other, algorithm="RS256")

@@ -41,29 +41,91 @@ async function expired() {
   }
 }
 
+let processing = false;
+
 function busy(text) {
-  $('pay').disabled = $('cancel').disabled = Boolean(text);
+  processing = Boolean(text);
+  $('cancel').disabled = processing;
+  $('pay').disabled = processing || !isCardComplete();
   $('pay').textContent = text || 'Pay now';
 }
 
-// --- Fictional simulated card inputs (strict character filtering; never stored or sent) ---
+// --- Fictional simulated card inputs (strict character + completeness checks; never stored or sent) ---
+
+const cleanName = (v) => v.replace(/[^\p{L}\s'-]/gu, '').replace(/\s{2,}/g, ' ');
+const onlyDigits = (v) => v.replace(/\D/g, '');
+
+function currentMonthYear() {
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() + 1 };
+}
+
+function isExpiryValid(monthVal, yearVal) {
+  const m = Number(monthVal);
+  const y = Number(yearVal);
+  if (!m || !y || m < 1 || m > 12) return false;
+  const { year, month } = currentMonthYear();
+  return y > year || (y === year && m >= month);
+}
+
+function cardValidationError() {
+  const name = ($('card-name')?.value || '').trim();
+  const digits = onlyDigits($('card-number')?.value || '');
+  const expMonth = $('card-exp-month')?.value || '';
+  const expYear = $('card-exp-year')?.value || '';
+  const cvv = onlyDigits($('card-cvv')?.value || '');
+
+  if (name.length < 2) return 'Enter the cardholder name (letters only).';
+  if (digits.length !== 16) return `Enter all 16 digits of the card number (${digits.length}/16).`;
+  if (!expMonth || !expYear) return 'Select the card expiry month and year.';
+  if (!isExpiryValid(expMonth, expYear)) return 'The selected expiry date has already passed.';
+  if (cvv.length < 3 || cvv.length > 4) return 'Enter a 3- or 4-digit CVV.';
+  return '';
+}
+
+function isCardComplete() {
+  return cardValidationError() === '';
+}
 
 function setupCardInputs() {
   const nameIn = $('card-name');
   const numIn = $('card-number');
-  const expIn = $('card-expiry');
+  const monthSel = $('card-exp-month');
+  const yearSel = $('card-exp-year');
   const cvvIn = $('card-cvv');
+  const digitsBadge = $('card-digits-count');
 
-  // Name field: letters (including accents), spaces, apostrophes, hyphens — never digits.
-  const cleanName = (v) => v.replace(/[^\p{L}\s'-]/gu, '').replace(/\s{2,}/g, ' ');
-  // Digits-only sanitizer
-  const onlyDigits = (v) => v.replace(/\D/g, '');
+  const { year: curYear, month: curMonth } = currentMonthYear();
+
+  // Populate Month dropdown (01..12) and Year dropdown (current year .. +10 years)
+  monthSel.replaceChildren(
+    el('option', { value: '', textContent: 'MM', disabled: true, selected: true }),
+    ...Array.from({ length: 12 }, (_, idx) => {
+      const m = String(idx + 1).padStart(2, '0');
+      return el('option', { value: m, textContent: m });
+    }),
+  );
+  yearSel.replaceChildren(
+    el('option', { value: '', textContent: 'YYYY', disabled: true, selected: true }),
+    ...Array.from({ length: 11 }, (_, offset) => {
+      const y = String(curYear + offset);
+      return el('option', { value: y, textContent: y });
+    }),
+  );
+
+  const syncMonthBounds = () => {
+    const selectedYear = Number(yearSel.value);
+    const isCurrentYear = selectedYear === curYear;
+    for (const opt of monthSel.options) {
+      if (!opt.value) continue;
+      opt.disabled = isCurrentYear && Number(opt.value) < curMonth;
+    }
+    if (isCurrentYear && monthSel.value && Number(monthSel.value) < curMonth) {
+      monthSel.value = String(curMonth).padStart(2, '0');
+    }
+  };
 
   const formatCardNumber = (raw) => onlyDigits(raw).slice(0, 16).replace(/(.{4})(?=.)/g, '$1 ');
-  const formatExpiry = (raw) => {
-    const d = onlyDigits(raw).slice(0, 4);
-    return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
-  };
 
   const detectBrand = (digits) => {
     if (digits.startsWith('4')) return 'VISA DEMO';
@@ -78,7 +140,12 @@ function setupCardInputs() {
     $('preview-number').textContent = digits.length ? padded : '\u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022';
     $('preview-brand').textContent = detectBrand(digits);
     $('preview-name').textContent = nameIn.value.trim() ? nameIn.value.trim().toUpperCase() : 'FULL NAME';
-    $('preview-expiry').textContent = expIn.value || 'MM/YY';
+    const mm = monthSel.value || 'MM';
+    const yy = yearSel.value ? yearSel.value.slice(-2) : 'YY';
+    $('preview-expiry').textContent = `${mm}/${yy}`;
+    digitsBadge.textContent = `${digits.length} / 16`;
+    digitsBadge.classList.toggle('complete', digits.length === 16);
+    if (!processing) $('pay').disabled = !isCardComplete();
   };
 
   nameIn.addEventListener('beforeinput', (ev) => {
@@ -90,7 +157,7 @@ function setupCardInputs() {
     syncPreview();
   });
 
-  for (const field of [numIn, expIn, cvvIn]) {
+  for (const field of [numIn, cvvIn]) {
     field.addEventListener('beforeinput', (ev) => {
       if (ev.data && /\D/.test(ev.data)) ev.preventDefault();
     });
@@ -100,35 +167,42 @@ function setupCardInputs() {
     numIn.value = formatCardNumber(numIn.value);
     syncPreview();
   });
-  expIn.addEventListener('input', () => {
-    expIn.value = formatExpiry(expIn.value);
-    syncPreview();
-  });
+  monthSel.addEventListener('change', () => { syncMonthBounds(); syncPreview(); });
+  yearSel.addEventListener('change', () => { syncMonthBounds(); syncPreview(); });
   cvvIn.addEventListener('input', () => {
     cvvIn.value = onlyDigits(cvvIn.value).slice(0, 4);
+    syncPreview();
   });
 
   $('card-form').addEventListener('submit', (ev) => {
     ev.preventDefault();
     pay();
   });
+  syncMonthBounds();
   syncPreview();
 }
 
 function wipeCardInputs() {
-  for (const id of ['card-name', 'card-number', 'card-expiry', 'card-cvv']) {
+  for (const id of ['card-name', 'card-number', 'card-cvv']) {
     if ($(id)) $(id).value = '';
   }
+  if ($('card-exp-month')) $('card-exp-month').value = '';
+  if ($('card-exp-year')) $('card-exp-year').value = '';
 }
 
 async function pay() {
+  const err = cardValidationError();
+  if (err) {
+    notice(err, 'error');
+    return;
+  }
   notice('');
-  wipeCardInputs(); // fictional card values are never retained or sent
   busy('Processing the payment…');
   const key = operationKey(`pay:${id}`, body);
   try {
     const r = await ctx.api('POST', `${path}/checkout`, { body, key });
     endOperation(`pay:${id}`);
+    wipeCardInputs(); // fictional card values are never retained or sent
     stop();
     go(`/order.html?id=${r.data.order_id}`); // 200 PAID or 202 uncertain: the order says which
   } catch (e) {

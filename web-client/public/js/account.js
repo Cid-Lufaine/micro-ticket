@@ -1,5 +1,5 @@
 import { $, ApiError, currentUser, login, logout, notice, start } from './core.js';
-import { onSubmit, samePasswords } from './forms.js';
+import { onSubmit, samePasswords, watchPasswordRules } from './forms.js';
 
 const ctx = await start({ needEvent: false });
 const role = ctx.user.role;
@@ -8,6 +8,7 @@ $('email').textContent = ctx.user.email;
 $('role').textContent = role !== 'user' ? `(${roleLabel})` : '';
 $('role-badge').textContent = roleLabel;
 $('logout').onclick = logout;
+watchPasswordRules();
 
 onSubmit(async () => {
   if (!samePasswords()) return;

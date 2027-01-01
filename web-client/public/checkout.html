@@ -77,25 +77,31 @@
         <form id="card-form" class="stack" autocomplete="off" novalidate>
           <div>
             <label for="card-name">Cardholder name</label>
-            <input id="card-name" type="text" inputmode="text" maxlength="60" placeholder="e.g. Sergio Perez" autocomplete="off">
+            <input id="card-name" type="text" inputmode="text" maxlength="60" placeholder="e.g. Sergio Perez" required autocomplete="off">
           </div>
           <div>
-            <label for="card-number">Card number</label>
-            <input id="card-number" type="text" inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000" autocomplete="off">
+            <div class="label-row">
+              <label for="card-number">Card number</label>
+              <span id="card-digits-count" class="card-digits-count">0 / 16</span>
+            </div>
+            <input id="card-number" type="text" inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000" required autocomplete="off">
           </div>
           <div class="card-row-2">
             <div>
-              <label for="card-expiry">Expiry (MM/YY)</label>
-              <input id="card-expiry" type="text" inputmode="numeric" maxlength="5" placeholder="12/29" autocomplete="off">
+              <label for="card-exp-month">Expiry date</label>
+              <div class="expiry-selects">
+                <select id="card-exp-month" aria-label="Expiry month" required></select>
+                <select id="card-exp-year" aria-label="Expiry year" required></select>
+              </div>
             </div>
             <div>
               <label for="card-cvv">CVV</label>
-              <input id="card-cvv" type="password" inputmode="numeric" maxlength="4" placeholder="123" autocomplete="off">
+              <input id="card-cvv" type="password" inputmode="numeric" maxlength="4" placeholder="123" required autocomplete="off">
             </div>
           </div>
           <p class="field-hint">Fictional card data for demonstration only — nothing entered here is ever stored or transmitted.</p>
           <div id="actions" class="actions">
-            <button type="button" id="pay" class="primary">Pay now</button>
+            <button type="button" id="pay" class="primary" disabled>Pay now</button>
             <button type="button" id="cancel">Cancel hold</button>
           </div>
         </form>

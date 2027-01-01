@@ -67,8 +67,8 @@ class QueueStore:
                 prefix + common + (LUA / f"{name}.lua").read_text(encoding="utf-8"))
 
         self._join, self._leave, self._tick = script("join"), script("leave"), script("tick")
-        self._published, self._status, self._hold, self._ticket, self._soldout = (
-            script(n, dedup) for n in ("published", "status", "hold", "ticket", "soldout"))
+        self._published, self._status, self._hold, self._ticket, self._ticket_cancelled, self._soldout = (
+            script(n, dedup) for n in ("published", "status", "hold", "ticket", "ticket_cancelled", "soldout"))
         self._friendship = redis.register_script(
             dedup + (LUA / "friendship.lua").read_text(encoding="utf-8"))
         self._lock = redis.register_script(
@@ -140,6 +140,10 @@ class QueueStore:
     async def ticket(self, dedup_key: str, event: str, holder: str, payer: str, ticket_id: str,
                      seat_id: str) -> str:
         return await self._ticket(keys=[dedup_key], args=[event, holder, payer, ticket_id, seat_id])
+
+    async def ticket_cancelled(self, dedup_key: str, event: str, holder: str, payer: str,
+                               ticket_id: str) -> str:
+        return await self._ticket_cancelled(keys=[dedup_key], args=[event, holder, payer, ticket_id])
 
     async def sold_out(self, dedup_key: str, event: str, sold_out: bool, occurred_us: int) -> str:
         return await self._soldout(keys=[dedup_key], args=[event, int(sold_out), occurred_us])
