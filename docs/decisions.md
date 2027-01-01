@@ -125,7 +125,7 @@ already accepted goes on and does not count for the cap until it ends.
 | M12: `availability.*` gain optional `unavailable` (seats held or sold); `GET /v1/events/{id}/zones/{z}/seatmap` returns it with `as_of` and `stale`, public and without calling reservation | Additive, SAD UC02 |
 | M12: sent availability messages are deleted from the outbox after 1 h, and their ids from catalog's `processed_messages` after 1 day (the version already discards repeats) | Internal |
 | M14: per-IP limit in the edge Traefik on `/v1`: 100/s, burst 200 (`EDGE_RATE_PER_SEC`, `EDGE_RATE_BURST`; 0 disables it, as the load tests do). On Docker Desktop every client of the host shares one address, so it acts as a total there. The 429 is a `problem+json`, except on `/v1/auth`, where auth-service's own 429 must pass unchanged and the edge's is plain text. Replaces the "no per-IP limit" of IMP-39 | SAD 2.2, 4.4 |
-| M15: `deploy/backup.sh` (`pg_dump` of the five databases) and `deploy/restore.sh`. Redis and RabbitMQ are not backed up: on restore the queue is emptied and rebuilt by sending again `event.published`, `event.status_changed`, `friendship.*` and `ticket.issued` from the outboxes, so rows of those types must never be purged. Tested on 2026-12-29 on an empty copy of the platform (72 s, then a purchase) and over a running one (50 s) | SAD 4.3, completed |
+| M15: `deploy/backup.sh` (`pg_dump` of the five databases) and `deploy/restore.sh`. Redis and RabbitMQ are not backed up: on restore the queue is emptied and rebuilt by sending again `event.published`, `event.status_changed`, `friendship.*`, `ticket.issued` and `ticket.cancelled` from the outboxes, so rows of those types must never be purged. Tested on 2026-12-29 on an empty copy of the platform (72 s, then a purchase) and over a running one (50 s) | SAD 4.3, completed |
 | M16: `reservation-worker`, same image with `ROLE=worker`, runs the consumer, the outbox relay and the background loops; the two `reservation-service` instances (`ROLE=api`) only answer HTTP. One replica: without it nobody new can hold (admissions wait) but the API stays up. The API pool has no previous ping | SAD 2.4, changed; measured in `results.md` §5.1 |
 | M11 (Mario, 2026-12-29): every service verifies the RS256 signature, the issuer and the expiry of the user token with auth-service's public keys (`JWKS_URL`). They are cached in memory, read again every 5 min and when a token brings an unknown key, at most once every 5 s. This is a second synchronous call between services, but outside the request path: with auth-service down, sales go on with the keys already read; only a service that has just started without them answers 503. auth-service joins the `link` network. Load tests and stubs sign with the real key, read from auth-db by `scripts/signing-key.sh` with access to Docker: the services have no test mode | SAD 4.5 and 2.4, changed |
 | M9 (Mario, 2026-12-29): an instance that is leaving answers 503 in `/health/ready` while `/tmp/draining` exists, so the gateway drops it before it stops. A service accepts a schema newer than its own and never downgrades it: migrations only add. `CATALOG_VERSION` / `RESERVATION_VERSION` choose the image; default: the current version | SAD 4.7, completed |
@@ -332,6 +332,10 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   at 70 % and 99.2 % do at 80 %. The other causes seen in E1 e were an error in the simulated buyer, corrected, and the circuit breaker opening when
   a single payment-service is overloaded, which more instances avoid (`results.md`, "Selling every ticket"). Results of 1.2.0 and of the first
   whole-machine round were measured at 70 %. An existing `.env` needs `PSP_APPROVAL_RATE=0.8`.
+- **IMP-58. Slow queue for the demo.** queue-service copies its limit of active passes to each event when it is published. `scripts/demo.sh`
+  lowers that copy to 5 for its own event, writing it in redis-queue from outside the services. So the queue moves when somebody
+  finishes, which is the same rule as always with a smaller number. It is a tool of the demo: no service reads or writes the data of another,
+  and the limit of the other events does not change.
 - **IMP-57. Buying again after cancelling everything.** I3 counted a confirmed purchase for ever, so whoever cancelled their tickets could not
   buy in that event again, although the seats were back on sale and the money refunded. Now only a purchase with some ticket not cancelled
   counts. In reservation, `reservations.active_buyer` becomes false in the transaction that cancels the last ticket, and the partial unique index of
@@ -398,6 +402,5 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   and a new connection worked. In the full E2 there were 42,127 polls with 404 (analysis window).
 - **LIM-8. The count of tickets per buyer starts with PR #12.** queue-service counts only the `ticket.issued` that it processes from then on. For a
   purchase made before, cancelling one of its tickets already lets the buyer join the queue, although reservation still refuses the
-  hold if another one is valid; if all were cancelled before, the queue goes on refusing them. `deploy/restore.sh` sends `ticket.issued` again but not
-  `ticket.cancelled`, so after a restore the queue also refuses whoever had cancelled everything. No seat or payment is affected. In the demo, a data
-  reset avoids the first case.
+  hold if another one is valid; if all were cancelled before, the queue goes on refusing them. No seat or payment is affected. In the demo, a data reset avoids it. `deploy/restore.sh` sends `ticket.issued` and
+  `ticket.cancelled` again, so a restore also leaves the count right.

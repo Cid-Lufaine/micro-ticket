@@ -2,6 +2,7 @@
 # Generates a local Root CA + SAN TLS certificate for https://localhost (Traefik edge).
 # Certificates are written to deploy/platform/certs/ (gitignored; private keys are never committed).
 set -euo pipefail
+export MSYS_NO_PATHCONV=1 # Git Bash: "/CN=..." is not a path
 
 cd "$(dirname "$0")/.."
 CERT_DIR="deploy/platform/certs"
@@ -52,5 +53,9 @@ tls:
 EOF
 
 echo "OK  Local TLS certificate written to $CERT_DIR/localhost.crt"
-echo "    To remove the browser 'Not Secure' warning on macOS, trust the Root CA once:"
-echo "    sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain \"$PWD/$CERT_DIR/ca.crt\""
+echo "    Load it:  docker restart ticketguard-platform-traefik-1"
+echo "    To remove the browser 'Not Secure' warning, trust the Root CA once:"
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) echo "    certutil -user -addstore Root \"$(cygpath -w "$PWD/$CERT_DIR/ca.crt")\"" ;;
+  *) echo "    (macOS) sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain \"$PWD/$CERT_DIR/ca.crt\"" ;;
+esac

@@ -1,5 +1,5 @@
 import {
-  $, activeHold, ApiError, countdown, el, endOperation, explain, loadZone, money, notice, openHold, operationKey,
+  $, activeHold, ApiError, confirmDialog, countdown, el, endOperation, explain, loadZone, money, notice, openHold, operationKey,
   passEnded, persist, personName, publicGet, retryNotice, save, seatLabel, session, show, sleep, start,
 } from './core.js';
 import { occupancy, occupancyLegend, overview, takenText, zoneLayout } from './venue.js';
@@ -542,6 +542,23 @@ $('toggle-sections').onclick = () => {
 };
 $('toggle-dock').onclick = () => setDockOpen(!dockOpen);
 $('hold').onclick = hold;
+$('leave').onclick = async () => {
+  const confirmed = await confirmDialog({
+    title: 'Leave the queue?',
+    message: 'You lose your turn and the next person goes in. To buy later you would join again at the end.',
+    confirmText: 'Yes, leave',
+    cancelText: 'Keep my turn',
+    danger: true,
+  });
+  if (!confirmed) return;
+  try {
+    await ctx.api('DELETE', `${base}/${session.entryId}`);
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    if (e.status !== 404) { notice(explain(e), 'error'); return; }
+  }
+  passEnded('You left the queue.', 'info');
+};
 syncDockGeometry();
 window.addEventListener('resize', syncDockGeometry, { passive: true });
 if (window.ResizeObserver) {

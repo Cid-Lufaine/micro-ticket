@@ -105,12 +105,12 @@ bash scripts/verify_h0.sh                                              # both st
 `deploy/platform/certs/` (not committed: it holds private keys). It needs `openssl`, which Git Bash includes.
 
 ```bash
-MSYS_NO_PATHCONV=1 bash deploy/tls-setup.sh           # the variable is only needed in Git Bash on Windows
+bash deploy/tls-setup.sh
 docker restart ticketguard-platform-traefik-1
 ```
 
 The browser trusts it once `ca.crt` is trusted by the system. On Windows, from PowerShell:
-`certutil -user -addstore Root deploy\platform\certs\ca.crt`; on a Mac, the script prints the command. Whoever has `ca.key` could
+`certutil -user -addstore Root deploy\platform\certs\ca.crt`; the script prints the command for this computer. Whoever has `ca.key` could
 then imitate any site on this computer: do not share it, and remove the authority when you finish
 (`certutil -user -delstore Root "TicketGuard Local Dev CA"`).
 
@@ -166,6 +166,9 @@ python3 scripts/seed_events_tickets.py   # sells 56 tickets of the artists' conc
 ```
 
 They do not depend on each other. Both can be repeated; a data reset deletes what they create. An event created by hand in the manager console always starts empty.
+
+**Demo of the queue.** `bash scripts/demo.sh` creates *Evento Demo* with 60 people in the queue that moves slowly, to use Ana, Bruno and Carla by
+hand: [`docs/presentation.md`](docs/presentation.md) §3b.
 
 **First purchase.** Open <https://localhost>, log in as `ana@ticketguard.test`, choose *Rock Night*, join the queue (with few
 people the turn comes in seconds), choose up to 6 adjacent seats and a friend for each extra one, press *Hold & Pay* and then *Pay now* (the card is
