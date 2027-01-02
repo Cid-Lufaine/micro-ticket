@@ -298,6 +298,25 @@ Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 12
 
 Memory limits: 10.1 GiB total (caps, 35 containers); 1.8 GiB in use at rest.
 
+#### Navigation flow and instances
+
+What each click of a person uses, and how many instances answer. Blue runs once for the whole platform; orange is the event stack, which sells the seats.
+
+![Navigation flow of TicketGuard, with the services and instances behind each step](platform-flow.svg)
+
+| Scope | What | Instances |
+|---|---|---|
+| Whole platform | api-gateway, catalog-service, queue-service | 2 each |
+| Whole platform | payment-service | 3 |
+| Whole platform | traefik, web-client, auth-service, profile-service, psp-sim, RabbitMQ, each database and each Redis | 1 each |
+| Event stack | reservation-service | 2 |
+| Event stack | event-gateway, reservation-worker, reservation_db | 1 each |
+
+**Per concert.** The design gives each concert its own event stack (ADR-12). That is planned, not built: today one event stack serves all the concerts.
+What each concert does have of its own is data: its line in redis-queue, with its own rate and limit, and its seats, holds, orders and tickets in reservation_db.
+
+When the number of replicas changes in `deploy/*/compose.yaml`, this drawing and the table above have to change too.
+
 **Trust boundaries:**
 
 | ID | Boundary | Control |
@@ -600,7 +619,7 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 |-----------|--------|--------------|-------------|
 | Routing + load balancing | Implemented (Traefik) | Prefix rules: /v1/events→catalog, /v1/queues→queue, /v1/auth→auth, /v1/profile→profile; purchase paths by path + X-Event-ID | E2: distribution read from API gateway metrics |
 | Discovery + instance add/remove | Implemented | Traefik Docker provider + labels; API gateway resolves via Compose DNS with active health checks | Stop/start instance, watch join/leave |
-| Stateless service replication | Implemented (catalog×2, reservation×2) | State in PostgreSQL/Redis/RabbitMQ, not in process | Same request from any instance → same result |
+| Stateless service replication | Implemented (api-gateway×2, catalog×2, queue×2, payment×3, reservation×2) | State in PostgreSQL/Redis/RabbitMQ, not in process (except the per-account limits, counted in each api-gateway). In queue, one instance at a time admits people (lock in Redis, 3 s) | Same request from any instance → same result |
 | Autoscaling + event stack deployment | Planned (real context only) | Deployment script adds route; reactive margin | — |
 | Database replication | Not applicable | Documented limitation; single instance per event DB | — |
 

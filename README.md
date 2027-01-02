@@ -25,6 +25,10 @@ Only reservation → payment (and payment → psp-sim) is synchronous. Everythin
 (`ticketguard.events`, versioned JSON envelopes, transactional outbox, idempotent consumers, retries 1 s/5 s/30 s
 and a DLQ). Contracts: `contracts/openapi/ticketguard-v1.yaml` and `contracts/events/*.json`.
 
+What each step of a purchase uses, and how many instances answer (explained in `docs/SAD.md` §2.4):
+
+![Navigation flow and instances](docs/platform-flow.svg)
+
 ## Repository layout
 
 ```
