@@ -118,6 +118,8 @@ fourth window as `gabriela@ticketguard.test`, who is not their friend: she joins
 
 ## 4. Likely questions
 
+- **How many instances are there, and of what?** [`platform-flow.svg`](platform-flow.svg) shows it on one page. Today one event stack serves all the
+  concerts; one for each is the design for a real launch (ADR-12).
 - **Is the card real? Where is it stored?** It is only drawn: nothing typed there is sent or stored. The result is decided by the payment
   simulator, which approves 80 %.
 - **Carla already had a ticket: why could she buy?** Having a ticket and buying are different limits. A ticket in her name stops a second one for

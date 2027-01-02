@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1124" width="1600" height="1124" role="img" aria-labelledby="ti">
+<title id="ti">Navigation flow of TicketGuard, with the services and instances behind each step</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#3b455c"/></marker></defs>
+<style>text{font-family:"Segoe UI",Arial,sans-serif;fill:#1b2333}.T{font-size:28px;font-weight:700}.h{font-size:18px;font-weight:700}.s{font-size:15.5px;fill:#46506a}.b{font-weight:600;fill:#1b2333}.g{font-size:16px;font-weight:700}.z{font-size:15.5px;font-weight:700}.n{font-size:20px;font-weight:700}.c{font-size:15px;font-weight:700;fill:#fff}
+text.P{fill:#1d4ed8}text.E{fill:#b4430b}.iP{fill:#1d4ed8}.iE{fill:#c2500f}.zP{fill:#eef3fe;stroke:#a9c0f5}.zE{fill:#fff3ea;stroke:#eeb48f;stroke-width:2}.bP{fill:#fff;stroke:#7d9ff0}.bE{fill:#fff;stroke:#e39a6c}.bN{fill:#f5f6f9;stroke:#cdd3df}.st{fill:#fff;stroke:#b9c1d1}.dP{fill:#dbe6fd;stroke:#a9c0f5}.dE{fill:#fde1cf;stroke:#eeb48f}
+path.ar{fill:none;stroke:#3b455c;stroke-width:2;marker-end:url(#a)}path.ln{fill:none;stroke:#8892a6;stroke-width:2}path.da{fill:none;stroke:#3b455c;stroke-width:2;stroke-dasharray:5 4;marker-end:url(#a);marker-start:url(#a)}</style>
+<rect width="1600" height="1124" fill="#fff"/>
+<text x="32" y="46" class="T" text-anchor="start">TicketGuard: what each click uses, and how many instances answer</text>
+<text x="32" y="76" class="s" text-anchor="start">One square = one running instance.</text>
+<rect x="290" y="62" width="16" height="17" rx="3" class="iP"/>
+<text x="314" y="76" class="s" text-anchor="start">Platform: once for everything</text>
+<rect x="540" y="62" width="16" height="17" rx="3" class="iE"/>
+<text x="564" y="76" class="s" text-anchor="start">Event stack: the sale of seats</text>
+<rect x="32" y="98" width="204" height="116" rx="12" class="st"/>
+<circle cx="56" cy="122" r="14" class="iP"/>
+<text x="56" y="128" class="c" text-anchor="middle">1</text>
+<text x="78" y="128" class="h" text-anchor="start">Browse</text>
+<text x="46" y="154" class="s" text-anchor="start">Concerts, prices and</text>
+<text x="46" y="174" class="s" text-anchor="start">free seats, no account</text>
+<text x="46" y="200" class="g P" text-anchor="start">→ catalog</text>
+<path d="M238 156H251" class="ar"/>
+<rect x="254" y="98" width="204" height="116" rx="12" class="st"/>
+<circle cx="278" cy="122" r="14" class="iP"/>
+<text x="278" y="128" class="c" text-anchor="middle">2</text>
+<text x="300" y="128" class="h" text-anchor="start">Log in</text>
+<text x="268" y="154" class="s" text-anchor="start">Account, password</text>
+<text x="268" y="174" class="s" text-anchor="start">and session</text>
+<text x="268" y="200" class="g P" text-anchor="start">→ auth</text>
+<path d="M460 156H473" class="ar"/>
+<rect x="476" y="98" width="204" height="116" rx="12" class="st"/>
+<circle cx="500" cy="122" r="14" class="iP"/>
+<text x="500" y="128" class="c" text-anchor="middle">3</text>
+<text x="522" y="128" class="h" text-anchor="start">Add friends</text>
+<text x="490" y="154" class="s" text-anchor="start">Optional, 24 hours</text>
+<text x="490" y="174" class="s" text-anchor="start">before the sale</text>
+<text x="490" y="200" class="g P" text-anchor="start">→ profile</text>
+<path d="M682 156H695" class="ar"/>
+<rect x="698" y="98" width="204" height="116" rx="12" class="st"/>
+<circle cx="722" cy="122" r="14" class="iP"/>
+<text x="722" y="128" class="c" text-anchor="middle">4</text>
+<text x="744" y="128" class="h" text-anchor="start">Wait in line</text>
+<text x="712" y="154" class="s" text-anchor="start">One place per person,</text>
+<text x="712" y="174" class="s" text-anchor="start">then a pass to go in</text>
+<text x="712" y="200" class="g P" text-anchor="start">→ queue</text>
+<path d="M904 156H917" class="ar"/>
+<rect x="920" y="98" width="204" height="116" rx="12" class="st"/>
+<circle cx="944" cy="122" r="14" class="iE"/>
+<text x="944" y="128" class="c" text-anchor="middle">5</text>
+<text x="966" y="128" class="h" text-anchor="start">Choose seats</text>
+<text x="934" y="154" class="s" text-anchor="start">1 to 6 together, held</text>
+<text x="934" y="174" class="s" text-anchor="start">for 10 minutes</text>
+<text x="934" y="200" class="g E" text-anchor="start">→ reservation</text>
+<path d="M1126 156H1139" class="ar"/>
+<rect x="1142" y="98" width="204" height="116" rx="12" class="st"/>
+<circle cx="1166" cy="122" r="14" class="iE"/>
+<text x="1166" y="128" class="c" text-anchor="middle">6</text>
+<text x="1188" y="128" class="h" text-anchor="start">Pay</text>
+<text x="1156" y="154" class="s" text-anchor="start">Card, then paid or</text>
+<text x="1156" y="174" class="s" text-anchor="start">“confirming”</text>
+<text x="1156" y="200" class="g E" text-anchor="start">→ reservation</text>
+<path d="M1348 156H1361" class="ar"/>
+<rect x="1364" y="98" width="204" height="116" rx="12" class="st"/>
+<circle cx="1388" cy="122" r="14" class="iE"/>
+<text x="1388" y="128" class="c" text-anchor="middle">7</text>
+<text x="1410" y="128" class="h" text-anchor="start">See tickets</text>
+<text x="1378" y="154" class="s" text-anchor="start">One per person;</text>
+<text x="1378" y="174" class="s" text-anchor="start">can be cancelled</text>
+<text x="1378" y="200" class="g E" text-anchor="start">→ reservation</text>
+<path d="M28 236H1572Q1584 236 1584 248V410H910V866H1584V944Q1584 956 1572 956H28Q16 956 16 944V248Q16 236 28 236Z" class="zP"/>
+<path d="M800 216V274" class="ar"/>
+<text x="32" y="262" class="z P" text-anchor="start">PLATFORM STACK · runs once, shared by every concert</text>
+<rect x="32" y="276" width="1298" height="50" rx="12" class="bP"/>
+<text x="48" y="307" class="h" text-anchor="start">Traefik</text>
+<text x="136.2" y="307" class="s" text-anchor="start">the only door: encryption and a limit per address</text>
+<text x="1316" y="307" class="n P" text-anchor="end">×1</text>
+<rect x="1264" y="292" width="15" height="17" rx="3" class="iP"/>
+<rect x="1364" y="276" width="204" height="50" rx="12" class="bP"/>
+<text x="1378" y="307" class="h" text-anchor="start">web-client</text>
+<text x="1554" y="307" class="n P" text-anchor="end">×1</text>
+<rect x="1502" y="292" width="15" height="17" rx="3" class="iP"/>
+<path d="M1332 301H1361" class="ar"/>
+<path d="M800 328V348" class="ar"/>
+<rect x="32" y="350" width="1536" height="50" rx="12" class="bP"/>
+<text x="48" y="381" class="h" text-anchor="start">api-gateway</text>
+<text x="178.6" y="381" class="s" text-anchor="start">sends each request to its service and limits each account</text>
+<text x="1554" y="381" class="n P" text-anchor="end">×2</text>
+<rect x="1482" y="366" width="15" height="17" rx="3" class="iP"/>
+<rect x="1502" y="366" width="15" height="17" rx="3" class="iP"/>
+<rect x="32" y="440" width="204" height="114" rx="12" class="bP"/>
+<text x="46" y="468" class="h" text-anchor="start">catalog-service</text>
+<text x="222" y="495" class="n P" text-anchor="end">×2</text>
+<rect x="150" y="480" width="15" height="17" rx="3" class="iP"/>
+<rect x="170" y="480" width="15" height="17" rx="3" class="iP"/>
+<text x="46" y="520" class="s" text-anchor="start">concerts, prices, and</text>
+<text x="46" y="540" class="s" text-anchor="start">the manager&#x27;s console</text>
+<path d="M134 402V438" class="ar"/>
+<path d="M134 554V572" class="ln"/>
+<rect x="32" y="572" width="204" height="38" rx="19" class="dP"/>
+<text x="134.0" y="597" class="s b" text-anchor="middle">catalog-db  ×1</text>
+<rect x="254" y="440" width="204" height="114" rx="12" class="bP"/>
+<text x="268" y="468" class="h" text-anchor="start">auth-service</text>
+<text x="444" y="495" class="n P" text-anchor="end">×1</text>
+<rect x="392" y="480" width="15" height="17" rx="3" class="iP"/>
+<text x="268" y="520" class="s" text-anchor="start">accounts and tokens</text>
+<path d="M356 402V438" class="ar"/>
+<path d="M356 554V572" class="ln"/>
+<rect x="254" y="572" width="204" height="38" rx="19" class="dP"/>
+<text x="356.0" y="597" class="s b" text-anchor="middle">auth-db  ×1</text>
+<rect x="476" y="440" width="204" height="114" rx="12" class="bP"/>
+<text x="490" y="468" class="h" text-anchor="start">profile-service</text>
+<text x="666" y="495" class="n P" text-anchor="end">×1</text>
+<rect x="614" y="480" width="15" height="17" rx="3" class="iP"/>
+<text x="490" y="520" class="s" text-anchor="start">people and friends</text>
+<path d="M578 402V438" class="ar"/>
+<path d="M578 554V572" class="ln"/>
+<rect x="476" y="572" width="204" height="38" rx="19" class="dP"/>
+<text x="578.0" y="597" class="s b" text-anchor="middle">profile-db  ×1</text>
+<rect x="698" y="440" width="204" height="114" rx="12" class="bP"/>
+<text x="712" y="468" class="h" text-anchor="start">queue-service</text>
+<text x="888" y="495" class="n P" text-anchor="end">×2</text>
+<rect x="816" y="480" width="15" height="17" rx="3" class="iP"/>
+<rect x="836" y="480" width="15" height="17" rx="3" class="iP"/>
+<text x="712" y="520" class="s" text-anchor="start">a separate line for</text>
+<text x="712" y="540" class="s" text-anchor="start">each concert</text>
+<path d="M800 402V438" class="ar"/>
+<path d="M800 554V572" class="ln"/>
+<rect x="698" y="572" width="204" height="38" rx="19" class="dP"/>
+<text x="800.0" y="597" class="s b" text-anchor="middle">redis-queue  ×1</text>
+<rect x="32" y="618" width="204" height="38" rx="19" class="dP"/>
+<text x="134.0" y="643" class="s b" text-anchor="middle">redis-cache  ×1</text>
+<rect x="698" y="656" width="204" height="114" rx="12" class="bP"/>
+<text x="712" y="684" class="h" text-anchor="start">payment-service</text>
+<text x="888" y="711" class="n P" text-anchor="end">×3</text>
+<rect x="796" y="696" width="15" height="17" rx="3" class="iP"/>
+<rect x="816" y="696" width="15" height="17" rx="3" class="iP"/>
+<rect x="836" y="696" width="15" height="17" rx="3" class="iP"/>
+<text x="712" y="736" class="s" text-anchor="start">charges and refunds;</text>
+<text x="712" y="756" class="s" text-anchor="start">called by reservation</text>
+<path d="M800 770V790" class="ln"/>
+<rect x="698" y="790" width="204" height="38" rx="19" class="dP"/>
+<text x="800.0" y="815" class="s b" text-anchor="middle">payment-db  ×1</text>
+<rect x="476" y="656" width="204" height="114" rx="12" class="bP"/>
+<text x="490" y="684" class="h" text-anchor="start">psp-sim</text>
+<text x="666" y="711" class="n P" text-anchor="end">×1</text>
+<rect x="614" y="696" width="15" height="17" rx="3" class="iP"/>
+<text x="490" y="736" class="s" text-anchor="start">simulated bank</text>
+<path d="M696 713H683" class="ar"/>
+<rect x="32" y="676" width="426" height="114" rx="12" class="bN"/>
+<text x="46" y="704" class="h" text-anchor="start">Monitoring</text>
+<text x="46" y="732" class="s" text-anchor="start">Prometheus, Grafana, Loki, Promtail  ×1 each</text>
+<text x="46" y="754" class="s" text-anchor="start">Outside the path of a purchase</text>
+<rect x="922" y="422" width="662" height="432" rx="12" class="zE"/>
+<text x="938" y="449" class="z E" text-anchor="start">EVENT STACK · today one for all the concerts</text>
+<rect x="938" y="464" width="630" height="50" rx="12" class="bE"/>
+<text x="954" y="495" class="h" text-anchor="start">event-gateway</text>
+<text x="1105.8" y="495" class="s" text-anchor="start">shares out the requests</text>
+<text x="1554" y="495" class="n E" text-anchor="end">×1</text>
+<rect x="1502" y="480" width="15" height="17" rx="3" class="iE"/>
+<path d="M1420 402V462" class="ar"/>
+<rect x="938" y="550" width="304" height="126" rx="12" class="bE"/>
+<text x="952" y="578" class="h" text-anchor="start">reservation-service</text>
+<text x="1228" y="605" class="n E" text-anchor="end">×2</text>
+<rect x="1156" y="590" width="15" height="17" rx="3" class="iE"/>
+<rect x="1176" y="590" width="15" height="17" rx="3" class="iE"/>
+<text x="952" y="630" class="s" text-anchor="start">seats, holds, orders and tickets;</text>
+<text x="952" y="650" class="s" text-anchor="start">decides who gets each seat</text>
+<path d="M1090 516V548" class="ar"/>
+<rect x="1264" y="550" width="304" height="126" rx="12" class="bE"/>
+<text x="1278" y="578" class="h" text-anchor="start">reservation-worker</text>
+<text x="1554" y="605" class="n E" text-anchor="end">×1</text>
+<rect x="1502" y="590" width="15" height="17" rx="3" class="iE"/>
+<text x="1278" y="630" class="s" text-anchor="start">expired holds, messages and</text>
+<text x="1278" y="650" class="s" text-anchor="start">payments still uncertain</text>
+<path d="M1090 676V700" class="ln"/>
+<path d="M1416 676V700" class="ln"/>
+<rect x="938" y="700" width="630" height="38" rx="19" class="dE"/>
+<text x="1253.0" y="725" class="s b" text-anchor="middle">reservation-db  ×1</text>
+<path d="M936 666H905" class="ar"/>
+<text x="938" y="772" class="s b" text-anchor="start">Design for a real launch: one whole stack like this per concert,</text>
+<text x="938" y="794" class="s" text-anchor="start">on its own computer, so that a big sale does not slow the others.</text>
+<text x="938" y="816" class="s" text-anchor="start">Planned, not built: today every concert uses these containers.</text>
+<path d="M466 838V878" class="da"/>
+<path d="M1251 856V878" class="da"/>
+<rect x="32" y="882" width="1536" height="50" rx="12" class="bP"/>
+<text x="48" y="913" class="h" text-anchor="start">RabbitMQ</text>
+<text x="146.8" y="913" class="s" text-anchor="start">messages between services: nobody waits for anybody, and what fails is tried again</text>
+<text x="1554" y="913" class="n P" text-anchor="end">×1</text>
+<rect x="1502" y="898" width="15" height="17" rx="3" class="iP"/>
+<rect x="32" y="978" width="500" height="128" rx="12" class="bN"/>
+<text x="50" y="1008" class="h" text-anchor="start">Shared by all the concerts today</text>
+<text x="50" y="1036" class="s" text-anchor="start">Every container of the drawing.</text>
+<text x="50" y="1058" class="s" text-anchor="start">More instances means more people at once,</text>
+<text x="50" y="1080" class="s" text-anchor="start">not more concerts.</text>
+<rect x="550" y="978" width="500" height="128" rx="12" class="bN"/>
+<text x="568" y="1008" class="h" text-anchor="start">Separate for each concert</text>
+<text x="568" y="1036" class="s" text-anchor="start">Its line: up to 50 people go in per second,</text>
+<text x="568" y="1058" class="s" text-anchor="start">and at most 1,000 are buying at once.</text>
+<text x="568" y="1080" class="s" text-anchor="start">Its seats, prices, holds and tickets.</text>
+<rect x="1068" y="978" width="500" height="128" rx="12" class="bN"/>
+<text x="1086" y="1008" class="h" text-anchor="start">If one instance stops</text>
+<text x="1086" y="1036" class="s" text-anchor="start">With ×2 or ×3 the others go on answering.</text>
+<text x="1086" y="1058" class="s" text-anchor="start">With ×1 that part waits until Docker</text>
+<text x="1086" y="1080" class="s" text-anchor="start">restarts it. Everything is on one computer.</text>
+</svg>
