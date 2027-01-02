@@ -1,9 +1,16 @@
 import {
-  $, ApiError, confirmDialog, countdown, el, endOperation, explain, go, money, notice, openHold, operationKey, passEnded,
-  persist, personName, retryNotice, save, seatLabel, show, sleep, start,
+  $, ApiError, confirmDialog, countdown, el, endOperation, explain, getVerificationStatus, go, money, notice, openHold,
+  operationKey, passEnded, persist, personName, retryNotice, save, seatLabel, show, sleep, start,
 } from './core.js';
 
 const ctx = await start();
+if (ctx.user.role === 'user' && ctx.user.verified && !getVerificationStatus(ctx.user).readyToBuy) {
+  go('/profile.html', {
+    text: 'Verify both your email address and official ID before completing checkout.',
+    kind: 'error',
+  });
+  await new Promise(() => {});
+}
 const id = new URLSearchParams(location.search).get('hold');
 if (!id) location.replace('/seats.html');
 const path = `/v1/holds/${id}`;

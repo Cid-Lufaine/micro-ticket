@@ -792,3 +792,145 @@ export function statusBadge(status) {
     textContent: status,
   });
 }
+
+// --- Client-side Demo Verification (Email + 2-min Official ID gate before buying) ---
+
+export const emailVerifyKey = (userId) => `ticketguard-email-verify:${userId}`;
+export const idVerifyKey = (userId) => `ticketguard-id-verify:${userId}`;
+
+function readJsonStorage(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeJsonStorage(key, value) {
+  try {
+    if (value) localStorage.setItem(key, JSON.stringify(value));
+    else localStorage.removeItem(key);
+  } catch { /* ignore storage errors */ }
+}
+
+export function formatMmSs(ms) {
+  const secs = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Returns the demo Email + Official ID verification state for a user account.
+ * Auto-promotes an elapsed 2-minute ID verification timer to 'verified'.
+ */
+export function getVerificationStatus(user = currentUser()) {
+  if (!user) {
+    return { emailVerified: false, emailRecord: null, idStatus: 'pending', idRemainingMs: 0, idRecord: null, backendVerified: false, readyToBuy: false };
+  }
+  const emailRecord = readJsonStorage(emailVerifyKey(user.user_id));
+  const emailVerified = Boolean(emailRecord?.verifiedAt);
+
+  let idRecord = readJsonStorage(idVerifyKey(user.user_id));
+  if (idRecord && !idRecord.status && idRecord.verifiedAt) idRecord.status = 'verified';
+  if (idRecord?.status === 'verifying' && Date.now() >= idRecord.verifyingUntil) {
+    idRecord = {
+      status: 'verified',
+      holderName: idRecord.holderName,
+      docType: idRecord.docType,
+      docLabel: idRecord.docLabel,
+      masked: idRecord.masked,
+      verifiedAt: new Date(idRecord.verifyingUntil).toISOString(),
+    };
+    writeJsonStorage(idVerifyKey(user.user_id), idRecord);
+  }
+
+  const idStatus = idRecord?.status === 'verified'
+    ? 'verified'
+    : idRecord?.status === 'verifying'
+      ? 'verifying'
+      : 'pending';
+  const idRemainingMs = idStatus === 'verifying' ? Math.max(0, idRecord.verifyingUntil - Date.now()) : 0;
+  const backendVerified = user.verified === true;
+  const readyToBuy = backendVerified && emailVerified && idStatus === 'verified';
+
+  return { emailVerified, emailRecord, idStatus, idRemainingMs, idRecord, backendVerified, readyToBuy };
+}
+
+/** In-page blocker modal shown when a user tries to buy before confirming Email & Official ID. */
+export function showVerificationRequiredModal(user = currentUser()) {
+  const prev = document.getElementById('tg-verify-gate-backdrop');
+  if (prev) prev.remove();
+
+  const st = getVerificationStatus(user);
+  const emailBadge = st.emailVerified
+    ? el('span', { className: 'badge badge-ok', textContent: 'Verified ✓' })
+    : el('span', { className: 'badge badge-warn', textContent: 'Pending' });
+
+  const idBadge = st.idStatus === 'verified'
+    ? el('span', { className: 'badge badge-ok', textContent: 'Verified ✓' })
+    : st.idStatus === 'verifying'
+      ? el('span', { className: 'badge badge-accent', textContent: `Verifying (${formatMmSs(st.idRemainingMs)} left)` })
+      : el('span', { className: 'badge badge-warn', textContent: 'Pending' });
+
+  const checklist = el('div', { className: 'verify-gate-list' },
+    el('div', { className: 'verify-gate-row' },
+      el('div', {},
+        el('strong', { textContent: '1. Email confirmation' }),
+        el('div', { className: 'soft', textContent: user?.email || 'Confirm your email address with a demo code.' })),
+      emailBadge),
+    el('div', { className: 'verify-gate-row' },
+      el('div', {},
+        el('strong', { textContent: '2. Official ID verification' }),
+        el('div', { className: 'soft', textContent: 'Confirm your identity with an official ID (2-minute simulated check).' })),
+      idBadge));
+
+  if (!st.backendVerified) {
+    checklist.append(el('div', { className: 'verify-gate-row' },
+      el('div', {},
+        el('strong', { textContent: 'Account status (R2)' }),
+        el('div', { className: 'soft', textContent: 'This test account is marked unverified in auth-service.' })),
+      el('span', { className: 'badge badge-bad', textContent: 'Blocked by server' })));
+  }
+
+  const closeBtn = el('button', { type: 'button', textContent: 'Close' });
+  const goBtn = el('button', { type: 'button', className: 'primary', textContent: 'Go to My Profile to verify' });
+
+  const modal = el('div', {
+    className: 'tg-modal tg-modal--wide',
+    role: 'dialog',
+    ariaModal: 'true',
+    ariaLabelledby: 'tg-verify-gate-title',
+  },
+  el('div', { className: 'tg-modal-head' },
+    el('span', { className: 'tg-modal-icon danger', ariaHidden: 'true', textContent: '!' }),
+    el('div', {},
+      el('h3', { id: 'tg-verify-gate-title', textContent: 'Verification required before buying' }),
+      el('span', { className: 'soft', textContent: 'Anti-resale policy · R2 / R3' }))),
+  el('p', {
+    className: 'tg-modal-body',
+    textContent: 'To protect concerts from scalpers, you must verify both your email address and your official ID before joining a virtual queue or purchasing tickets.',
+  }),
+  checklist,
+  el('div', { className: 'tg-modal-actions' }, closeBtn, goBtn));
+
+  const backdrop = el('div', { id: 'tg-verify-gate-backdrop', className: 'tg-modal-backdrop' }, modal);
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    backdrop.remove();
+  };
+  const onKey = (ev) => {
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      close();
+    }
+  };
+  closeBtn.onclick = close;
+  goBtn.onclick = () => {
+    close();
+    go('/profile.html');
+  };
+  backdrop.onclick = (ev) => { if (ev.target === backdrop) close(); };
+  document.addEventListener('keydown', onKey);
+  document.body.append(backdrop);
+  goBtn.focus();
+}

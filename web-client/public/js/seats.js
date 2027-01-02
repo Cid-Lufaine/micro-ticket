@@ -1,6 +1,7 @@
 import {
-  $, activeHold, ApiError, countdown, el, endOperation, explain, loadZone, money, notice, openHold, operationKey,
-  passEnded, persist, personName, publicGet, retryNotice, save, seatLabel, session, show, sleep, start,
+  $, activeHold, ApiError, countdown, el, endOperation, explain, getVerificationStatus, go, loadZone, money, notice,
+  openHold, operationKey, passEnded, persist, personName, publicGet, retryNotice, save, seatLabel, session, show,
+  sleep, start,
 } from './core.js';
 import { occupancy, occupancyLegend, overview, takenText, zoneLayout } from './venue.js';
 
@@ -12,6 +13,13 @@ const PEOPLE_CHANGED = new Set(['beneficiary_already_has_ticket', 'invalid_benef
 
 const ctx = await start();
 const { event, user } = ctx;
+if (user.role === 'user' && user.verified && !getVerificationStatus(user).readyToBuy) {
+  go('/profile.html', {
+    text: 'Verify both your email address and official ID before selecting seats or buying tickets.',
+    kind: 'error',
+  });
+  await new Promise(() => {});
+}
 const seats = new Map(); // seat_id → seat, with its zone and row; only the zones already opened
 const base = `/v1/queues/${event.event_id}/entries`;
 // The map shows how full each zone is (one request for all). Seats are only requested for the chosen zone: its layout

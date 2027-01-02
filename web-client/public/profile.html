@@ -37,22 +37,66 @@
   <section id="verify-panel" class="verify-panel is-pending" aria-live="polite">
     <div class="verify-panel-head">
       <div class="title-with-tip">
-        <strong id="verify-status-title">Identity verification required</strong>
-        <span class="info-tip" tabindex="0" aria-label="SRS R2, R3, ADR-09: Account and identity verification">
+        <strong id="verify-status-title">Account verification required before buying</strong>
+        <span class="info-tip" tabindex="0" aria-label="SRS R2, R3, ADR-09: Email and official ID verification">
           <span class="info-tip-badge" aria-hidden="true">?</span>
           <span class="info-tip-box" role="tooltip">
             <span class="info-tip-ref">SRS · R2 · R3 · ADR-09</span>
-            <span class="info-tip-text">TicketGuard issues named, non-transferable tickets to prevent scalping. In production, user information is verified against an official ID. This screen provides a simulated ID confirmation flow — no document data is sent or stored on any server.</span>
+            <span class="info-tip-text">TicketGuard issues named, non-transferable tickets. Users must confirm their email address and official ID before entering queues or buying tickets. Both steps are simulated in this demo — no real emails are sent and no ID data is stored on any server.</span>
           </span>
         </span>
       </div>
       <span id="verify-status-pill" class="badge badge-warn">Pending</span>
     </div>
-    <p id="verify-status-desc" class="verify-panel-desc">To protect against resellers, please confirm your personal information with an official ID. (Simulated demo check — fictional data only.)</p>
-    <p id="verify-meta" class="verify-panel-meta" hidden></p>
+    <p id="verify-status-desc" class="verify-panel-desc">Complete both steps below to unlock queue entry and ticket purchases. (Demo simulation — fictional data only.)</p>
+
+    <!-- Step 1: Simulated Email Verification -->
+    <div id="email-verify-step" class="verify-step-card">
+      <div class="verify-step-head">
+        <div>
+          <strong>1. Email confirmation (Demo)</strong>
+          <div id="email-verify-sub" class="soft">Confirm your email address using a simulated 6-digit verification code.</div>
+        </div>
+        <span id="email-verify-pill" class="badge badge-warn">Pending</span>
+      </div>
+      <div id="email-code-box" class="verify-email-inbox" hidden>
+        <p id="email-code-preview" class="verify-code-preview"></p>
+        <form id="email-code-form" class="verify-code-form" novalidate>
+          <input id="email-code-input" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="off">
+          <button type="submit" id="btn-confirm-email" class="small primary">Confirm email</button>
+        </form>
+      </div>
+      <div class="actions verify-step-actions">
+        <button type="button" id="btn-send-email-code" class="small primary">Send verification code (Demo)</button>
+      </div>
+    </div>
+
+    <!-- Step 2: Simulated Official ID Verification (2-minute timer) -->
+    <div id="id-verify-step" class="verify-step-card">
+      <div class="verify-step-head">
+        <div>
+          <strong>2. Official ID verification (Demo · 2 min)</strong>
+          <div id="id-verify-sub" class="soft">Confirm your full name and fictional official ID document.</div>
+        </div>
+        <span id="id-verify-pill" class="badge badge-warn">Pending</span>
+      </div>
+      <div id="verify-timer-box" class="verify-timer-box" hidden>
+        <div class="verify-timer-row">
+          <span>Identity document check in progress</span>
+          <strong id="verify-countdown" class="verify-countdown" role="timer">02:00</strong>
+        </div>
+        <div class="progress-track"><div id="verify-progress" class="progress-fill"></div></div>
+      </div>
+      <p id="verify-meta" class="verify-panel-meta" hidden></p>
+      <div class="actions verify-step-actions">
+        <button type="button" id="btn-verify-id" class="small primary">Verify with ID (Demo)</button>
+        <button type="button" id="btn-verify-skip" class="small" hidden>Complete now (Demo)</button>
+      </div>
+    </div>
+
     <div class="actions verify-panel-actions">
-      <button type="button" id="btn-verify-id" class="small primary">Verify with ID (Demo)</button>
-      <button type="button" id="btn-verify-reset" class="small" hidden>Reset demo status</button>
+      <a id="btn-go-buy" class="button small primary" href="/" hidden>Browse &amp; buy concerts</a>
+      <button type="button" id="btn-verify-reset" class="small" hidden>Reset verification (Demo)</button>
     </div>
   </section>
 

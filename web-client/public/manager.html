@@ -14,129 +14,208 @@
 <main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 
-<div id="console" hidden>
+<div id="console" class="manager-shell" hidden>
   <div class="page-head">
     <div>
       <div class="title-with-tip">
-        <h1>Manager Console</h1>
+        <h1 id="console-heading">Manager Console</h1>
         <span class="info-tip" tabindex="0" aria-label="SRS UC16-UC20, R13-R17: Event administration rules">
           <span class="info-tip-badge" aria-hidden="true">?</span>
           <span class="info-tip-box" role="tooltip">
             <span class="info-tip-ref">SRS · UC16–UC20 · R13–R17</span>
-            <span class="info-tip-text">Create, publish, pause/resume, reprice, cancel, and monitor sales totals for your own events. Restricted strictly to artist and manager accounts.</span>
+            <span class="info-tip-text">Create, publish, pause/resume, reprice, cancel, and monitor sales totals for your own events. Managers also have access to the Refund Approvals workflow; artists manage only their own concerts.</span>
           </span>
         </span>
       </div>
-      <p class="soft">Create and administer your own events, zone prices, sale states, and sales totals.</p>
+      <p id="console-subtitle" class="soft">Administer your events, zone pricing, sale status, sales totals, and refund approvals.</p>
     </div>
-    <button type="button" id="refresh" class="small">Refresh events</button>
+    <div class="actions">
+      <button type="button" id="btn-new-event" class="primary small">+ New event</button>
+      <button type="button" id="refresh" class="small">Refresh</button>
+    </div>
   </div>
 
-  <div class="stack-gap">
-    <section class="card">
-      <div class="card-head">
-        <div class="title-with-tip">
-          <h2>Create event (DRAFT)</h2>
-          <span class="info-tip" tabindex="0" aria-label="SRS UC16, R13, R16: One event per venue per day">
-            <span class="info-tip-badge" aria-hidden="true">?</span>
-            <span class="info-tip-box" role="tooltip">
-              <span class="info-tip-ref">SRS · UC16 · R13 · R16</span>
-              <span class="info-tip-text">Events start in DRAFT. Only one event per venue per day is allowed, only the event owner can manage it, and events already past their start time cannot be created or published.</span>
-            </span>
-          </span>
-        </div>
+  <!-- Compact KPI Strip -->
+  <section class="kpi-row">
+    <div class="card">
+      <div class="kpi-label">My events</div>
+      <div class="kpi-head">
+        <span id="kpi-total-events" class="kpi-val">0</span>
+        <span id="kpi-draft-badge" class="badge badge-soft">0 draft</span>
       </div>
-      <form id="create-form" class="stack">
-        <div class="form-grid">
-          <div>
-            <label for="city">City</label>
-            <select id="city" required><option value="">Select city...</option></select>
-          </div>
-          <div>
-            <label for="venue">Venue</label>
-            <select id="venue" required disabled><option value="">Select a city first</option></select>
-          </div>
-          <div>
-            <label for="genre">Genre</label>
-            <select id="genre" required>
-              <option value="rock">Rock</option>
-              <option value="pop">Pop</option>
-              <option value="electronic">Electronic</option>
-              <option value="indie">Indie</option>
-              <option value="jazz">Jazz</option>
-              <option value="acoustic">Acoustic</option>
-              <option value="classical">Classical</option>
-              <option value="latin">Latin</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-        </div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Currently on sale</div>
+      <div class="kpi-head">
+        <span id="kpi-onsale-events" class="kpi-val ok">0</span>
+        <span id="kpi-paused-badge" class="badge badge-warn" hidden>0 paused</span>
+      </div>
+    </div>
+    <div class="card" id="kpi-third-card">
+      <div class="kpi-label" id="kpi-third-label">Pending refund approvals</div>
+      <div class="kpi-head">
+        <span id="kpi-third-val" class="kpi-val">0</span>
+        <span id="kpi-third-badge" class="badge badge-accent">Manager only</span>
+      </div>
+    </div>
+  </section>
 
-        <div class="form-grid">
-          <div>
-            <label for="title">Event title</label>
-            <input id="title" type="text" required minlength="2" maxlength="200" placeholder="Summer Rock Night">
-          </div>
-          <div>
-            <label for="starts-at">Event starts at</label>
-            <input id="starts-at" type="datetime-local" required>
-          </div>
-          <div>
-            <label for="sale-opens-at">Sale opens at</label>
-            <input id="sale-opens-at" type="datetime-local" required>
-          </div>
-          <div>
-            <label for="queue-opens-at">Queue opens at (optional)</label>
-            <input id="queue-opens-at" type="datetime-local">
-          </div>
-          <div>
-            <label for="cancel-hours" class="title-with-tip">
-              <span>Cancel window (h)</span>
-              <span class="info-tip info-tip--right" tabindex="0" aria-label="SRS R12: Ticket holder cancellation window">
-                <span class="info-tip-badge" aria-hidden="true">?</span>
-                <span class="info-tip-box" role="tooltip">
-                  <span class="info-tip-ref">SRS · UC14 · R12</span>
-                  <span class="info-tip-text">Hours before the event starts during which only the ticket holder may cancel for a 100% refund and return the seat to inventory (default 48 h).</span>
-                </span>
-              </span>
-            </label>
-            <input id="cancel-hours" type="number" min="0" max="720" value="48" required>
-          </div>
-        </div>
+  <!-- Clean Workspace Tabs -->
+  <div class="manager-toolbar">
+    <div class="tabs" role="tablist" aria-label="Console sections">
+      <button type="button" id="tab-events" data-tab="events" role="tab" aria-pressed="true">My events</button>
+      <button type="button" id="tab-create" data-tab="create" role="tab" aria-pressed="false">Create event</button>
+      <button type="button" id="tab-refunds" data-tab="refunds" role="tab" aria-pressed="false" hidden>Refund approvals</button>
+    </div>
+    <div id="events-filter-wrap" class="manager-filters">
+      <select id="events-status-filter" aria-label="Filter events by status">
+        <option value="all">All statuses</option>
+        <option value="ON_SALE">On sale</option>
+        <option value="DRAFT">Draft</option>
+        <option value="PAUSED">Paused</option>
+        <option value="CLOSED">Closed</option>
+        <option value="CANCELLED">Cancelled</option>
+      </select>
+      <input id="events-search" class="search-input" type="search" placeholder="Search event or venue...">
+    </div>
+  </div>
 
+  <!-- Tab 1: My Events -->
+  <section id="panel-events" class="card">
+    <div class="card-head">
+      <div class="title-with-tip">
+        <h2>My events</h2>
+        <span class="info-tip" tabindex="0" aria-label="SRS UC17-UC20, R14-R16: Lifecycle, pricing, cancellation, and sales totals">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · UC17–UC20 · R14 · R15 · R16</span>
+            <span class="info-tip-text">Pause/resume sales up to 48 h before start; edit zone prices only in DRAFT or PAUSED; cancelling an event closes the queue, releases holds, and refunds 100% of sold tickets; inspect free/held/sold totals per zone.</span>
+          </span>
+        </span>
+      </div>
+      <span id="events-count" class="badge badge-soft">0 events</span>
+    </div>
+    <div id="events-list" class="stack-gap"></div>
+    <div class="actions" id="events-more-wrap" hidden>
+      <button type="button" id="events-more" class="small">Load more events</button>
+    </div>
+    <p id="events-empty" class="soft" hidden>You have not created any events yet.</p>
+  </section>
+
+  <!-- Tab 2: Create Event -->
+  <section id="panel-create" class="card" hidden>
+    <div class="card-head">
+      <div class="title-with-tip">
+        <h2>Create event (DRAFT)</h2>
+        <span class="info-tip" tabindex="0" aria-label="SRS UC16, R13, R16: One event per venue per day">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · UC16 · R13 · R16</span>
+            <span class="info-tip-text">Events start in DRAFT. Only one event per venue per day is allowed, only the event owner can manage it, and events already past their start time cannot be created or published.</span>
+          </span>
+        </span>
+      </div>
+      <button type="button" id="btn-back-events" class="small">Back to events</button>
+    </div>
+    <form id="create-form" class="stack">
+      <div class="form-grid">
         <div>
-          <label>Zone prices (MXN)</label>
-          <p id="venue-summary" class="field-hint">Select a venue to configure prices per zone.</p>
-          <div id="create-prices" class="price-grid"></div>
+          <label for="city">City</label>
+          <select id="city" required><option value="">Select city...</option></select>
         </div>
-
-        <div class="actions">
-          <button type="submit" id="create-submit" class="primary">Create DRAFT event</button>
+        <div>
+          <label for="venue">Venue</label>
+          <select id="venue" required disabled><option value="">Select a city first</option></select>
         </div>
-      </form>
-    </section>
+        <div>
+          <label for="genre">Genre</label>
+          <select id="genre" required>
+            <option value="rock">Rock</option>
+            <option value="pop">Pop</option>
+            <option value="electronic">Electronic</option>
+            <option value="indie">Indie</option>
+            <option value="jazz">Jazz</option>
+            <option value="acoustic">Acoustic</option>
+            <option value="classical">Classical</option>
+            <option value="latin">Latin</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+      </div>
 
-    <section class="card">
-      <div class="card-head">
+      <div class="form-grid">
+        <div>
+          <label for="title">Event title</label>
+          <input id="title" type="text" required minlength="2" maxlength="200" placeholder="Summer Rock Night">
+        </div>
+        <div>
+          <label for="starts-at">Event starts at</label>
+          <input id="starts-at" type="datetime-local" required>
+        </div>
+        <div>
+          <label for="sale-opens-at">Sale opens at</label>
+          <input id="sale-opens-at" type="datetime-local" required>
+        </div>
+        <div>
+          <label for="queue-opens-at">Queue opens at (optional)</label>
+          <input id="queue-opens-at" type="datetime-local">
+        </div>
+        <div>
+          <label for="cancel-hours" class="title-with-tip">
+            <span>Cancel window (h)</span>
+            <span class="info-tip info-tip--right" tabindex="0" aria-label="SRS R12: Ticket holder cancellation window">
+              <span class="info-tip-badge" aria-hidden="true">?</span>
+              <span class="info-tip-box" role="tooltip">
+                <span class="info-tip-ref">SRS · UC14 · R12</span>
+                <span class="info-tip-text">Hours before the event starts during which only the ticket holder may cancel for a 100% refund and return the seat to inventory (default 48 h).</span>
+              </span>
+            </span>
+          </label>
+          <input id="cancel-hours" type="number" min="0" max="720" value="48" required>
+        </div>
+      </div>
+
+      <div>
+        <label>Zone prices (MXN)</label>
+        <p id="venue-summary" class="field-hint">Select a venue to configure prices per zone.</p>
+        <div id="create-prices" class="price-grid price-grid--scroll"></div>
+      </div>
+
+      <div class="actions">
+        <button type="submit" id="create-submit" class="primary">Create DRAFT event</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Tab 3: Refund Approvals (Manager role ONLY — hidden for Artist accounts) -->
+  <section id="panel-refunds" class="card" hidden>
+    <div class="card-head">
+      <div>
         <div class="title-with-tip">
-          <h2>My events</h2>
-          <span class="info-tip" tabindex="0" aria-label="SRS UC17-UC20, R14-R16: Lifecycle, pricing, cancellation, and sales totals">
+          <h2>Refund Approvals</h2>
+          <span class="info-tip" tabindex="0" aria-label="SRS UC14, R12, R15: Manager-exclusive refund approval workflow">
             <span class="info-tip-badge" aria-hidden="true">?</span>
             <span class="info-tip-box" role="tooltip">
-              <span class="info-tip-ref">SRS · UC17–UC20 · R14 · R15 · R16</span>
-              <span class="info-tip-text">Pause/resume sales up to 48 h before start; edit zone prices only in DRAFT or PAUSED; cancelling an event closes the queue, releases holds, and refunds 100% of sold tickets; inspect free/held/sold totals per zone.</span>
+              <span class="info-tip-ref">SRS · UC14 · R12 · R15 · Manager Only</span>
+              <span class="info-tip-text">Exclusive to manager accounts (not available to artist accounts). Review and approve 100% refunds from holder cancellations or event cancellations. Any ticket cancelled in this browser also appears here for live demo review.</span>
             </span>
           </span>
         </div>
-        <span id="events-count" class="badge badge-soft">0 events</span>
+        <p class="soft field-hint">Manager-exclusive oversight queue for ticket cancellations and refund disbursements (demo workflow).</p>
       </div>
-      <div id="events-list" class="stack-gap"></div>
-      <div class="actions" id="events-more-wrap" hidden>
-        <button type="button" id="events-more" class="small">Load more events</button>
+      <div class="row-actions">
+        <select id="refund-filter" aria-label="Filter refund requests">
+          <option value="all">All refunds</option>
+          <option value="PENDING">Pending approval</option>
+          <option value="APPROVED">Approved</option>
+          <option value="HELD">Held for review</option>
+        </select>
+        <button type="button" id="refund-reset" class="small">Reset demo queue</button>
       </div>
-      <p id="events-empty" class="soft" hidden>You have not created any events yet.</p>
-    </section>
-  </div>
+    </div>
+    <div id="refunds-list" class="item-list"></div>
+    <p id="refunds-empty" class="soft" hidden>No refund requests match this filter.</p>
+  </section>
 </div>
 </main>
 </body>

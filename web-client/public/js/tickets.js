@@ -474,6 +474,25 @@ if (ctx.user.role !== 'user') {
         if (session.eventId === t.event_id) save({ entryId: null, pass: null, deadPass: null, attemptsLeft: null });
         const idx = rawTickets.findIndex((item) => item.id === t.id);
         if (idx >= 0) rawTickets[idx] = data;
+        // Record in browser demo queue so Manager Console -> Refund Approvals reflects live cancellations too.
+        try {
+          const key = 'ticketguard-refund-queue';
+          const list = JSON.parse(localStorage.getItem(key) || '[]');
+          const entry = {
+            id: `rf-${data.id.slice(0, 8)}`,
+            ticketId: data.id,
+            eventTitle: event ? `${event.name} · ${event.city}` : `Event ${data.event_id.slice(0, 8)}`,
+            seat: event ? seatLabel(event, data.seat_id) : data.seat_id,
+            holder: personName(ctx.user, data.holder_id).replace(/\s*\(you\)\s*$/i, ''),
+            payer: personName(ctx.user, data.payer_id).replace(/\s*\(you\)\s*$/i, ''),
+            reason: 'HOLDER_CANCELLED (R12 · Live cancellation)',
+            amountMinor: data.refund?.amount_minor || 0,
+            currency: data.refund?.currency || 'MXN',
+            requestedAt: data.cancelled_at || new Date().toISOString(),
+            status: 'PENDING',
+          };
+          localStorage.setItem(key, JSON.stringify([entry, ...list.filter((x) => x.ticketId !== data.id)]));
+        } catch { /* ignore storage errors */ }
         button.closest('.ticket').replaceWith(card(data));
         notice('Ticket cancelled. Your refund is being processed.', 'ok');
       } catch (e) {

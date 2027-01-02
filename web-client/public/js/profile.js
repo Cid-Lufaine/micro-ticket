@@ -1,8 +1,12 @@
-import { $, ApiError, el, explain, formatDateTime, notice, renderHeader, retryNotice, sleep, start } from './core.js';
+import {
+  $, ApiError, el, emailVerifyKey, explain, formatDateTime, formatMmSs, getVerificationStatus, idVerifyKey, notice,
+  renderHeader, retryNotice, sleep, start, writeJsonStorage,
+} from './core.js';
 
 const ctx = await start({ needEvent: false });
 const role = ctx.user.role;
-const VERIFY_KEY = `ticketguard-id-verify:${ctx.user.user_id}`;
+const EMAIL_KEY = emailVerifyKey(ctx.user.user_id);
+const ID_KEY = idVerifyKey(ctx.user.user_id);
 
 $('email').textContent = ctx.user.email;
 $('user-id').textContent = ctx.user.user_id;
@@ -31,89 +35,227 @@ if (role === 'artist') {
   $('role-badge').textContent = 'User';
 }
 
-// --- Dummy ID Verification (simulated client-side check; never sent or stored on server) ---
+// --- Dummy Email & 2-Minute ID Verification (client-side simulation; never sent to server) ---
 
+const VERIFY_WAIT_MS = 2 * 60_000;
 const DOC_TYPES = [
   ['national_id', 'National ID (INE / Cédula / ID Card)'],
   ['passport', 'Passport'],
   ['drivers_license', "Driver's License"],
 ];
 
-function readDemoVerification() {
-  try {
-    const raw = localStorage.getItem(VERIFY_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
+let verifyTimer = null;
+let activeEmailCode = null;
+
+function clearVerifyTimer() {
+  if (verifyTimer) {
+    clearInterval(verifyTimer);
+    verifyTimer = null;
   }
 }
 
-function writeDemoVerification(record) {
-  try {
-    if (record) localStorage.setItem(VERIFY_KEY, JSON.stringify(record));
-    else localStorage.removeItem(VERIFY_KEY);
-  } catch { /* ignore storage errors */ }
+function finalizeIdVerification(record) {
+  const done = {
+    status: 'verified',
+    holderName: record.holderName,
+    docType: record.docType,
+    docLabel: record.docLabel,
+    masked: record.masked,
+    verifiedAt: new Date().toISOString(),
+  };
+  writeJsonStorage(ID_KEY, done);
+  renderVerificationStatus();
+  const st = getVerificationStatus(ctx.user);
+  notice(
+    !st.backendVerified
+      ? 'Demo ID check completed locally. Note: this test account remains unverified in auth-service (R2).'
+      : st.readyToBuy
+        ? 'Identity & email verified (demo). You can now join queues and purchase tickets!'
+        : 'Official ID confirmed (demo). Complete email confirmation above to unlock ticket purchases.',
+    'info',
+  );
 }
 
 function renderVerificationStatus() {
+  clearVerifyTimer();
+
   const panel = $('verify-panel');
   const flag = $('verify-flag');
   const title = $('verify-status-title');
   const pill = $('verify-status-pill');
   const desc = $('verify-status-desc');
+
+  const emailPill = $('email-verify-pill');
+  const emailSub = $('email-verify-sub');
+  const emailCodeBox = $('email-code-box');
+  const sendEmailBtn = $('btn-send-email-code');
+
+  const idPill = $('id-verify-pill');
+  const idSub = $('id-verify-sub');
+  const timerBox = $('verify-timer-box');
+  const countdownEl = $('verify-countdown');
+  const progressEl = $('verify-progress');
   const meta = $('verify-meta');
   const verifyBtn = $('btn-verify-id');
+  const skipBtn = $('btn-verify-skip');
+  const goBuyBtn = $('btn-go-buy');
   const resetBtn = $('btn-verify-reset');
 
-  const record = readDemoVerification();
-  const accountVerified = ctx.user.verified === true;
+  const st = getVerificationStatus(ctx.user);
+  const { emailVerified, emailRecord, idStatus, idRecord, backendVerified, readyToBuy } = st;
 
-  panel.classList.remove('is-pending', 'is-verified', 'is-unverified');
+  // --- Step 1: Email UI ---
+  if (emailVerified) {
+    emailPill.className = 'badge badge-ok';
+    emailPill.textContent = 'Verified ✓';
+    emailSub.textContent = `${ctx.user.email} confirmed on ${formatDateTime(emailRecord.verifiedAt)} (demo).`;
+    emailCodeBox.hidden = true;
+    sendEmailBtn.hidden = true;
+    activeEmailCode = null;
+  } else {
+    emailPill.className = activeEmailCode ? 'badge badge-accent' : 'badge badge-warn';
+    emailPill.textContent = activeEmailCode ? 'Code sent' : 'Pending';
+    emailSub.textContent = activeEmailCode
+      ? `Enter the 6-digit simulated verification code sent to ${ctx.user.email}.`
+      : `Confirm ${ctx.user.email} using a simulated 6-digit verification code.`;
+    emailCodeBox.hidden = !activeEmailCode;
+    sendEmailBtn.hidden = false;
+    sendEmailBtn.textContent = activeEmailCode ? 'Resend demo code' : 'Send verification code (Demo)';
+  }
 
-  if (!accountVerified) {
+  // --- Step 2: ID UI ---
+  timerBox.hidden = true;
+  skipBtn.hidden = true;
+  if (idStatus === 'verifying' && idRecord) {
+    idPill.className = 'badge badge-accent';
+    idPill.textContent = 'Verifying';
+    idSub.textContent = `Reviewing ${idRecord.docLabel} (${idRecord.masked}) for ${idRecord.holderName}.`;
+    timerBox.hidden = false;
+    meta.hidden = false;
+    meta.textContent = `Submitted ${formatDateTime(new Date(idRecord.startedAt).toISOString())} · 2-minute simulated check`;
+    verifyBtn.hidden = true;
+    skipBtn.hidden = false;
+  } else if (idStatus === 'verified' && idRecord) {
+    idPill.className = 'badge badge-ok';
+    idPill.textContent = 'Verified ✓';
+    idSub.textContent = `Official ID confirmed for ${idRecord.holderName}.`;
+    meta.hidden = false;
+    meta.textContent = `${idRecord.docLabel} · ${idRecord.masked} · Confirmed ${formatDateTime(idRecord.verifiedAt)}`;
+    verifyBtn.hidden = false;
+    verifyBtn.textContent = 'Update ID check (Demo)';
+  } else {
+    idPill.className = 'badge badge-warn';
+    idPill.textContent = 'Pending';
+    idSub.textContent = 'Confirm your full name and fictional official ID document (2-minute simulated check).';
+    meta.hidden = true;
+    verifyBtn.hidden = false;
+    verifyBtn.textContent = 'Verify with ID (Demo)';
+  }
+
+  // --- Overall Banner & Top Flag ---
+  panel.classList.remove('is-pending', 'is-verifying', 'is-verified', 'is-unverified');
+  resetBtn.hidden = !(emailVerified || idStatus !== 'pending' || activeEmailCode);
+  goBuyBtn.hidden = !(role === 'user' && readyToBuy);
+
+  if (!backendVerified) {
     panel.classList.add('is-unverified');
     flag.className = 'badge badge-bad';
     flag.textContent = 'Unverified account (R2)';
     pill.className = 'badge badge-bad';
-    pill.textContent = 'Action required';
-    title.textContent = 'Account verification required';
-    desc.textContent = 'This account is not verified in auth-service and cannot join ticket queues (rule R2). You can still preview the simulated ID confirmation flow below.';
-    meta.hidden = !record;
-    if (record) {
-      meta.textContent = `Demo ID check previewed: ${record.docLabel} (${record.masked}) on ${formatDateTime(record.verifiedAt)} · Backend R2 demo flag stays unverified.`;
-    }
-    verifyBtn.textContent = record ? 'Preview ID check again (Demo)' : 'Verify with ID (Demo)';
-    resetBtn.hidden = !record;
-    return;
-  }
-
-  if (record) {
+    pill.textContent = 'Blocked (R2)';
+    title.textContent = 'Account unverified in auth-service';
+    desc.textContent = 'This demo account is flagged unverified in auth-service and cannot join ticket queues (rule R2). You can still preview both verification steps below.';
+  } else if (readyToBuy) {
     panel.classList.add('is-verified');
     flag.className = 'badge badge-ok';
-    flag.textContent = 'ID verified (Demo)';
+    flag.textContent = role === 'user' ? 'Verified to buy (Demo)' : 'Verified (Demo)';
     pill.className = 'badge badge-ok';
-    pill.textContent = 'Verified';
-    title.textContent = 'Identity confirmed (Demo)';
-    desc.textContent = 'Your profile information has been confirmed in this demo session. Present your official ID at the venue entrance along with your named ticket.';
-    meta.hidden = false;
-    meta.textContent = `${record.docLabel} · ${record.masked} · Holder: ${record.holderName} · Confirmed ${formatDateTime(record.verifiedAt)}`;
-    verifyBtn.textContent = 'Update ID check (Demo)';
-    resetBtn.hidden = false;
+    pill.textContent = 'Complete';
+    title.textContent = 'Email & official ID verified (Demo)';
+    desc.textContent = role === 'user'
+      ? 'Both your email address and official ID are confirmed. You can now join virtual queues and purchase named tickets.'
+      : 'Your organizer email and official ID are confirmed for this demo session.';
+  } else if (idStatus === 'verifying' && idRecord) {
+    panel.classList.add('is-verifying');
+    pill.className = 'badge badge-accent';
+    pill.textContent = 'In progress';
+    title.textContent = 'Verification in progress…';
+    desc.textContent = emailVerified
+      ? 'Email confirmed. Waiting for the 2-minute simulated ID document check to complete before unlocking purchases.'
+      : 'Official ID check is running (2-minute timer). Confirm your email address above while you wait.';
   } else {
     panel.classList.add('is-pending');
     flag.className = 'badge badge-warn';
-    flag.textContent = 'ID verification required';
+    flag.textContent = 'Verification required';
     pill.className = 'badge badge-warn';
-    pill.textContent = 'Pending';
-    title.textContent = 'Note: identity verification required';
+    pill.textContent = 'Action required';
+    title.textContent = role === 'user'
+      ? 'Verification required before buying tickets'
+      : 'Identity & email verification pending';
     desc.textContent = role === 'user'
-      ? 'TicketGuard issues named, non-transferable tickets. Please confirm your full name and official ID so your profile is verified before attending an event. (Demo only — no document data is sent or stored.)'
-      : 'Confirm your identity details with an official ID to display a verified organizer badge in this demo session. (Demo only — no document data is sent or stored.)';
-    meta.hidden = true;
-    verifyBtn.textContent = 'Verify with ID (Demo)';
-    resetBtn.hidden = true;
+      ? 'You cannot join a concert queue or purchase tickets until both your email address and official ID are verified below. (Demo simulation — no data leaves your browser.)'
+      : 'Confirm your email address and official ID to display a verified badge in this demo session.';
+  }
+
+  // Run live 2-minute timer if ID check is in progress
+  if (idStatus === 'verifying' && idRecord) {
+    const tick = () => {
+      const leftMs = Math.max(0, idRecord.verifyingUntil - Date.now());
+      const formatted = formatMmSs(leftMs);
+      countdownEl.textContent = formatted;
+      flag.className = backendVerified ? 'badge badge-accent' : 'badge badge-bad';
+      flag.textContent = backendVerified ? `Verifying ID · ${formatted}` : `Unverified (R2) · ${formatted}`;
+      const elapsed = VERIFY_WAIT_MS - leftMs;
+      progressEl.style.width = `${Math.min(100, Math.max(0, Math.round((elapsed / VERIFY_WAIT_MS) * 100)))}%`;
+      if (leftMs <= 0) {
+        clearVerifyTimer();
+        finalizeIdVerification(idRecord);
+      }
+    };
+    tick();
+    verifyTimer = setInterval(tick, 500);
   }
 }
+
+// --- Email Verification Handlers ---
+
+$('btn-send-email-code').addEventListener('click', () => {
+  activeEmailCode = String(Math.floor(100000 + Math.random() * 900000));
+  $('email-code-preview').textContent = `Simulated inbox (${ctx.user.email}) · Your verification code is: ${activeEmailCode}`;
+  $('email-code-input').value = '';
+  renderVerificationStatus();
+  $('email-code-input').focus();
+  notice(`Simulated verification code sent to ${ctx.user.email}: ${activeEmailCode}`, 'info');
+});
+
+$('email-code-input').addEventListener('input', () => {
+  $('email-code-input').value = $('email-code-input').value.replace(/\D/g, '').slice(0, 6);
+});
+
+$('email-code-form').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const entered = $('email-code-input').value.trim();
+  if (!activeEmailCode) {
+    notice('Send a verification code first.', 'error');
+    return;
+  }
+  if (entered !== activeEmailCode) {
+    notice(`Code does not match. Enter the 6-digit demo code shown above (${activeEmailCode}).`, 'error');
+    return;
+  }
+  writeJsonStorage(EMAIL_KEY, { email: ctx.user.email, verifiedAt: new Date().toISOString() });
+  activeEmailCode = null;
+  renderVerificationStatus();
+  const st = getVerificationStatus(ctx.user);
+  notice(
+    st.readyToBuy
+      ? 'Email confirmed! Both email and ID are verified — you can now buy tickets.'
+      : 'Email confirmed (demo). Complete Official ID verification below to unlock ticket purchases.',
+    'info',
+  );
+});
+
+// --- Official ID Verification Modal ---
 
 function openVerifyModal() {
   const prev = document.getElementById('tg-verify-backdrop');
@@ -162,7 +304,7 @@ function openVerifyModal() {
   });
 
   const cancelBtn = el('button', { type: 'button', textContent: 'Cancel' });
-  const submitBtn = el('button', { type: 'submit', className: 'primary', textContent: 'Confirm & verify (Demo)' });
+  const submitBtn = el('button', { type: 'submit', className: 'primary', textContent: 'Confirm & start 2-min check' });
 
   const form = el('form', { className: 'stack', noValidate: true },
     el('div', {},
@@ -193,8 +335,8 @@ function openVerifyModal() {
   el('div', { className: 'tg-modal-head' },
     el('span', { className: 'tg-modal-icon', ariaHidden: 'true', textContent: 'ID' }),
     el('div', {},
-      el('h3', { id: 'tg-verify-title', textContent: 'Verify your identity (Demo)' }),
-      el('span', { className: 'badge badge-soft', textContent: 'Simulated · Fictional data only' }))),
+      el('h3', { id: 'tg-verify-title', textContent: 'Verify your official ID (Demo)' }),
+      el('span', { className: 'badge badge-soft', textContent: 'Simulated 2-min check · Fictional data only' }))),
   el('p', {
     className: 'tg-modal-body',
     textContent: 'Confirm your identity details for TicketGuard named tickets. Nothing entered here is sent to any server or stored externally.',
@@ -234,26 +376,24 @@ function openVerifyModal() {
     errBox.hidden = true;
     submitBtn.disabled = true;
     cancelBtn.disabled = true;
-    submitBtn.textContent = 'Verifying document…';
-    await sleep(450);
+    submitBtn.textContent = 'Submitting document…';
+    await sleep(300);
 
     const docLabel = DOC_TYPES.find(([val]) => val === docTypeSel.value)?.[1] || 'Official ID';
     const last4 = docNum.slice(-4);
-    writeDemoVerification({
+    const now = Date.now();
+    writeJsonStorage(ID_KEY, {
+      status: 'verifying',
+      startedAt: now,
+      verifyingUntil: now + VERIFY_WAIT_MS,
       holderName,
       docType: docTypeSel.value,
       docLabel,
       masked: `••••${last4}`,
-      verifiedAt: new Date().toISOString(),
     });
     renderVerificationStatus();
     close();
-    notice(
-      ctx.user.verified
-        ? 'Identity confirmed (demo). Your profile is now marked as verified.'
-        : 'Demo ID check completed locally. Note: this test account remains unverified in auth-service (R2).',
-      'info',
-    );
+    notice('ID submitted for simulated review. Verification countdown started (02:00).', 'info');
   });
 
   document.body.append(backdrop);
@@ -261,10 +401,17 @@ function openVerifyModal() {
 }
 
 $('btn-verify-id').addEventListener('click', openVerifyModal);
+$('btn-verify-skip').addEventListener('click', () => {
+  const { idRecord, idStatus } = getVerificationStatus(ctx.user);
+  if (idStatus === 'verifying' && idRecord) finalizeIdVerification(idRecord);
+});
 $('btn-verify-reset').addEventListener('click', () => {
-  writeDemoVerification(null);
+  clearVerifyTimer();
+  activeEmailCode = null;
+  writeJsonStorage(EMAIL_KEY, null);
+  writeJsonStorage(ID_KEY, null);
   renderVerificationStatus();
-  notice('Demo identity verification status reset to pending.', 'info');
+  notice('Demo email and ID verification reset to pending.', 'info');
 });
 
 async function load() {
