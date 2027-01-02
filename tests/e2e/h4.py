@@ -103,8 +103,16 @@ with sync_playwright() as p:
     def shot(page: Page, name: str) -> None:
         page.screenshot(path=str(OUT / f"{name}.png"))
 
+    def identity(name: str, method: str) -> None:
+        """Does (PUT) or undoes (DELETE) the simulated check of an account (IMP-59)."""
+        api = browser.new_context(ignore_https_errors=True).request
+        token = api.post(f"{BASE}/v1/auth/login", data={"email": EMAIL[name], "password": PASSWORD}).json()["access_token"]
+        r = api.fetch(f"{BASE}/v1/auth/identity-verification", method=method, headers={"Authorization": f"Bearer {token}"})
+        need(r.ok, f"{name}: simulated check {'done' if method == 'PUT' else 'undone'}")
+
     # --- Waiting ----------------------------------------------------------------------
     faults()
+    identity("Fabián", "DELETE")
     ana = enter("Ana")
     expect(ana.locator("#position")).to_have_text("1")
     bruno = enter("Bruno")
@@ -148,8 +156,8 @@ with sync_playwright() as p:
     expect(ana.locator("#count")).to_have_text("2/6")
     people = ana.locator("#list select")
     names = people.nth(1).locator("option").all_text_contents()
-    need(names[1:] == ["Ana (you)", "Bruno", "Diego", "Elena", "Fabián"],
-         "the list of people only has the buyer and their verified friends: not Gabriela, nor Carla (IMP-59)")
+    need(names[1:] == ["Ana (you)", "Bruno", "Carla", "Diego", "Elena"],
+         "the list of people only has the buyer and their verified friends: not Gabriela, nor Fabián (IMP-59)")
     menu = people.nth(1).element_handle()
     menu.focus()
     for _ in range(2):  # the map asks again who can receive a ticket
@@ -157,6 +165,9 @@ with sync_playwright() as p:
     ana.wait_for_timeout(300)
     need(menu.evaluate("m => m.isConnected && m === document.activeElement"),
          "an open menu of people stays open while the map refreshes")
+    identity("Fabián", "PUT")
+    expect(people.nth(1).locator("option", has_text="Fabián")).to_have_count(1)
+    ok("a friend who verifies their account appears in the list (IMP-59)")
     people.nth(0).select_option("")
     expect(ana.locator("#hold")).to_be_disabled()
     people.nth(1).select_option("")
@@ -178,8 +189,6 @@ with sync_playwright() as p:
     bruno.click("#hold")
     expect(bruno.locator("#notice")).to_contain_text("no longer free")
     expect(bruno.locator("#Z1-R03-S09")).to_be_disabled()
-    need(bruno.locator("#list option", has_text="Carla").count() == 0,
-         "a friend who has not verified her account is not in the list (IMP-59)")
     ok("someone else's seat: 409 and the map marks it not free")
     bruno.unroute("**/v1/seat-map/**")
 

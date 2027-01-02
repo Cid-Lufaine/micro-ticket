@@ -8,8 +8,7 @@ Ana joins first, Bruno in the middle and Carla near the end. They are real accou
 only keeps their place: a person uses them in the browser. Everybody else is a demo account that joins, holds and pays
 through the public API. Nobody is let in by the script: queue-service admits the next person when somebody ends.
 
-Ana and Bruno are created with the simulated email and ID check done; Carla does it during the demo, in her profile, before
-her page shows the queue (IMP-59). Her place is kept meanwhile.
+The three are created with the simulated email and ID check done (IMP-59): it is not part of this demo.
 
 Whoever already has a ticket can stay in the queue and buy for somebody else: Carla for Diego, a fourth friend.
 
@@ -44,9 +43,6 @@ def create(opens_in: int) -> None:
         token = seeder.check(seeder.login(auth, seeder.MANAGER["email"]), 200).json()["access_token"]
         event = seeder.catalog_event(catalog, token, TITLE, "CDMX", "grand_stadium",
                                      now + timedelta(seconds=opens_in), "pop", queue_opens=now)
-        # Carla's simulated check is undone, so that every demo starts with it pending (IMP-59).
-        carla = seeder.check(seeder.login(auth, seeder.email("Carla")), 200).json()["access_token"]
-        seeder.check(auth.delete("/v1/auth/identity-verification", headers=seeder.bearer(carla)), 200)
     print(event["event_id"])
 
 
@@ -182,9 +178,7 @@ def play(event: str, people: int, pace: float) -> None:
                         for p in cast)
               + f"\n  Password of the three: {seeder.PASSWORD}. One browser tab for each; open the link and press"
                 f" \"Join the queue\":\n  each one keeps the place above. The others buy in {showcase.name}:"
-                " open it to see its seats being taken.\n\n"
-                "  Carla has not verified her email and ID: do it first in her Profile. The ID takes 2 minutes, and her place is"
-                " kept.\n  Until she finishes, Ana cannot choose her in the list of friends. Ana and Bruno are already verified.\n", flush=True)
+                " open it to see its seats being taken.\n", flush=True)
         try:
             run(http, event, opens, showcase, cast, bots, pace)
         except KeyboardInterrupt:

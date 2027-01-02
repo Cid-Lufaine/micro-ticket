@@ -347,7 +347,7 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   has a ticket is shown, disabled.
   Limits: `POST /v1/holds` and the queue do not look at it, so the API accepts whoever skips the page. Enforcing it makes sense when a real
   service does the check; the tests and load scripts use accounts without it. Accounts created before migration 0004 count as not checked.
-  The seeder creates every verified account with it done except Carla, and `scripts/demo.sh` undoes hers each time: doing it is part of the demo.
+  The seeder creates every verified account with it done. To show the check, undo it in *Profile* → *Reset verification*, or register an account.
   Updating with data: restart RabbitMQ so that it reads the new binding (README, Troubleshooting).
 - **IMP-57. Buying again after cancelling everything.** I3 counted a confirmed purchase for ever, so whoever cancelled their tickets could not
   buy in that event again, although the seats were back on sale and the money refunded. Now only a purchase with some ticket not cancelled
