@@ -31,10 +31,10 @@ from ticketguard_common.errors import ProblemError
 URL, SECRET = os.environ["TEST_DB_URL"], "s" * 40
 PASSWORD = "Sécure-Password1!"
 SCHEMAS = [json.loads(p.read_text(encoding="utf-8")) for p in Path("/contracts/events").glob("*.json")]
-VALIDATOR = Draft202012Validator(
-    next(s for s in SCHEMAS if s["title"] == "user.registered"),
+VALIDATOR, IDENTITY = (Draft202012Validator(
+    next(s for s in SCHEMAS if s["title"] == title),
     registry=Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in SCHEMAS),
-    format_checker=FormatChecker())
+    format_checker=FormatChecker()) for title in ("user.registered", "user.identity_changed"))
 
 
 def email():
@@ -132,7 +132,8 @@ async def test_verified_registration_and_user_registered_in_the_outbox(make):
     r = await api.register(f"  {address.upper()} ")
     assert r.status_code == 201
     account = r.json()
-    assert account == {"user_id": account["user_id"], "email": address, "role": "user", "verified": True}
+    assert account == {"user_id": account["user_id"], "email": address, "role": "user", "verified": True,
+                       "identity_verified_at": None}
     (stored,) = await api.rows("SELECT password_hash FROM accounts WHERE id = :id", id=account["user_id"])
     assert stored.password_hash.startswith("$argon2id$v=19$m=19456,t=2,p=1$")
     (row,) = await api.rows("SELECT envelope FROM outbox WHERE envelope->'data'->>'user_id' = :u",
@@ -349,6 +350,38 @@ async def test_internal_route_creates_an_artist(make):
     body = {"email": email(), "password": PASSWORD, "role": "artist"}
     assert (await api.http.post("/internal/v1/accounts", json=body, headers=service())).status_code == 201
     assert (await api.login(body["email"])).json()["user"]["role"] == "artist"
+
+
+async def test_seeded_account_with_the_simulated_identity_check_done(make):
+    api = await make()
+    body = {"email": email(), "password": PASSWORD, "identity_verified": True}
+    created = await api.http.post("/internal/v1/accounts", json=body, headers=service())
+    assert created.status_code == 201 and created.json()["identity_verified_at"]
+    tokens = (await api.login(body["email"])).json()
+    assert tokens["user"]["identity_verified_at"] == created.json()["identity_verified_at"]
+    # Not a permission: the token does not carry it and the public registration cannot ask for it.
+    assert "identity_verified_at" not in jwt.decode(tokens["access_token"], options={"verify_signature": False})
+    r = await api.http.post("/v1/auth/register", json=body | {"email": email()})
+    assert r.status_code == 201 and r.json()["identity_verified_at"] is None
+
+
+async def test_the_simulated_check_is_recorded_once_and_can_be_undone(make):
+    api = await make()
+    address = email()
+    user = (await api.register(address)).json()["user_id"]
+    headers = {"Authorization": f"Bearer {(await api.login(address)).json()['access_token']}"}
+    path = "/v1/auth/identity-verification"
+    assert (await api.http.put(path)).status_code == 401
+    first = await api.http.put(path, headers=headers)
+    assert first.status_code == 200 and first.json()["identity_verified_at"]
+    assert (await api.http.put(path, headers=headers)).json() == first.json()  # repeated: nothing changes
+    assert (await api.login(address)).json()["user"] == first.json()
+    assert (await api.http.delete(path, headers=headers)).json()["identity_verified_at"] is None
+    rows = await api.rows("SELECT envelope FROM outbox WHERE type = 'user.identity_changed' "
+                          "AND envelope->'data'->>'user_id' = :u ORDER BY id", u=user)
+    for row in rows:
+        IDENTITY.validate(row.envelope)
+    assert [r.envelope["data"]["identity_verified"] for r in rows] == [True, False]
 
 
 async def test_internal_route_creates_a_manager_and_an_unverified_account(make):

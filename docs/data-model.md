@@ -149,6 +149,7 @@ erDiagram
         varchar255 password_hash
         varchar10 role
         timestamptz verified_at "nullable"
+        timestamptz identity_verified_at "nullable, simulated check (IMP-59)"
         timestamptz created_at
         timestamptz password_changed_at
     }
@@ -228,6 +229,11 @@ erDiagram
         timestamptz opens_src
         integer cancellation_window_hours
         boolean sold_out
+    }
+    identity_checks {
+        uuid user_id PK
+        boolean verified
+        timestamptz changed_at
     }
     friend_links {
         uuid user_id PK

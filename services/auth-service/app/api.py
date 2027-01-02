@@ -67,6 +67,7 @@ class SeedAccount(BaseModel):
     password: SeedPassword
     role: Literal["user", "artist", "manager"] = "user"
     verified: bool = True
+    identity_verified: bool = False  # simulated check of the profile already done (IMP-59)
 
 
 def _unauthorized(detail: str) -> ProblemError:
@@ -124,6 +125,14 @@ def install_api(app: FastAPI, accounts: AccountService, signer: Signer, secret: 
         await accounts.change_password(user, body.current_password, body.password)
         return Response(status_code=204)
 
+    @router.put("/identity-verification")
+    async def confirm_identity(user: Annotated[str, Depends(account_id)]):
+        return JSONResponse(await accounts.set_identity(user, True), headers=NO_STORE)
+
+    @router.delete("/identity-verification")
+    async def reset_identity(user: Annotated[str, Depends(account_id)]):
+        return JSONResponse(await accounts.set_identity(user, False), headers=NO_STORE)
+
     app.include_router(router)
 
     @app.get("/.well-known/jwks.json")
@@ -137,6 +146,6 @@ def install_api(app: FastAPI, accounts: AccountService, signer: Signer, secret: 
     async def seed(body: SeedAccount):
         """Manager or unverified accounts for the seeder; api-gateway does not route /internal."""
         return await accounts.register(body.email, body.password, role=body.role,
-                                       verified=body.verified)
+                                       verified=body.verified, identity_verified=body.identity_verified)
 
     app.include_router(internal)

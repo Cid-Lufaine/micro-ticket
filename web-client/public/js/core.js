@@ -463,6 +463,7 @@ export async function start({ needEvent = true, requireRole = needEvent ? 'user'
       return never();
     }
   }
+  await recordVerification();
   const user = await loadProfile(session.auth.user);
   renderHeader(user.name);
   const ctx = { user, event, api: (m, p, o) => call(event, m, p, o) };
@@ -827,6 +828,14 @@ export function getVerificationStatus(user = currentUser()) {
   if (!user) {
     return { emailVerified: false, emailRecord: null, idStatus: 'pending', idRemainingMs: 0, idRecord: null, backendVerified: false, readyToBuy: false };
   }
+  if (user.identity_verified_at && user.verified === true) { // recorded in the account (IMP-59)
+    const verifiedAt = user.identity_verified_at;
+    return {
+      emailVerified: true, emailRecord: { verifiedAt }, idStatus: 'verified', idRemainingMs: 0,
+      idRecord: { status: 'verified', holderName: user.name || user.email, docLabel: 'Official ID', masked: 'on file', verifiedAt },
+      backendVerified: true, readyToBuy: true, recorded: true,
+    };
+  }
   const emailRecord = readJsonStorage(emailVerifyKey(user.user_id));
   const emailVerified = Boolean(emailRecord?.verifiedAt);
 
@@ -854,6 +863,32 @@ export function getVerificationStatus(user = currentUser()) {
   const readyToBuy = backendVerified && emailVerified && idStatus === 'verified';
 
   return { emailVerified, emailRecord, idStatus, idRemainingMs, idRecord, backendVerified, readyToBuy };
+}
+
+/** Keeps in the tab what auth-service answers about the account, and forgets what this browser had. */
+function keepAccount(account) {
+  session.auth.user = account;
+  save();
+  writeJsonStorage(emailVerifyKey(account.user_id), null);
+  writeJsonStorage(idVerifyKey(account.user_id), null);
+  return account;
+}
+
+/** Once both steps are done here, auth-service records it: other browsers and the friends' lists learn it (IMP-59). */
+export async function recordVerification() {
+  const st = getVerificationStatus();
+  if (!st.readyToBuy || st.recorded) return null;
+  try {
+    return keepAccount((await call(null, 'PUT', '/v1/auth/identity-verification')).data);
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    return null; // it stays in this browser and the next page tries again
+  }
+}
+
+/** Undoes the check, to show it again. */
+export async function resetVerification() {
+  return keepAccount((await call(null, 'DELETE', '/v1/auth/identity-verification')).data);
 }
 
 /** In-page blocker modal shown when a user tries to buy before confirming Email & Official ID. */

@@ -41,6 +41,8 @@ GROUPS = [["Ana", "Bruno", "Carla", "Diego", "Elena", "Fabián"],
 MANAGER = {"name": "Marta (manager)", "email": f"manager@{DOMAIN}", "role": "manager", "verified": True}
 UNVERIFIED = {"name": "Samuel (unverified)", "email": f"unverified@{DOMAIN}", "role": "user",
               "verified": False}
+# Created without the simulated email and ID check of the profile: doing it is part of the queue demo (IMP-59).
+NOT_CHECKED = "Carla"
 # Part of each demo venue already taken at the start (IMP-47): it does not go on sale and the map draws it taken.
 # The test events (seeder event, new-event.sh) are complete: the e2e tests choose fixed seats.
 # How many in each zone: occupancy.demand.
@@ -75,7 +77,8 @@ def create(http: httpx.Client, person: dict) -> str:
     token = issue_service_token(os.environ["SERVICE_TOKEN_SECRET"], issuer="seeder",
                                 audience="auth-service", scope="accounts:seed")
     r = http.post("/internal/v1/accounts", headers={"Authorization": f"Bearer {token}"},
-                  json=body | {"role": person["role"], "verified": person["verified"]})
+                  json=body | {"role": person["role"], "verified": person["verified"],
+                               "identity_verified": person["verified"] and person["name"] != NOT_CHECKED})
     if r.status_code == 201:
         return r.json()["user_id"]
     if r.status_code == 409:

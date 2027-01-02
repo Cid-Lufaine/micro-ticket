@@ -465,7 +465,8 @@ async def _seed_async(
                 r = await auth.post(
                     "/internal/v1/accounts",
                     headers={"Authorization": f"Bearer {seed_token}"},
-                    json=body | {"role": spec["role"], "verified": spec["verified"]},
+                    json=body | {"role": spec["role"], "verified": spec["verified"],
+                                 "identity_verified": spec["verified"]},
                 )
                 if r.status_code == 201:
                     spec["user_id"] = r.json()["user_id"]

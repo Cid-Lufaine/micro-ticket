@@ -136,6 +136,23 @@ paths:
           content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
         '422': {$ref: '#/components/responses/Unprocessable'}
 
+  /v1/auth/identity-verification:
+    put:
+      tags: [auth]
+      operationId: confirmIdentity
+      summary: The simulated email and ID check of the profile is done (IMP-59); publishes user.identity_changed
+      description: A dummy, without evidence; it gives no permission. Repeating it changes nothing.
+      responses:
+        '200': {description: The account, content: {application/json: {schema: {$ref: '#/components/schemas/Account'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    delete:
+      tags: [auth]
+      operationId: resetIdentity
+      summary: Undo the simulated check, to show it again; publishes user.identity_changed
+      responses:
+        '200': {description: The account, content: {application/json: {schema: {$ref: '#/components/schemas/Account'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
   /.well-known/jwks.json:
     get:
       tags: [auth]
@@ -504,7 +521,8 @@ paths:
       summary: The user and their friends, marking who a seat can be bought for (IMP-49)
       description: |
         Informative: POST /v1/holds checks it again. `has_seat`: they already have a seat held or sold in the
-        event (I2). `friendship_too_recent`: the friendship was under 24 h old when the sale opened (R4). `can_buy` is
+        event (I2). `friendship_too_recent`: the friendship was under 24 h old when the sale opened (R4). `not_verified`:
+        the friend has not done the simulated check of the profile (IMP-59; POST /v1/holds does not look at it). `can_buy` is
         false if the user has a confirmed purchase in the event with a ticket not cancelled (I3, IMP-57). X-Event-ID must
         match eventId.
       responses:
@@ -1574,6 +1592,10 @@ components:
         email: {type: string}
         role: {type: string, enum: [user, artist, manager]}
         verified: {type: boolean}
+        identity_verified_at:
+          type: [string, 'null']
+          format: date-time
+          description: 'Simulated email and ID check of the profile (IMP-59). It gives no permission'
     TokenPair:
       type: object
       required: [access_token, token_type, expires_in, refresh_token, refresh_expires_in, user]
@@ -1612,6 +1634,7 @@ components:
         password: {type: string, minLength: 8, maxLength: 128, description: 'Demo accounts: without the rules of NewPassword (IMP-56)'}
         role: {type: string, enum: [user, artist, manager], default: user}
         verified: {type: boolean, default: true}
+        identity_verified: {type: boolean, default: false, description: 'Created with the simulated check of the profile done (IMP-59)'}
     Money:
       type: object
       required: [amount_minor, currency]
@@ -1757,7 +1780,7 @@ components:
               user_id: {type: string, format: uuid}
               is_self: {type: boolean}
               available: {type: boolean}
-              reason: {type: string, enum: [has_seat, friendship_too_recent], description: Only if available is false}
+              reason: {type: string, enum: [has_seat, friendship_too_recent, not_verified], description: Only if available is false}
     PaymentRequest:
       type: object
       required: [order_id, amount, payment_method]

@@ -40,7 +40,10 @@ let eligibility = null;
 let canBuy = true; // I3: one purchase per account and event
 const REASON = {
   has_seat: 'already has a ticket', friendship_too_recent: 'friends for less than 24 h', not_friend: 'not listed as a friend',
+  not_verified: 'account not verified',
 };
+// Friends who cannot receive any ticket yet are not offered (R4, IMP-59); whoever already has one is shown, disabled.
+const NOT_OFFERED = new Set(['friendship_too_recent', 'not_friend', 'not_verified']);
 let busy = false;
 let listed = ''; // what the list of chosen seats shows
 
@@ -146,10 +149,15 @@ async function watchOccupancy() {
 }
 
 /** You and your friends, in the order of the profile (plus the ones reservation knows). */
-function candidates() {
+function known() {
   const ids = [user.user_id, ...user.friends];
   for (const id of eligibility?.keys() ?? []) if (!ids.includes(id)) ids.push(id);
   return ids;
+}
+
+/** Those offered in the menus: only you until reservation says which friends can receive a ticket. */
+function candidates() {
+  return known().filter((p) => p === user.user_id || (eligibility && !NOT_OFFERED.has(blocked(p))));
 }
 
 function blocked(p) {
@@ -163,10 +171,14 @@ function peopleInfo() {
   box.classList.toggle('error', !canBuy);
   if (!canBuy) {
     text = 'You already made your purchase in this event. Only one purchase per account is allowed.';
-  } else if (candidates().every((p) => blocked(p))) {
+  } else if (eligibility && candidates().every((p) => blocked(p))) {
     text = 'Everyone in your list already has a ticket or cannot receive one yet.';
   } else if (blocked(user.user_id) === 'has_seat') {
     text = 'You already have a ticket for this event: you can choose seats for your friends.';
+  }
+  const hidden = known().length - candidates().length;
+  if (canBuy && eligibility && hidden) {
+    text += `${text ? ' ' : ''}${hidden} ${hidden === 1 ? 'friend is' : 'friends are'} not listed: they need a verified account and 24 h of friendship.`;
   }
   box.textContent = text;
   show('people-info', Boolean(text));
@@ -181,7 +193,7 @@ async function refreshPeople() {
     canBuy = data.can_buy;
     const lost = [...people].filter(([, p]) => p && blocked(p));
     for (const [seat] of lost) people.set(seat, '');
-    if (lost.length) notice('Someone in your selection already has a ticket: choose another person.', 'error');
+    if (lost.length) notice('Someone in your selection can no longer receive a ticket: choose another person.', 'error');
     peopleInfo();
     render();
   } catch {

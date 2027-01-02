@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ticketguard.example/schemas/events/user.identity_changed.v1.schema.json",
+  "title": "user.identity_changed",
+  "description": "The simulated email and ID check of an account was done or undone (IMP-59). Consumed by reservation-service for the list of friends. The most recent occurred_at wins.",
+  "allOf": [
+    {
+      "$ref": "envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "type": {
+      "const": "user.identity_changed"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "producer": {
+      "const": "auth-service"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "user_id",
+        "identity_verified"
+      ],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "identity_verified": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "5d0c7a52-8f0e-4a57-9a39-6f1f0f7d2b31",
+      "type": "user.identity_changed",
+      "schema_version": 1,
+      "occurred_at": "2027-01-02T10:00:00Z",
+      "producer": "auth-service",
+      "correlation_id": "a8f2c1d0-5e6b-4a7c-9d3e-2f1b0c9a8d7e",
+      "data": {
+        "user_id": "7a1c9a50-13a3-4d0e-8c5e-2f6d1b0a9c11",
+        "identity_verified": true
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import {
   $, ApiError, el, emailVerifyKey, explain, formatDateTime, getVerificationStatus, idVerifyKey, notice,
-  renderHeader, retryNotice, sleep, start, writeJsonStorage,
+  recordVerification, renderHeader, resetVerification, retryNotice, sleep, start, writeJsonStorage,
 } from './core.js';
 
 const ctx = await start({ needEvent: false });
@@ -54,6 +54,14 @@ function clearVerifyTimer() {
   }
 }
 
+/** With both steps done, it is recorded in the account. */
+async function keepInAccount() {
+  const account = await recordVerification();
+  if (!account) return;
+  ctx.user.identity_verified_at = account.identity_verified_at;
+  renderVerificationStatus();
+}
+
 function finalizeIdVerification(record) {
   const done = {
     status: 'verified',
@@ -74,6 +82,7 @@ function finalizeIdVerification(record) {
         : 'Official ID confirmed (demo). Complete email confirmation above to unlock ticket purchases.',
     'info',
   );
+  keepInAccount();
 }
 
 function renderVerificationStatus() {
@@ -136,7 +145,7 @@ function renderVerificationStatus() {
     idSub.textContent = `Official ID confirmed for ${idRecord.holderName}.`;
     meta.hidden = false;
     meta.textContent = `${idRecord.docLabel} · ${idRecord.masked} · Confirmed ${formatDateTime(idRecord.verifiedAt)}`;
-    verifyBtn.hidden = false;
+    verifyBtn.hidden = Boolean(st.recorded); // the account already has it: there is nothing to update here
     verifyBtn.textContent = 'Update ID check';
   } else {
     idPill.className = 'badge badge-warn';
@@ -242,6 +251,7 @@ $('email-code-form').addEventListener('submit', (ev) => {
       : 'Email confirmed. Complete official ID verification below to unlock ticket purchases.',
     'info',
   );
+  keepInAccount();
 });
 
 // --- Official ID Verification Modal ---
@@ -390,7 +400,15 @@ function openVerifyModal() {
 }
 
 $('btn-verify-id').addEventListener('click', openVerifyModal);
-$('btn-verify-reset').addEventListener('click', () => {
+$('btn-verify-reset').addEventListener('click', async () => {
+  if (getVerificationStatus(ctx.user).recorded) {
+    try {
+      ctx.user.identity_verified_at = (await resetVerification()).identity_verified_at;
+    } catch (e) {
+      notice(explain(e), 'error');
+      return;
+    }
+  }
   clearVerifyTimer();
   activeEmailCode = null;
   writeJsonStorage(EMAIL_KEY, null);
