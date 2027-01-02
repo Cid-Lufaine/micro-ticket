@@ -136,6 +136,15 @@ def _friendship(active: bool):
     return prepare
 
 
+def identity_changed(envelope, d):
+    if not isinstance(d["identity_verified"], bool):
+        raise ValueError("identity_verified is not a boolean")
+    return [("INSERT INTO identity_checks (user_id, verified, changed_at) VALUES (:u, :v, :at) "
+             "ON CONFLICT (user_id) DO UPDATE SET verified = excluded.verified, changed_at = excluded.changed_at "
+             "WHERE excluded.changed_at >= identity_checks.changed_at",
+             {"u": _id(d["user_id"]), "v": d["identity_verified"], "at": envelope.occurred_at})]
+
+
 def _pass(d) -> dict:
     if not isinstance(d["pass_id"], str) or not 22 <= len(d["pass_id"]) <= 64:
         raise ValueError("invalid pass")
@@ -178,7 +187,8 @@ HANDLERS = {
     "event.prices_changed": prices_changed,
     "friendship.created": _permanent(_friendship(True)),
     "friendship.removed": _permanent(_friendship(False)),
-    "admission.granted": _permanent(granted), "admission.ended": _permanent(ended)}
+    "admission.granted": _permanent(granted), "admission.ended": _permanent(ended),
+    "user.identity_changed": _permanent(identity_changed)}
 
 
 def make_handlers(max_attempts: int) -> dict:

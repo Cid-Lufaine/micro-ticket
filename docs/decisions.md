@@ -142,6 +142,7 @@ already accepted goes on and does not count for the cap until it ends.
 | K12 (mike, 2026-12-29, PR #7): `POST /v1/friends/requests` answers `429 daily_request_limit_reached` after 5 requests in 24 h, and one per recipient in 24 h; repeating it gives the same 202. New fields `daily_sent` and `daily_limit` (SAD R18) | Additive |
 | K16 (mike, 2027-01-01, PR #12): a new password needs 10 to 128 characters with an uppercase letter, a number and a special character (IMP-56). Before, 8 to 128 without more rules. Recorded after it was merged | Correction, stricter validation |
 | K16 (mike, 2027-01-01, PR #12): whoever cancels every ticket of their purchase can queue and buy again in the event (IMP-57). Replaces "also after cancelling its tickets" of K10. queue-service now consumes `ticket.cancelled`, whose schema does not change. Recorded after it was merged | Rule I3, relaxed; broker topology; migration 0008 |
+| M36 (2027-01-02): `Account` has `identity_verified_at`; `SeedAccount` has `identity_verified`; `PUT` and `DELETE /v1/auth/identity-verification`; message `user.identity_changed` (auth → reservation); reason `not_verified` in `GET /v1/beneficiaries` (IMP-59) | Additive; broker topology; migrations auth 0004 and reservation 0009 |
 
 ## Implementation decisions
 
@@ -336,6 +337,18 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   lowers that copy to 5 for its own event, writing it in redis-queue from outside the services. So the queue moves when somebody
   finishes, which is the same rule as always with a smaller number. It is a tool of the demo: no service reads or writes the data of another,
   and the limit of the other events does not change.
+- **IMP-59. Simulated email and ID check.** Since PR #14 the web client asks for a confirmed email and an official ID (2 minutes) before the
+  queue, the map and the payment. It is a dummy: nobody looks at the document, and what is typed never leaves the browser. R2 is another
+  thing: `verified`, in the token, which queue and reservation do enforce.
+  Only the result is kept, in `accounts.identity_verified_at`: the web client sends `PUT /v1/auth/identity-verification` when both steps are
+  done and `DELETE` to show it again. It is not in the token, because it gives no permission. auth-service publishes `user.identity_changed`
+  and reservation-service keeps a copy (`identity_checks`) to answer `not_verified` in `GET /v1/beneficiaries`. Without it, a friend could
+  receive a ticket before doing the check that they need to buy one. The map offers only friends of 24 h or more who did it; whoever already
+  has a ticket is shown, disabled.
+  Limits: `POST /v1/holds` and the queue do not look at it, so the API accepts whoever skips the page. Enforcing it makes sense when a real
+  service does the check; the tests and load scripts use accounts without it. Accounts created before migration 0004 count as not checked.
+  The seeder creates every verified account with it done except Carla, and `scripts/demo.sh` undoes hers each time: doing it is part of the demo.
+  Updating with data: restart RabbitMQ so that it reads the new binding (README, Troubleshooting).
 - **IMP-57. Buying again after cancelling everything.** I3 counted a confirmed purchase for ever, so whoever cancelled their tickets could not
   buy in that event again, although the seats were back on sale and the money refunded. Now only a purchase with some ticket not cancelled
   counts. In reservation, `reservations.active_buyer` becomes false in the transaction that cancels the last ticket, and the partial unique index of
@@ -372,8 +385,8 @@ Taken after Phase 6 (shaped venues and map with taken seats, 2026-12-09):
   the friend's hold is active the queue does not know (the map does, IMP-49).
 - **IMP-49. Beneficiaries in the map.** reservation-service exposes `GET /v1/beneficiaries/{eventId}`: the user and their
   friends with `available` and the reason if not (`has_seat`: they already have a seat held or sold, I2;
-  `friendship_too_recent`, R4), plus `can_buy` (false after confirming their purchase, I3). The list of the map shows everyone
-  and disables whoever cannot be bought for, without forcing the user to be included; this avoids
+  `friendship_too_recent`, R4), plus `can_buy` (false after confirming their purchase, I3). The list of the map showed everyone
+  (since IMP-59, only friends who can receive a ticket) and disables whoever already has one, without forcing the user to be included; this avoids
   `409 beneficiary_already_has_ticket`. Only admitted users ask for it (within the cap of passes), every 5 s.
   I3 stays: one purchase per account and event. Whoever received their ticket from a friend did not buy, so they can make
   their own purchase for others; whoever already bought can neither queue (K10) nor hold again, unless every ticket of that purchase is

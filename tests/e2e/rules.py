@@ -157,10 +157,10 @@ def main():
             card.get_by_role("button", name="Cancel ticket").click()
             page.click("#modal-confirm")
             expect(card.get_by_text("Cancelled")).to_be_visible()
-            expect(card.get_by_role("button")).to_have_count(0)
+            expect(card.get_by_role("button", name="Cancel ticket")).to_have_count(0)
             page.click("[data-role=buyer]")
             expect(card).to_have_count(2)
-            expect(card.get_by_role("button")).to_have_count(0)  # Ana paid Bruno's ticket but does not hold it
+            expect(card.get_by_role("button", name="Cancel ticket")).to_have_count(0)  # Ana paid Bruno's ticket but does not hold it
             t = sales().json()["totals"]
             need((t["sold"], t["revenue"]["amount_minor"]) == (1, price), "R12: cancelled from the browser; 1 sold left")
 

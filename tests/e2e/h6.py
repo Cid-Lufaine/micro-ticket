@@ -165,7 +165,26 @@ with sync_playwright() as p:
     page.fill("#confirm", PASSWORD)
     shot(page, "1-registration")
     page.click("#submit")
-    page.wait_for_url("**/queue.html")
+    # A new account has to do the simulated email and ID check before the queue.
+    page.wait_for_url("**/profile.html")
+    page.click("#btn-send-email-code")
+    page.fill("#email-code-input", page.locator("#email-code-secret").text_content().split()[-1])
+    page.click("#btn-confirm-email")
+    expect(page.locator("#email-verify-pill")).to_contain_text("Verified")
+    page.click("#btn-verify-id")
+    page.fill("#verify-doc-number", "TEST-123456")
+    page.check("#verify-consent")
+    page.click("#tg-verify-backdrop button[type=submit]")
+    expect(page.locator("#id-verify-pill")).to_have_text("Validating")
+    need(not page.locator("#btn-go-buy").is_visible(), "new account: it cannot buy while its ID is being validated")
+    page.evaluate("""() => {  // the 2 minutes of waiting are over
+        const key = Object.keys(localStorage).find((k) => k.startsWith('ticketguard-id-verify:'));
+        localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), verifyingUntil: Date.now() - 1 }));
+    }""")
+    page.reload()
+    expect(page.locator("#btn-go-buy")).to_be_visible()
+    ok("new account: email and ID checked in the profile (simulated)")
+    page.goto(BASE + "/queue.html")
     expect(page.locator("#username")).to_have_text(EMAIL.split("@")[0])
     ok("registration: enters logged in, goes back to the chosen queue and shows their name")
     page.wait_for_url("**/seats.html", timeout=90_000)  # the page moves on by itself: read the session once it has
@@ -269,6 +288,8 @@ with sync_playwright() as p:
     pending.wait_for_url(BASE + "/")
     find_event(pending)
     pending.click(join)
+    expect(pending.locator("#tg-verify-gate-backdrop")).to_contain_text("Blocked by server")
+    pending.goto(BASE + "/queue.html")  # past the notice of the page, the server refuses too
     expect(pending.locator("#notice")).to_contain_text("is not verified")
     shot(pending, "3-unverified")
     ok("R2: an unverified account cannot enter the queue")

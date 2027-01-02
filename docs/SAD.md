@@ -209,10 +209,10 @@ Public traffic enters only through **Traefik** (TLS, per-IP rate limiting, balan
 | Service | Responsibility | Owned store | Consumes | Publishes |
 |---------|---------------|-------------|----------|-----------|
 | catalog-service | Cities, venues, events, prices, availability read view | catalog_db; redis-cache | events: availability.changed, availability.snapshot | event.published, event.status_changed, event.prices_changed |
-| auth-service | Accounts, credentials, token issuing | auth_db | — | user.registered |
+| auth-service | Accounts, credentials, token issuing | auth_db | — | user.registered, user.identity_changed |
 | profile-service | Personal data, friends | profile_db | user.registered | friendship.created, friendship.removed |
 | queue-service | Virtual queue and admission pass | redis-queue (AOF) | event.published, event.status_changed, hold.created, hold.closed, friendship.*, ticket.issued, ticket.cancelled, event.sold_out | admission.granted, admission.ended |
-| reservation-service | Per-seat inventory, holds, orders, tickets, cancellation | reservation_db | payment (sync); event.published, event.status_changed, event.prices_changed, admission.*, payment.completed, friendship.* | availability.changed, availability.snapshot, hold.created, hold.closed, ticket.issued, ticket.cancelled, event.sold_out |
+| reservation-service | Per-seat inventory, holds, orders, tickets, cancellation | reservation_db | payment (sync); event.published, event.status_changed, event.prices_changed, admission.*, payment.completed, friendship.*, user.identity_changed | availability.changed, availability.snapshot, hold.created, hold.closed, ticket.issued, ticket.cancelled, event.sold_out |
 | payment-service | Simulated charges and refunds, idempotency | payment_db | psp-sim (sync); ticket.cancelled | payment.completed |
 
 **Boundary justification:**
@@ -567,6 +567,7 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 | ticket.cancelled | reservation | payment, queue; common tickets view (planned) | ticket_id, order_id, reason, refund_amount_minor | payment refunds idempotently; queue lets the buyer in again when no ticket is left |
 | friendship.created/removed | profile | reservation, queue | user_id, friend_id, since | reservation keeps friend_links |
 | user.registered | auth | profile | user_id, email, role, registered_at | profile creates empty profile idempotently |
+| user.identity_changed | auth | reservation | user_id, identity_verified | Simulated check (IMP-59): who is offered in the list of friends |
 
 **Guarantees:**
 - **Delivery:** at-least-once. Transactional outbox in same transaction as state change; relay publishes every 200 ms.

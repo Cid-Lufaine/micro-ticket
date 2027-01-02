@@ -23,7 +23,7 @@ PRODUCER = "auth-service"
 log = logging.getLogger("ticketguard.auth")
 mail = logging.getLogger("ticketguard.mail")  # SAD 1.2: mails are written to the log
 
-ACCOUNT = "SELECT id, email, password_hash, role, verified_at, created_at FROM accounts "
+ACCOUNT = "SELECT id, email, password_hash, role, verified_at, identity_verified_at, created_at FROM accounts "
 
 
 def invalid_credentials() -> ProblemError:
@@ -46,7 +46,9 @@ def iso(value: datetime) -> str:
 
 def present(account) -> dict:
     return {"user_id": str(account.id), "email": account.email, "role": account.role,
-            "verified": account.verified_at is not None}
+            "verified": account.verified_at is not None,
+            # Simulated check of the profile (IMP-59): it gives no permission, so it is not in the token.
+            "identity_verified_at": iso(account.identity_verified_at) if account.identity_verified_at else None}
 
 
 class AccountService:
@@ -61,20 +63,23 @@ class AccountService:
     # --- Registration (UC03) ---------------------------------------------------------
 
     async def register(self, email: str, password: str, *, role: str = "user",
-                       verified: bool = True) -> dict:
+                       verified: bool = True, identity_verified: bool = False) -> dict:
         email = normalize(email)
         password_hash = await self.passwords.hash(password)
         try:
             async with self.sessions.begin() as session:
                 account = (await session.execute(text(
-                    "INSERT INTO accounts (id, email, password_hash, role, verified_at) "
-                    "VALUES (:id, :e, :h, :r, CASE WHEN :v THEN clock_timestamp() END) "
-                    "RETURNING id, email, role, verified_at, created_at"),
+                    "INSERT INTO accounts (id, email, password_hash, role, verified_at, identity_verified_at) "
+                    "VALUES (:id, :e, :h, :r, CASE WHEN :v THEN clock_timestamp() END, "
+                    "CASE WHEN :i THEN clock_timestamp() END) "
+                    "RETURNING id, email, role, verified_at, identity_verified_at, created_at"),
                     {"id": uuid.uuid4(), "e": email, "h": password_hash, "r": role,
-                     "v": verified})).one()
+                     "v": verified, "i": identity_verified})).one()
                 await add_to_outbox(session, Envelope(type="user.registered", producer=PRODUCER, data={
                     "user_id": str(account.id), "email": account.email, "role": account.role,
                     "registered_at": iso(account.created_at)}))
+                if identity_verified:
+                    await self._announce_identity(session, account)
         except IntegrityError as exc:
             if "uq_accounts_email" in str(exc.orig):
                 raise ProblemError(409, "email_taken", "Email already registered") from exc
@@ -83,6 +88,28 @@ class AccountService:
         if verified:  # verification is taken as done (SAD 1.2); the mail stays in the log
             mail.info("Simulated mail (verification) to %s: account verified", email,
                       extra={"user_hash": user_hash(str(account.id))})
+        return present(account)
+
+    # --- Simulated email and ID check (IMP-59) -----------------------------------------
+
+    @staticmethod
+    async def _announce_identity(session: AsyncSession, account) -> None:
+        await add_to_outbox(session, Envelope(type="user.identity_changed", producer=PRODUCER, data={
+            "user_id": str(account.id), "identity_verified": account.identity_verified_at is not None}))
+
+    async def set_identity(self, user_id: str, done: bool) -> dict:
+        async with self.sessions.begin() as session:
+            account = (await session.execute(text(
+                "UPDATE accounts SET identity_verified_at = CASE WHEN :d THEN clock_timestamp() END "
+                "WHERE id = :id AND (identity_verified_at IS NOT NULL) <> :d "
+                "RETURNING id, email, role, verified_at, identity_verified_at, created_at"),
+                {"d": done, "id": user_id})).first()
+            if account:
+                await self._announce_identity(session, account)
+            else:  # it already was like that
+                account = (await session.execute(text(ACCOUNT + "WHERE id = :id"), {"id": user_id})).first()
+        if account is None:
+            raise ProblemError(401, "unauthorized", "Unauthorized", "The account no longer exists.")
         return present(account)
 
     # --- Session (UC05) -----------------------------------------------------------

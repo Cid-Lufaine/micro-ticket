@@ -115,6 +115,8 @@ with sync_playwright() as p:
     ana.on("request", lambda r: polls.append(time.monotonic()) if "/entries/" in r.url else None)
     shot(ana, "1-waiting")
     unverified = enter("Samuel (unverified)")
+    expect(unverified.locator("#tg-verify-gate-backdrop")).to_contain_text("Blocked by server")
+    unverified.goto(BASE + "/queue.html")  # past the notice of the page, the server refuses too (R2)
     expect(unverified.locator("#notice")).to_contain_text("is not verified")
     ana.wait_for_timeout(9_000)
     gaps = [round(b - a, 1) for a, b in zip(polls, polls[1:])]
@@ -146,8 +148,8 @@ with sync_playwright() as p:
     expect(ana.locator("#count")).to_have_text("2/6")
     people = ana.locator("#list select")
     names = people.nth(1).locator("option").all_text_contents()
-    need(len(names) == 7 and "Gabriela" not in names,
-         "the list of people only has the buyer and their friends")
+    need(names[1:] == ["Ana (you)", "Bruno", "Diego", "Elena", "Fabián"],
+         "the list of people only has the buyer and their verified friends: not Gabriela, nor Carla (IMP-59)")
     menu = people.nth(1).element_handle()
     menu.focus()
     for _ in range(2):  # the map asks again who can receive a ticket
@@ -172,10 +174,12 @@ with sync_playwright() as p:
          "hold 201 through Traefik → api-gateway → event gateway")
     ana.wait_for_url("**/checkout.html*")
     bruno.click("#toggle-dock")  # the bar stays closed when nobody is left to choose
-    bruno.locator("#list select").nth(0).select_option(label="Carla")
+    bruno.locator("#list select").nth(0).select_option(label="Diego")
     bruno.click("#hold")
     expect(bruno.locator("#notice")).to_contain_text("no longer free")
     expect(bruno.locator("#Z1-R03-S09")).to_be_disabled()
+    need(bruno.locator("#list option", has_text="Carla").count() == 0,
+         "a friend who has not verified her account is not in the list (IMP-59)")
     ok("someone else's seat: 409 and the map marks it not free")
     bruno.unroute("**/v1/seat-map/**")
 

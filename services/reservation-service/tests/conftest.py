@@ -113,6 +113,10 @@ class Event:
             "user_id": a, "friend_id": b,
             "since": z(self.opens - timedelta(hours=hours))}, producer="profile-service", **kwargs)
 
+    async def check_identity(self, user, done=True, **kwargs):
+        await self.consume("user.identity_changed", {"user_id": user, "identity_verified": done},
+                           producer="auth-service", **kwargs)
+
     async def buyers(self, n, friends=0):
         """Admitted buyers, each with their own friends: [(user, pass, people)]."""
         async def one():
@@ -120,6 +124,7 @@ class Event:
             people = [user] + [uid() for _ in range(friends)]
             for f in people[1:]:
                 await self.befriend(user, f)
+                await self.check_identity(f)
             return user, await self.admit(user), people
 
         out = []

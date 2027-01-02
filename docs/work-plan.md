@@ -62,6 +62,7 @@ Findings (G, N) are explained in [`compliance-review.md`](compliance-review.md).
 | M32 | Demo of the queue at human speed (`scripts/demo.sh`); restore sends the cancelled tickets again; certificate script on Windows | — | Mario | ✅ | 2027-01-01 |
 | M34 | Demo of the queue in the slides and the script, with Carla buying for a fourth friend | — | Mario | ✅ | 2027-01-01 |
 | M35 | Drawing of the navigation flow and the instances of each service; SAD 4.2 with all the replicas | — | Mario | ✅ | 2027-01-02 |
+| M36 | Simulated email and ID check kept in the account; only verified friends of 24 h or more are offered in the map; test accounts created with it done, except Carla; browser tests and demo adapted (PR #14) | — | Mario | ✅ | 2027-01-02 |
 | D1 | SAD update, including deviations | G11, N10 | both | ✅ | 2026-12-29 |
 | D2 | Translation to English | — | both | ✅ | 2026-12-29 |
 | D3 | Presentation and demo script (written; the rehearsal is left) | — | both | 🔄 | |

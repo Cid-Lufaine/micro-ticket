@@ -62,7 +62,7 @@ def main():
             waiting.goto(f"{BASE}/login.html")
             waiting.evaluate("id => sessionStorage.setItem('ticketguard', JSON.stringify({eventId: id}))", event)
             waiting.goto(f"{BASE}/login.html?next=/queue.html")
-            waiting.fill("#email", "carla@ticketguard.test")
+            waiting.fill("#email", "elena@ticketguard.test")
             waiting.fill("#password", PASSWORD)
             waiting.click("#submit")
             expect(waiting.locator("#position")).to_have_text("1")
