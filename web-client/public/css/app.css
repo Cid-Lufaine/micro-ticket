@@ -2330,12 +2330,47 @@ button.btn-danger-solid:hover:not(:disabled) {
   gap: 8px;
 }
 
-.verify-code-preview {
+.verify-code-msg {
   margin: 0;
   font-size: 0.82rem;
+  color: var(--ink);
+}
+
+.code-r-badge {
   font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.verify-validating-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
   color: var(--blue);
+}
+
+.verify-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--blue);
+  animation: tg-pulse-dot 1.4s ease-in-out infinite;
+}
+
+@keyframes tg-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+.progress-fill--indeterminate {
+  width: 38%;
+  animation: tg-indeterminate 1.5s ease-in-out infinite;
+}
+
+@keyframes tg-indeterminate {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(300%); }
 }
 
 .verify-code-form {

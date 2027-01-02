@@ -1,5 +1,5 @@
 import {
-  $, ApiError, el, emailVerifyKey, explain, formatDateTime, formatMmSs, getVerificationStatus, idVerifyKey, notice,
+  $, ApiError, el, emailVerifyKey, explain, formatDateTime, getVerificationStatus, idVerifyKey, notice,
   renderHeader, retryNotice, sleep, start, writeJsonStorage,
 } from './core.js';
 
@@ -93,11 +93,8 @@ function renderVerificationStatus() {
   const idPill = $('id-verify-pill');
   const idSub = $('id-verify-sub');
   const timerBox = $('verify-timer-box');
-  const countdownEl = $('verify-countdown');
-  const progressEl = $('verify-progress');
   const meta = $('verify-meta');
   const verifyBtn = $('btn-verify-id');
-  const skipBtn = $('btn-verify-skip');
   const goBuyBtn = $('btn-go-buy');
   const resetBtn = $('btn-verify-reset');
 
@@ -108,7 +105,7 @@ function renderVerificationStatus() {
   if (emailVerified) {
     emailPill.className = 'badge badge-ok';
     emailPill.textContent = 'Verified ✓';
-    emailSub.textContent = `${ctx.user.email} confirmed on ${formatDateTime(emailRecord.verifiedAt)} (demo).`;
+    emailSub.textContent = `${ctx.user.email} confirmed on ${formatDateTime(emailRecord.verifiedAt)}.`;
     emailCodeBox.hidden = true;
     sendEmailBtn.hidden = true;
     activeEmailCode = null;
@@ -116,25 +113,23 @@ function renderVerificationStatus() {
     emailPill.className = activeEmailCode ? 'badge badge-accent' : 'badge badge-warn';
     emailPill.textContent = activeEmailCode ? 'Code sent' : 'Pending';
     emailSub.textContent = activeEmailCode
-      ? `Enter the 6-digit simulated verification code sent to ${ctx.user.email}.`
-      : `Confirm ${ctx.user.email} using a simulated 6-digit verification code.`;
+      ? `Enter the 6-digit verification code sent to ${ctx.user.email}.`
+      : `Confirm ${ctx.user.email} with a 6-digit verification code.`;
     emailCodeBox.hidden = !activeEmailCode;
     sendEmailBtn.hidden = false;
-    sendEmailBtn.textContent = activeEmailCode ? 'Resend demo code' : 'Send verification code (Demo)';
+    sendEmailBtn.textContent = activeEmailCode ? 'Resend code' : 'Send verification code';
   }
 
   // --- Step 2: ID UI ---
   timerBox.hidden = true;
-  skipBtn.hidden = true;
   if (idStatus === 'verifying' && idRecord) {
     idPill.className = 'badge badge-accent';
-    idPill.textContent = 'Verifying';
-    idSub.textContent = `Reviewing ${idRecord.docLabel} (${idRecord.masked}) for ${idRecord.holderName}.`;
+    idPill.textContent = 'Validating';
+    idSub.textContent = `Validating ${idRecord.docLabel} (${idRecord.masked}) for ${idRecord.holderName}.`;
     timerBox.hidden = false;
     meta.hidden = false;
-    meta.textContent = `Submitted ${formatDateTime(new Date(idRecord.startedAt).toISOString())} · 2-minute simulated check`;
+    meta.textContent = `Submitted ${formatDateTime(new Date(idRecord.startedAt).toISOString())}`;
     verifyBtn.hidden = true;
-    skipBtn.hidden = false;
   } else if (idStatus === 'verified' && idRecord) {
     idPill.className = 'badge badge-ok';
     idPill.textContent = 'Verified ✓';
@@ -142,14 +137,14 @@ function renderVerificationStatus() {
     meta.hidden = false;
     meta.textContent = `${idRecord.docLabel} · ${idRecord.masked} · Confirmed ${formatDateTime(idRecord.verifiedAt)}`;
     verifyBtn.hidden = false;
-    verifyBtn.textContent = 'Update ID check (Demo)';
+    verifyBtn.textContent = 'Update ID check';
   } else {
     idPill.className = 'badge badge-warn';
     idPill.textContent = 'Pending';
-    idSub.textContent = 'Confirm your full name and fictional official ID document (2-minute simulated check).';
+    idSub.textContent = 'Confirm your full name and official ID document.';
     meta.hidden = true;
     verifyBtn.hidden = false;
-    verifyBtn.textContent = 'Verify with ID (Demo)';
+    verifyBtn.textContent = 'Verify with ID';
   }
 
   // --- Overall Banner & Top Flag ---
@@ -168,21 +163,23 @@ function renderVerificationStatus() {
   } else if (readyToBuy) {
     panel.classList.add('is-verified');
     flag.className = 'badge badge-ok';
-    flag.textContent = role === 'user' ? 'Verified to buy (Demo)' : 'Verified (Demo)';
+    flag.textContent = role === 'user' ? 'Verified to buy' : 'Verified';
     pill.className = 'badge badge-ok';
     pill.textContent = 'Complete';
-    title.textContent = 'Email & official ID verified (Demo)';
+    title.textContent = 'Email & official ID verified';
     desc.textContent = role === 'user'
       ? 'Both your email address and official ID are confirmed. You can now join virtual queues and purchase named tickets.'
-      : 'Your organizer email and official ID are confirmed for this demo session.';
+      : 'Your organizer email and official ID are confirmed.';
   } else if (idStatus === 'verifying' && idRecord) {
     panel.classList.add('is-verifying');
+    flag.className = 'badge badge-accent';
+    flag.textContent = 'Validating ID…';
     pill.className = 'badge badge-accent';
-    pill.textContent = 'In progress';
-    title.textContent = 'Verification in progress…';
+    pill.textContent = 'Validating';
+    title.textContent = 'Validating ID…';
     desc.textContent = emailVerified
-      ? 'Email confirmed. Waiting for the 2-minute simulated ID document check to complete before unlocking purchases.'
-      : 'Official ID check is running (2-minute timer). Confirm your email address above while you wait.';
+      ? 'Email confirmed. Your official ID is currently being validated; ticket purchases will unlock automatically once approved.'
+      : 'Your official ID is being validated. Confirm your email address above while we process your document.';
   } else {
     panel.classList.add('is-pending');
     flag.className = 'badge badge-warn';
@@ -193,27 +190,18 @@ function renderVerificationStatus() {
       ? 'Verification required before buying tickets'
       : 'Identity & email verification pending';
     desc.textContent = role === 'user'
-      ? 'You cannot join a concert queue or purchase tickets until both your email address and official ID are verified below. (Demo simulation — no data leaves your browser.)'
-      : 'Confirm your email address and official ID to display a verified badge in this demo session.';
+      ? 'You cannot join a concert queue or purchase tickets until both your email address and official ID are verified below.'
+      : 'Confirm your email address and official ID to display a verified badge.';
   }
 
-  // Run live 2-minute timer if ID check is in progress
+  // Silent background check for the 2-minute ID validation wait (no timer exposed in UI)
   if (idStatus === 'verifying' && idRecord) {
-    const tick = () => {
-      const leftMs = Math.max(0, idRecord.verifyingUntil - Date.now());
-      const formatted = formatMmSs(leftMs);
-      countdownEl.textContent = formatted;
-      flag.className = backendVerified ? 'badge badge-accent' : 'badge badge-bad';
-      flag.textContent = backendVerified ? `Verifying ID · ${formatted}` : `Unverified (R2) · ${formatted}`;
-      const elapsed = VERIFY_WAIT_MS - leftMs;
-      progressEl.style.width = `${Math.min(100, Math.max(0, Math.round((elapsed / VERIFY_WAIT_MS) * 100)))}%`;
-      if (leftMs <= 0) {
+    verifyTimer = setInterval(() => {
+      if (Date.now() >= idRecord.verifyingUntil) {
         clearVerifyTimer();
         finalizeIdVerification(idRecord);
       }
-    };
-    tick();
-    verifyTimer = setInterval(tick, 500);
+    }, 1000);
   }
 }
 
@@ -221,11 +209,12 @@ function renderVerificationStatus() {
 
 $('btn-send-email-code').addEventListener('click', () => {
   activeEmailCode = String(Math.floor(100000 + Math.random() * 900000));
-  $('email-code-preview').textContent = `Simulated inbox (${ctx.user.email}) · Your verification code is: ${activeEmailCode}`;
+  $('email-code-preview').textContent = `A 6-digit verification code was sent to ${ctx.user.email}.`;
+  $('email-code-secret').textContent = `Code: ${activeEmailCode}`;
   $('email-code-input').value = '';
   renderVerificationStatus();
   $('email-code-input').focus();
-  notice(`Simulated verification code sent to ${ctx.user.email}: ${activeEmailCode}`, 'info');
+  notice(`Verification code sent to ${ctx.user.email}.`, 'info');
 });
 
 $('email-code-input').addEventListener('input', () => {
@@ -240,7 +229,7 @@ $('email-code-form').addEventListener('submit', (ev) => {
     return;
   }
   if (entered !== activeEmailCode) {
-    notice(`Code does not match. Enter the 6-digit demo code shown above (${activeEmailCode}).`, 'error');
+    notice('Invalid verification code. Please check the 6-digit code and try again.', 'error');
     return;
   }
   writeJsonStorage(EMAIL_KEY, { email: ctx.user.email, verifiedAt: new Date().toISOString() });
@@ -250,7 +239,7 @@ $('email-code-form').addEventListener('submit', (ev) => {
   notice(
     st.readyToBuy
       ? 'Email confirmed! Both email and ID are verified — you can now buy tickets.'
-      : 'Email confirmed (demo). Complete Official ID verification below to unlock ticket purchases.',
+      : 'Email confirmed. Complete official ID verification below to unlock ticket purchases.',
     'info',
   );
 });
@@ -304,7 +293,7 @@ function openVerifyModal() {
   });
 
   const cancelBtn = el('button', { type: 'button', textContent: 'Cancel' });
-  const submitBtn = el('button', { type: 'submit', className: 'primary', textContent: 'Confirm & start 2-min check' });
+  const submitBtn = el('button', { type: 'submit', className: 'primary', textContent: 'Submit for validation' });
 
   const form = el('form', { className: 'stack', noValidate: true },
     el('div', {},
@@ -335,8 +324,8 @@ function openVerifyModal() {
   el('div', { className: 'tg-modal-head' },
     el('span', { className: 'tg-modal-icon', ariaHidden: 'true', textContent: 'ID' }),
     el('div', {},
-      el('h3', { id: 'tg-verify-title', textContent: 'Verify your official ID (Demo)' }),
-      el('span', { className: 'badge badge-soft', textContent: 'Simulated 2-min check · Fictional data only' }))),
+      el('h3', { id: 'tg-verify-title', textContent: 'Verify your official ID' }),
+      el('span', { className: 'badge badge-soft', textContent: 'Simulated · Fictional data only' }))),
   el('p', {
     className: 'tg-modal-body',
     textContent: 'Confirm your identity details for TicketGuard named tickets. Nothing entered here is sent to any server or stored externally.',
@@ -393,7 +382,7 @@ function openVerifyModal() {
     });
     renderVerificationStatus();
     close();
-    notice('ID submitted for simulated review. Verification countdown started (02:00).', 'info');
+    notice('Official ID submitted. Validating your document…', 'info');
   });
 
   document.body.append(backdrop);
@@ -401,10 +390,6 @@ function openVerifyModal() {
 }
 
 $('btn-verify-id').addEventListener('click', openVerifyModal);
-$('btn-verify-skip').addEventListener('click', () => {
-  const { idRecord, idStatus } = getVerificationStatus(ctx.user);
-  if (idStatus === 'verifying' && idRecord) finalizeIdVerification(idRecord);
-});
 $('btn-verify-reset').addEventListener('click', () => {
   clearVerifyTimer();
   activeEmailCode = null;

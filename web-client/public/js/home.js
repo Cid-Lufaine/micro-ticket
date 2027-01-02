@@ -2,7 +2,7 @@
 // an upcoming featured carousel, live-demand trending ranking, quick genre chips,
 // keyset-paginated concert cards, and full event detail (#/event/<id>).
 import {
-  $, ApiError, countdown, currentUser, el, formatMmSs, getVerificationStatus, go, infoTip, loadEvent, loadZone, money,
+  $, ApiError, countdown, currentUser, el, getVerificationStatus, go, infoTip, loadEvent, loadZone, money,
   notice, publicGet, queueOpensAt, renderHeader, resetSession, session, show, showFlash, showVerificationRequiredModal,
 } from './core.js';
 import { occupancy, occupancyLegend, overview, takenText } from './venue.js';
@@ -108,7 +108,7 @@ function renderVerifyReminder() {
   }
   const missing = [];
   if (!st.emailVerified) missing.push('email confirmation');
-  if (st.idStatus === 'verifying') missing.push(`official ID check (${formatMmSs(st.idRemainingMs)} left)`);
+  if (st.idStatus === 'verifying') missing.push('official ID validation in progress');
   else if (st.idStatus !== 'verified') missing.push('official ID');
   const msg = !st.backendVerified
     ? 'Account unverified (R2): this test account cannot join queues or purchase tickets.'

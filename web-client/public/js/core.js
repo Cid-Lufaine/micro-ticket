@@ -869,19 +869,19 @@ export function showVerificationRequiredModal(user = currentUser()) {
   const idBadge = st.idStatus === 'verified'
     ? el('span', { className: 'badge badge-ok', textContent: 'Verified ✓' })
     : st.idStatus === 'verifying'
-      ? el('span', { className: 'badge badge-accent', textContent: `Verifying (${formatMmSs(st.idRemainingMs)} left)` })
+      ? el('span', { className: 'badge badge-accent', textContent: 'Validating ID…' })
       : el('span', { className: 'badge badge-warn', textContent: 'Pending' });
 
   const checklist = el('div', { className: 'verify-gate-list' },
     el('div', { className: 'verify-gate-row' },
       el('div', {},
         el('strong', { textContent: '1. Email confirmation' }),
-        el('div', { className: 'soft', textContent: user?.email || 'Confirm your email address with a demo code.' })),
+        el('div', { className: 'soft', textContent: user?.email || 'Confirm your email address.' })),
       emailBadge),
     el('div', { className: 'verify-gate-row' },
       el('div', {},
         el('strong', { textContent: '2. Official ID verification' }),
-        el('div', { className: 'soft', textContent: 'Confirm your identity with an official ID (2-minute simulated check).' })),
+        el('div', { className: 'soft', textContent: 'Confirm your identity with an official ID.' })),
       idBadge));
 
   if (!st.backendVerified) {
