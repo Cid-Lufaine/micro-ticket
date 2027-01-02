@@ -52,7 +52,8 @@ function busy(text) {
 
 // --- Fictional simulated card inputs (strict character + completeness checks; never stored or sent) ---
 
-const cleanName = (v) => v.replace(/[^\p{L}\s'-]/gu, '').replace(/\s{2,}/g, ' ');
+const CARD_NAME_MAX = 26; // standard payment card embossing character limit
+const cleanName = (v) => v.replace(/[^\p{L}\s'-]/gu, '').replace(/\s{2,}/g, ' ').slice(0, CARD_NAME_MAX);
 const onlyDigits = (v) => v.replace(/\D/g, '');
 
 function currentMonthYear() {
@@ -76,6 +77,7 @@ function cardValidationError() {
   const cvv = onlyDigits($('card-cvv')?.value || '');
 
   if (name.length < 2) return 'Enter the cardholder name (letters only).';
+  if (name.length > CARD_NAME_MAX) return `Cardholder name must be at most ${CARD_NAME_MAX} characters.`;
   if (digits.length !== 16) return `Enter all 16 digits of the card number (${digits.length}/16).`;
   if (!expMonth || !expYear) return 'Select the card expiry month and year.';
   if (!isExpiryValid(expMonth, expYear)) return 'The selected expiry date has already passed.';
@@ -93,6 +95,7 @@ function setupCardInputs() {
   const monthSel = $('card-exp-month');
   const yearSel = $('card-exp-year');
   const cvvIn = $('card-cvv');
+  const nameBadge = $('card-name-count');
   const digitsBadge = $('card-digits-count');
 
   const { year: curYear, month: curMonth } = currentMonthYear();
@@ -140,6 +143,12 @@ function setupCardInputs() {
     $('preview-number').textContent = digits.length ? padded : '\u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022 \u2022\u2022\u2022\u2022';
     $('preview-brand').textContent = detectBrand(digits);
     $('preview-name').textContent = nameIn.value.trim() ? nameIn.value.trim().toUpperCase() : 'FULL NAME';
+    if (nameBadge) {
+      const len = nameIn.value.length;
+      nameBadge.textContent = `${len} / ${CARD_NAME_MAX}`;
+      nameBadge.classList.toggle('complete', nameIn.value.trim().length >= 2 && len <= CARD_NAME_MAX);
+      nameBadge.classList.toggle('at-limit', len >= CARD_NAME_MAX);
+    }
     const mm = monthSel.value || 'MM';
     const yy = yearSel.value ? yearSel.value.slice(-2) : 'YY';
     $('preview-expiry').textContent = `${mm}/${yy}`;
@@ -149,7 +158,14 @@ function setupCardInputs() {
   };
 
   nameIn.addEventListener('beforeinput', (ev) => {
-    if (ev.data && /[^\p{L}\s'-]/u.test(ev.data)) ev.preventDefault();
+    if (ev.data && /[^\p{L}\s'-]/u.test(ev.data)) {
+      ev.preventDefault();
+      return;
+    }
+    if (ev.data) {
+      const selected = (nameIn.selectionEnd ?? 0) - (nameIn.selectionStart ?? 0);
+      if (nameIn.value.length - selected >= CARD_NAME_MAX) ev.preventDefault();
+    }
   });
   nameIn.addEventListener('input', () => {
     const cleaned = cleanName(nameIn.value);
