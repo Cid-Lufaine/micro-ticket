@@ -57,19 +57,15 @@ reaches them without leaving the queue, and that whoever received a ticket can s
 
 | Account | Place | Role |
 |---|---|---|
-| `ana@ticketguard.test` | 1 | Already verified. Goes in first and buys for the three |
-| `bruno@ticketguard.test` | 30 (middle) | Already verified. Waits |
-| `carla@ticketguard.test` | 56 (near the end) | **Not verified**: she does it at the start. Waits; later she buys for Diego |
+| `ana@ticketguard.test` | 1 | Goes in first and buys for the three |
+| `bruno@ticketguard.test` | 30 (middle) | Waits |
+| `carla@ticketguard.test` | 56 (near the end) | Waits; later she buys for Diego |
 
 Diego is the fourth friend: he is not in the queue and only receives a ticket. All of them have been friends for 30 days (R4 asks for 24 h). Password: `TicketGuard2026`.
 
 1. In Git Bash: `bash scripts/demo.sh`. It prints the link of the event and leaves 3 minutes before the sale opens (`--opens-in`).
-2. Log in with each account in its own window, side by side, and open the link. Ana and Bruno press *Join the queue* and appear in the place
-   of the table, because the script already joined them: one place per person, on any device.
-   **Carla first verifies her account.** *Join the queue* tells her what is missing and takes her to *Profile*: *Send verification code*, the
-   code is under the **R** next to the field, *Confirm email*; then *Verify with ID*, an invented number such as `INE-84920194`, the box and
-   *Submit for validation*. After 2 minutes it says *Verified*: she opens the link again and joins. Her place was kept.
-   Until then she is not in Ana's list of friends: Ana can show it, and a few seconds after Carla finishes, she appears.
+2. Log in with each account in its own window, side by side, open the link and press *Join the queue*. Each one appears in the place of
+   the table, because the script already joined them: one place per person, on any device.
 3. The sale opens. Ana goes in, and Bruno and Carla read *"Ana is already choosing seats and can buy your ticket"*. Their numbers go down slowly.
 4. As Ana, open the section that the script names: seats are taken while you look. Choose 3 together, assign Bruno and Carla,
    press *Hold & Pay*, fill in the card (§3, step 5) and pay.
@@ -93,15 +89,13 @@ Diego is the fourth friend: he is not in the queue and only receives a ticket. A
 | Moment | Message |
 |---|---|
 | Before the sale opens | One place per person: the page can be reloaded or opened on another device |
-| Carla verifies her account | The check is simulated: nobody looks at the document. Its result does travel: auth-service publishes it and reservation-service then offers Carla in her friends' lists |
 | The numbers go down | At most 5 people choose at once in this event. Nobody goes in until somebody finishes |
 | Ana pays | reservation publishes `ticket.issued` in RabbitMQ and queue-service tells whoever waits. Neither calls the other |
 | Carla stays | The rule is one ticket per person and one purchase per account. She has not bought yet, so she can buy for others |
 | Carla opens the list of people | Resale is avoided here: only friends of more than 24 h, each with one ticket in their name |
 
 **Times.** With the normal values about 10 minutes: Ana goes in when the sale opens, at minute 3, and Carla about 6 minutes later. For a
-presentation, `bash scripts/demo.sh --opens-in 60 --people 30 --pace 5` takes about 4, but then Carla has to verify her account before it
-starts. Have the three windows already logged in. The script leaves Carla without the check each time: log in again as her.
+presentation, `bash scripts/demo.sh --opens-in 60 --people 30 --pace 5` takes about 4. Have the three windows already logged in.
 
 **Checked by hand** on 2027-01-01 with the normal values: the four tickets were issued, Carla's purchase for Diego included.
 
@@ -116,11 +110,21 @@ fourth window as `gabriela@ticketguard.test`, who is not their friend: she joins
 | Purchase, uncertain payment, service down and recovery | §3, steps 3 to 8 | 8 min | Browser |
 | The last ticket is sold and the queue empties (R19) | `bash scripts/verify_sold_out.sh` | 2 min | Terminal, screenshot |
 | Registration, purchase, password recovery | `bash scripts/verify_h6.sh` | 1 min | Terminal, screenshots |
+| Verifying an account, and a friend who cannot receive tickets until it is done (IMP-59) | By hand, below | 4 min | Browser |
 | Adjacent seats, declined payment, 3 attempts, service down | `bash scripts/verify_h4.sh` | 2 min | Terminal, screenshots |
 | Manager: pause, prices, cancel, refunds (R12, R14, R15) | `bash scripts/verify_rules.sh` | 1 min | Terminal |
 | Unauthorised access (E4) | `bash scripts/verify_access.sh` | 1 min | Terminal |
 | Many people for the last seat (E1), peak (E2), failures (E3) | `tests/load`, results in `results.md` | Long | Grafana, slides |
 | Update and rollback without errors (E5) | `experiment-5-upgrade.md` | Long | Terminal, slides |
+
+**Verifying an account.** With Ana in the seat map of any event on sale, and Elena in another window:
+
+1. Elena: *Profile* → *Reset verification*. A few seconds later she is no longer in Ana's list of friends, and *Join the queue* stops her.
+2. Elena: *Send verification code*; the code is under the **R** next to the field; *Confirm email*. Then *Verify with ID*, an invented number such
+   as `INE-84920194`, the box and *Submit for validation*.
+3. After 2 minutes her profile says *Verified* and she appears again in Ana's list.
+
+The check is simulated: nobody looks at the document. Its result does travel: auth-service publishes it and reservation-service updates the list.
 
 ## 4. Likely questions
 
