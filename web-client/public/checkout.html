@@ -76,8 +76,11 @@
 
         <form id="card-form" class="stack" autocomplete="off" novalidate>
           <div>
-            <label for="card-name">Cardholder name</label>
-            <input id="card-name" type="text" inputmode="text" maxlength="60" placeholder="e.g. Sergio Perez" required autocomplete="off">
+            <div class="label-row">
+              <label for="card-name">Cardholder name</label>
+              <span id="card-name-count" class="card-digits-count">0 / 26</span>
+            </div>
+            <input id="card-name" type="text" inputmode="text" maxlength="26" placeholder="e.g. Sergio Perez" required autocomplete="off">
           </div>
           <div>
             <div class="label-row">

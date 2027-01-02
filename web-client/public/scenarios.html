@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Demo Scenarios — TicketGuard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/scenarios.js"></script>
+</head>
+<body>
+<header><a class="brand" href="/">TicketGuard</a><a href="/tickets.html">My tickets</a><span id="who" class="soft"></span></header>
+<main>
+<div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+<div class="scenarios-shell">
+  <div class="page-head">
+    <div>
+      <div class="title-with-tip">
+        <h1>Demo Scenarios</h1>
+        <span class="info-tip" tabindex="0" aria-label="Presentation showcase of TicketGuard rules and resilience scenarios">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">Demo · Showcase</span>
+            <span class="info-tip-text">One-click access to key user journeys, anti-scalping rules, queue limits, sold-out handling, and fault-tolerance previews for live presentations.</span>
+          </span>
+        </span>
+      </div>
+      <p class="soft">Quickly launch live platform scenarios or preview edge cases without manually configuring each step.</p>
+    </div>
+    <div class="actions">
+      <a class="button small" href="/">Back to Concerts</a>
+      <a class="button small" href="/login.html">Sign in</a>
+    </div>
+  </div>
+
+  <!-- 1. Queue & Capacity Scenarios -->
+  <section class="scenario-section">
+    <div class="scenario-section-head">
+      <h2>Queue Limits &amp; Sold-Out States</h2>
+      <span class="badge badge-accent">UC07 · R8 · R19</span>
+    </div>
+    <div class="scenario-grid">
+      <article class="card scenario-card">
+        <div class="scenario-card-top">
+          <span class="badge badge-warn">503 · R8</span>
+          <span class="badge badge-soft">Page Preview</span>
+        </div>
+        <h3>Queue Full (3× Capacity Cap)</h3>
+        <p class="soft">Shows the load-shedding screen displayed when waiting + admitted shoppers reach 3× the venue capacity (<code>503 queue_full</code>, <code>Retry-After: 120s</code>).</p>
+        <div class="scenario-actions">
+          <a class="button primary small" href="/queue-full.html?demo=1">Open Queue Full screen</a>
+        </div>
+      </article>
+
+      <article class="card scenario-card">
+        <div class="scenario-card-top">
+          <span class="badge badge-bad">409 · R19</span>
+          <span class="badge badge-soft">Page Preview</span>
+        </div>
+        <h3>Sold-Out Concert (Queue Closure)</h3>
+        <p class="soft">Shows the automatic sold-out notice with 1-minute auto-close timer triggered when the last seat is paid (<code>event.sold_out</code>). Reopens if a ticket is cancelled.</p>
+        <div class="scenario-actions">
+          <a class="button primary small" href="/sold-out.html?demo=1">Open Sold-Out screen</a>
+        </div>
+      </article>
+
+      <article class="card scenario-card">
+        <div class="scenario-card-top">
+          <span class="badge badge-accent">ADR-01 · R10</span>
+          <span class="badge badge-soft">Interactive Preview</span>
+        </div>
+        <h3>Last-Seat Race &amp; 3-Attempt Limit</h3>
+        <p class="soft">Simulates atomic seat contention (<code>UPDATE ... WHERE status='FREE'</code>) where 1 buyer wins (<code>201</code>), others get <code>409</code>, and 3 failed attempts return the user to the queue.</p>
+        <div class="scenario-actions">
+          <button type="button" class="small primary" data-preview="contention">Launch interactive preview</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 2. Anti-Scalping, Identity & Role Separation (Live 1-Click Accounts) -->
+  <section class="scenario-section">
+    <div class="scenario-section-head">
+      <h2>Anti-Scalping, Identity &amp; Role Isolation (Live)</h2>
+      <span class="badge badge-ok">Real Backend Flows</span>
+    </div>
+    <div class="scenario-grid">
+      <article class="card scenario-card">
+        <div class="scenario-card-top">
+          <span class="badge badge-bad">403 · R2</span>
+          <span class="badge badge-ok">Live Account</span>
+        </div>
+        <h3>Unverified Account Blocked</h3>
+        <p class="soft">Signs in as <code>unverified@ticketguard.test</code> and tries to enter a live concert queue so you can see the real <code>403 account_not_verified</code> enforcement and Profile flag.</p>
+        <div class="scenario-actions">
+          <button type="button" class="small primary" data-live="unverified-queue">Try joining queue</button>
+          <button type="button" class="small" data-live="unverified-profile">Open Profile flag</button>
+        </div>
+      </article>
+
+      <article class="card scenario-card">
+        <div class="scenario-card-top">
+          <span class="badge badge-warn">R4 · 24 h Rule</span>
+          <span class="badge badge-ok">Live Account</span>
+        </div>
+        <h3>Friends &lt; 24 h Blocked on Seat Map</h3>
+        <p class="soft">Signs in as <strong>Sergio Checo Pérez</strong> (46/50 friends — some ≥24 h eligible, others only 4 h old and blocked from receiving tickets).</p>
+        <div class="scenario-actions">
+          <button type="button" class="small primary" data-live="checo-friends">Open Friends list</button>
+          <button type="button" class="small" data-live="checo-catalog">Browse Concerts</button>
+        </div>
+      </article>
+
+      <article class="card scenario-card">
+        <div class="scenario-card-top">
+          <span class="badge badge-accent">R2 · R3 · ADR-09</span>
+          <span class="badge badge-ok">Live + Dummy ID</span>
+        </div>
+        <h3>ID Verification &amp; Printable / Wallet Tickets</h3>
+        <p class="soft">Signs in as <strong>Ana</strong> to demonstrate the Profile ID confirmation modal, named tickets, printable PDF e-ticket with QR code, and Mobile Wallet pass.</p>
+        <div class="scenario-actions">
+          <button type="button" class="small primary" data-live="ana-profile">Open ID Verification</button>
+          <button type="button" class="small" data-live="ana-tickets">Open My Tickets</button>
+        </div>
+      </article>
+
+      <article class="card scenario-card">
+        <div class="scenario-card-top">
+          <span class="badge badge-accent">R17 · Isolation</span>
+          <span class="badge badge-ok">Live Portals</span>
+        </div>
+        <h3>Artist Studio vs. Manager Console</h3>
+        <p class="soft">Strict role separation: <strong>Queen</strong> (<code>artist</code>) and <strong>Manager</strong> (<code>manager</code>) only manage their own concerts &amp; sales totals (<code>403</code> on buy/friends, <code>404</code> on foreign events).</p>
+        <div class="scenario-actions">
+          <button type="button" class="small primary" data-live="queen-console">Sign in as Queen (Artist)</button>
+          <button type="button" class="small" data-live="manager-console">Sign in as Manager</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 3. Resilience & Fault Tolerance -->
+  <section class="scenario-section">
+    <div class="scenario-section-head">
+      <h2>Resilience &amp; Fault Tolerance</h2>
+      <span class="badge badge-accent">S2 · S4 · E3 · E4</span>
+    </div>
+    <div class="scenario-grid">
+      <article class="card scenario-card">
+        <div class="scenario-card-top">
+          <span class="badge badge-warn">202 · S2 / ADR-07</span>
+          <span class="badge badge-soft">Interactive + CLI</span>
+        </div>
+        <h3>Uncertain Payment &amp; Reconciliation</h3>
+        <p class="soft">Walks through PSP timeout → <code>202 PAYMENT_UNCERTAIN</code> → idempotent reconciler settlement with zero double charges, plus the live fault-injection command.</p>
+        <div class="scenario-actions">
+          <button type="button" class="small primary" data-preview="uncertain">Launch interactive preview</button>
+        </div>
+      </article>
+
+      <article class="card scenario-card">
+        <div class="scenario-card-top">
+          <span class="badge badge-bad">503 · S4 / M10</span>
+          <span class="badge badge-soft">Interactive + CLI</span>
+        </div>
+        <h3>Event Stack Down (Catalog Stays Up)</h3>
+        <p class="soft">Demonstrates graceful degradation: when <code>reservation-service</code> is stopped, purchases return <code>503</code> with retry countdown while public browsing stays 100% available.</p>
+        <div class="scenario-actions">
+          <button type="button" class="small primary" data-preview="outage">Launch interactive preview</button>
+        </div>
+      </article>
+
+      <article class="card scenario-card">
+        <div class="scenario-card-top">
+          <span class="badge badge-ok">E4 · 41 Checks</span>
+          <span class="badge badge-soft">CLI Reference</span>
+        </div>
+        <h3>Unauthorised Access &amp; Forged Tokens</h3>
+        <p class="soft">Inspect the 41 security assertions verified against the live stack (forged RS256 JWTs, cross-user <code>404</code>, role escalation <code>403</code>, internal route isolation).</p>
+        <div class="scenario-actions">
+          <button type="button" class="small primary" data-preview="security">View security checks</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 4. Live Concerts Snapshot -->
+  <section class="scenario-section">
+    <div class="scenario-section-head">
+      <div>
+        <h2>Live Concerts Snapshot (Real-Time Catalog)</h2>
+        <p class="soft scenario-sub">Current events loaded from <code>GET /v1/events</code> &amp; <code>/availability</code> — jump straight into any state.</p>
+      </div>
+      <button type="button" id="refresh-live" class="small">Refresh</button>
+    </div>
+    <div id="live-events" class="live-events-grid">
+      <p class="soft">Loading live concerts…</p>
+    </div>
+  </section>
+</div>
+</main>
+</body>
+</html>

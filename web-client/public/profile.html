@@ -25,11 +25,36 @@
         </span>
       </span>
     </div>
-    <span id="role-badge" class="badge badge-accent">User</span>
+    <div class="profile-badges">
+      <span id="verify-flag" class="badge badge-warn">ID verification required</span>
+      <span id="role-badge" class="badge badge-accent">User</span>
+    </div>
   </div>
   <p id="profile-desc" class="soft">Manage your personal details used across TicketGuard and friend lists.</p>
   <p><strong>Email:</strong> <span id="email"></span></p>
   <p class="soft"><strong>Account ID:</strong> <code id="user-id"></code></p>
+
+  <section id="verify-panel" class="verify-panel is-pending" aria-live="polite">
+    <div class="verify-panel-head">
+      <div class="title-with-tip">
+        <strong id="verify-status-title">Identity verification required</strong>
+        <span class="info-tip" tabindex="0" aria-label="SRS R2, R3, ADR-09: Account and identity verification">
+          <span class="info-tip-badge" aria-hidden="true">?</span>
+          <span class="info-tip-box" role="tooltip">
+            <span class="info-tip-ref">SRS · R2 · R3 · ADR-09</span>
+            <span class="info-tip-text">TicketGuard issues named, non-transferable tickets to prevent scalping. In production, user information is verified against an official ID. This screen provides a simulated ID confirmation flow — no document data is sent or stored on any server.</span>
+          </span>
+        </span>
+      </div>
+      <span id="verify-status-pill" class="badge badge-warn">Pending</span>
+    </div>
+    <p id="verify-status-desc" class="verify-panel-desc">To protect against resellers, please confirm your personal information with an official ID. (Simulated demo check — fictional data only.)</p>
+    <p id="verify-meta" class="verify-panel-meta" hidden></p>
+    <div class="actions verify-panel-actions">
+      <button type="button" id="btn-verify-id" class="small primary">Verify with ID (Demo)</button>
+      <button type="button" id="btn-verify-reset" class="small" hidden>Reset demo status</button>
+    </div>
+  </section>
 
   <form id="profile-form" class="stack">
     <div>

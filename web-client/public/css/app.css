@@ -1255,6 +1255,10 @@ tbody tr:hover { background: var(--surface-2); }
   align-items: flex-end;
   gap: 12px;
 }
+.sim-card-bottom > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
 .sim-card-label {
   display: block;
   font-size: 0.65rem;
@@ -1263,10 +1267,14 @@ tbody tr:hover { background: var(--surface-2); }
   color: #cbd5e1;
 }
 .sim-card-val {
+  display: block;
   font-size: 0.88rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .card-row-2 {
@@ -1289,6 +1297,9 @@ tbody tr:hover { background: var(--surface-2); }
 }
 .card-digits-count.complete {
   color: var(--ok);
+}
+.card-digits-count.at-limit {
+  color: var(--amber);
 }
 
 /* ── My Tickets (Pass Cards, Filters & Companion Initials Avatars) ────────── */
@@ -1414,7 +1425,16 @@ tbody tr:hover { background: var(--surface-2); }
 
 .ticket-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+button.btn-wallet-saved {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
 }
 
 .ticket-details {
@@ -1491,6 +1511,12 @@ tbody tr:hover { background: var(--surface-2); }
   display: flex;
   flex-direction: column;
   gap: 12px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.tg-modal--wide {
+  width: min(520px, 100%);
 }
 
 .tg-modal-head {
@@ -1599,8 +1625,530 @@ button.btn-danger-solid:hover:not(:disabled) {
 
 .ticket-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 6px;
   margin-top: 2px;
+}
+
+/* ── Profile Identity Verification Flag & Dummy Modal ─────────────────────── */
+
+.profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.verify-panel {
+  margin: 14px 0 18px;
+  padding: 14px 16px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.verify-panel.is-pending {
+  border-color: var(--amber-border);
+  background: var(--amber-soft);
+}
+.verify-panel.is-verified {
+  border-color: var(--ok-border);
+  background: var(--ok-soft);
+}
+.verify-panel.is-unverified {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+}
+
+.verify-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.verify-panel-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.verify-panel-meta {
+  margin: 0;
+  font-size: 0.78rem;
+  font-family: var(--mono);
+  color: var(--muted);
+}
+.verify-panel-actions {
+  margin-top: 4px;
+}
+
+.verify-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+}
+.verify-check-row input[type="checkbox"] {
+  width: auto;
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.verify-modal-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
+}
+
+/* ── Simulated Mobile Wallet Pass Modal ───────────────────────────────────── */
+
+.wallet-pass-card {
+  border-radius: 14px;
+  padding: 18px 20px;
+  background: linear-gradient(145deg, #0f172a 0%, #1e293b 55%, #1d4ed8 100%);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.35);
+}
+
+.wallet-pass-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.wallet-brand {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+}
+.wallet-sub {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #93c5fd;
+}
+
+.wallet-pass-event strong {
+  display: block;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.25;
+}
+.wallet-pass-event span {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+}
+
+.wallet-pass-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(203, 213, 225, 0.28);
+}
+@media (max-width: 480px) {
+  .wallet-pass-grid { grid-template-columns: 1fr; }
+}
+.wallet-field-label {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+.wallet-field-val {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #ffffff;
+  overflow-wrap: anywhere;
+}
+.wallet-field-val.mono {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+
+.wallet-qr-wrap {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+}
+.wallet-qr-caption {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.wallet-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ── Printable E-Ticket Preview & @media print PDF Export ─────────────────── */
+
+.tg-modal--eticket {
+  width: min(760px, 100%);
+}
+
+.print-ticket-root {
+  display: none;
+}
+
+.eticket-sheet {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+
+.eticket-banner {
+  background: linear-gradient(135deg, #0f172a, #1e3a8a);
+  color: #ffffff;
+  padding: 18px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.eticket-brand {
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.eticket-brand span { color: #60a5fa; }
+.eticket-brand-sub {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+.eticket-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.eticket-body {
+  padding: 20px 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 186px;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 620px) {
+  .eticket-body { grid-template-columns: 1fr; }
+}
+
+.eticket-title {
+  margin: 0 0 4px;
+  font-size: 1.32rem;
+  line-height: 1.2;
+  color: #0f172a;
+}
+.eticket-meta {
+  margin: 0 0 14px;
+  font-size: 0.85rem;
+  color: #475569;
+}
+
+.eticket-seat-box {
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  margin-bottom: 14px;
+}
+.eticket-seat-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #1d4ed8;
+}
+.eticket-seat-val {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin-top: 2px;
+}
+
+.eticket-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.eticket-field-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+.eticket-field-val {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.eticket-field-val.mono {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.eticket-qr-col {
+  text-align: center;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.eticket-qr-code {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #0f172a;
+}
+.eticket-qr-hint {
+  font-size: 0.68rem;
+  color: #64748b;
+}
+
+.eticket-footer {
+  padding: 12px 22px;
+  background: #f8fafc;
+  border-top: 1px dashed #cbd5e1;
+  font-size: 0.76rem;
+  color: #475569;
+  line-height: 1.45;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  body.printing-ticket {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  body.printing-ticket > :not(#print-ticket-root) {
+    display: none !important;
+  }
+  body.printing-ticket > #print-ticket-root {
+    display: block !important;
+  }
+  body.printing-ticket .eticket-sheet {
+    box-shadow: none;
+    border-color: #94a3b8;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body.printing-ticket .eticket-body {
+    grid-template-columns: minmax(0, 1fr) 186px;
+  }
+}
+
+/* ── Demo Scenarios Showcase Page ─────────────────────────────────────────── */
+
+.demo-scenarios-link {
+  margin: 12px 0 0;
+  text-align: center;
+}
+
+.scenarios-shell {
+  max-width: 1060px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.scenario-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.scenario-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 14px;
+}
+.scenario-section-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.scenario-sub {
+  margin: 2px 0 0;
+  font-size: 0.86rem;
+}
+
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.scenario-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.scenario-card h3 {
+  margin: 0;
+  font-size: 1.02rem;
+  color: var(--ink);
+}
+.scenario-card p {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.48;
+}
+
+.scenario-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.scenario-actions {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scenario-sim-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.scenario-kv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 10px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.scenario-cmd-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.scenario-cmd-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+.scenario-cmd-pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  overflow-x: auto;
+  color: var(--ink);
+}
+
+.live-events-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.live-event-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 15px 17px;
+}
+.live-event-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.live-event-meta {
+  font-size: 0.8rem;
+}
+.live-event-occ {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
 }
 
 /* Circular 2-letter uppercase user initial avatars */

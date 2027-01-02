@@ -1,6 +1,6 @@
 import {
-  $, ApiError, confirmDialog, el, explain, loadEvent, notice, persist, personName, save, seatLabel, serverNow, session,
-  show, start,
+  $, ApiError, confirmDialog, el, explain, formatDateTime, loadEvent, notice, persist, personName, save, seatLabel,
+  serverNow, session, show, start,
 } from './core.js';
 
 const STATUS = { ISSUED: 'Issued', CANCELLED: 'Cancelled' };
@@ -101,6 +101,356 @@ if (ctx.user.role !== 'user') {
     }
   }
 
+  // --- Printable E-Ticket (PDF) & Simulated Mobile Wallet Pass --------------------
+
+  const WALLET_KEY = (ticketId) => `ticketguard-wallet:${ticketId}`;
+
+  function isInWallet(ticketId) {
+    try { return Boolean(localStorage.getItem(WALLET_KEY(ticketId))); } catch { return false; }
+  }
+
+  function setInWallet(ticketId, added) {
+    try {
+      if (added) localStorage.setItem(WALLET_KEY(ticketId), new Date().toISOString());
+      else localStorage.removeItem(WALLET_KEY(ticketId));
+    } catch { /* ignore */ }
+  }
+
+  /** Deterministic 25x25 vector QR-style SVG built with DOM nodes (100% CSP-safe, no external libs). */
+  function makeQrSvgElement(seed, size = 148) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const N = 25;
+    const grid = Array.from({ length: N }, () => Array(N).fill(null));
+
+    const placeFinder = (r0, c0) => {
+      for (let dr = -1; dr <= 7; dr += 1) {
+        for (let dc = -1; dc <= 7; dc += 1) {
+          const r = r0 + dr;
+          const c = c0 + dc;
+          if (r < 0 || r >= N || c < 0 || c >= N) continue;
+          const border = dr === -1 || dr === 7 || dc === -1 || dc === 7;
+          const ring = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+          const core = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+          grid[r][c] = !border && (ring || core);
+        }
+      }
+    };
+    placeFinder(0, 0);
+    placeFinder(0, N - 7);
+    placeFinder(N - 7, 0);
+
+    // Alignment pattern at (16, 16)
+    for (let dr = -2; dr <= 2; dr += 1) {
+      for (let dc = -2; dc <= 2; dc += 1) {
+        const ring = Math.abs(dr) === 2 || Math.abs(dc) === 2;
+        const center = dr === 0 && dc === 0;
+        grid[16 + dr][16 + dc] = ring || center;
+      }
+    }
+    // Timing lines
+    for (let i = 8; i < N - 8; i += 1) {
+      if (grid[6][i] === null) grid[6][i] = i % 2 === 0;
+      if (grid[i][6] === null) grid[i][6] = i % 2 === 0;
+    }
+
+    // Deterministic FNV-1a + xorshift PRNG from seed
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i += 1) {
+      h ^= seed.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    let state = (h >>> 0) || 0x9e3779b9;
+    const nextBit = () => {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      return ((state >>> 0) & 1) === 1;
+    };
+
+    const vb = N + 4;
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${vb} ${vb}`);
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Ticket QR code');
+
+    const bg = document.createElementNS(NS, 'rect');
+    bg.setAttribute('width', String(vb));
+    bg.setAttribute('height', String(vb));
+    bg.setAttribute('fill', '#ffffff');
+    svg.append(bg);
+
+    const group = document.createElementNS(NS, 'g');
+    group.setAttribute('fill', '#0f172a');
+    for (let r = 0; r < N; r += 1) {
+      for (let c = 0; c < N; c += 1) {
+        const filled = grid[r][c] === null ? nextBit() : grid[r][c];
+        if (filled) {
+          const rect = document.createElementNS(NS, 'rect');
+          rect.setAttribute('x', String(c + 2));
+          rect.setAttribute('y', String(r + 2));
+          rect.setAttribute('width', '1');
+          rect.setAttribute('height', '1');
+          group.append(rect);
+        }
+      }
+    }
+    svg.append(group);
+    return svg;
+  }
+
+  function triggerDownload(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = el('a', { href: url, download: filename });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function downloadCalendarIcs(t, event) {
+    if (!event?.starts_at) {
+      notice('Event schedule is unavailable for calendar export.', 'error');
+      return;
+    }
+    const toIcsDate = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    const startMs = Date.parse(event.starts_at);
+    const endMs = startMs + 2.5 * 3_600_000;
+    const seatText = seatLabel(event, t.seat_id);
+    const holder = personName(ctx.user, t.holder_id).replace(/\s*\(you\)\s*$/i, '');
+    const cleanIcs = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//TicketGuard//Concert Pass//EN',
+      'BEGIN:VEVENT',
+      `UID:${t.id}@ticketguard.local`,
+      `DTSTAMP:${toIcsDate(Date.now())}`,
+      `DTSTART:${toIcsDate(startMs)}`,
+      `DTEND:${toIcsDate(endMs)}`,
+      `SUMMARY:${cleanIcs(`${event.name} — TicketGuard Pass`)}`,
+      `LOCATION:${cleanIcs(`${event.venue_name}, ${event.city}`)}`,
+      `DESCRIPTION:${cleanIcs(`Named Ticket Holder: ${holder}\\nSeat: ${seatText}\\nPass ID: ${t.id}\\nBring official photo ID matching the ticket holder name.`)}`,
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n');
+    const slug = event.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'concert';
+    triggerDownload(`ticketguard-${slug}-${t.id.slice(0, 8)}.ics`, ics, 'text/calendar;charset=utf-8');
+    notice('Calendar pass (.ics) downloaded.', 'info');
+  }
+
+  function buildPrintableSheetNode(t, event) {
+    const title = event ? event.name : `Event ${t.event_id.slice(0, 8)}`;
+    const venueLine = event ? `${event.venue_name} · ${event.city}` : 'Venue details unavailable';
+    const dateLine = event
+      ? `${shortDate.format(Date.parse(event.starts_at))} · ${shortTime.format(Date.parse(event.starts_at))}`
+      : '—';
+    const seatText = event ? seatLabel(event, t.seat_id) : t.seat_id;
+    const holder = personName(ctx.user, t.holder_id).replace(/\s*\(you\)\s*$/i, '');
+    const payer = personName(ctx.user, t.payer_id).replace(/\s*\(you\)\s*$/i, '');
+    const passCode = `TG-${t.id.slice(0, 8).toUpperCase()}`;
+
+    const field = (label, value, mono = false) => el('div', {},
+      el('div', { className: 'eticket-field-label', textContent: label }),
+      el('div', { className: `eticket-field-val${mono ? ' mono' : ''}`, textContent: value }));
+
+    return el('article', { className: 'eticket-sheet' },
+      el('div', { className: 'eticket-banner' },
+        el('div', {},
+          el('div', { className: 'eticket-brand' },
+            'ticket',
+            el('span', { textContent: 'guard' })),
+          el('div', { className: 'eticket-brand-sub', textContent: 'Official Named E-Ticket · Anti-Resale Platform' })),
+        el('span', { className: 'eticket-pill', textContent: 'Non-Transferable · Issued' })),
+      el('div', { className: 'eticket-body' },
+        el('div', {},
+          el('h2', { className: 'eticket-title', textContent: title }),
+          el('p', { className: 'eticket-meta', textContent: `${dateLine} · ${venueLine}` }),
+          el('div', { className: 'eticket-seat-box' },
+            el('div', { className: 'eticket-seat-label', textContent: 'Assigned Seat' }),
+            el('div', { className: 'eticket-seat-val', textContent: seatText })),
+          el('div', { className: 'eticket-details' },
+            field('Ticket Holder', holder),
+            field('Paid By', payer),
+            field('Issued At', formatDateTime(t.issued_at)),
+            field('Status', STATUS[t.status] || t.status),
+            field('Ticket ID', t.id, true),
+            field('Order ID', t.order_id, true))),
+        el('aside', { className: 'eticket-qr-col' },
+          makeQrSvgElement(`TG|${t.id}|${t.event_id}|${t.seat_id}`, 152),
+          el('div', { className: 'eticket-qr-code', textContent: passCode }),
+          el('div', { className: 'eticket-qr-hint', textContent: 'Scan at venue entrance (Demo QR)' }))),
+      el('div', { className: 'eticket-footer' },
+        el('strong', { textContent: 'Anti-scalping entry policy (R3 / R6): ' }),
+        'This ticket is strictly personal and tied to the holder named above. Present a valid official photo ID matching the ticket holder name at the gate.'));
+  }
+
+  /** CSP-compliant print / Save as PDF preview using @media print on #print-ticket-root. */
+  function printTicketPdf(t, event) {
+    const prev = document.getElementById('tg-print-backdrop');
+    if (prev) prev.remove();
+    const prevRoot = document.getElementById('print-ticket-root');
+    if (prevRoot) prevRoot.remove();
+
+    const printRoot = el('div', { id: 'print-ticket-root', className: 'print-ticket-root' },
+      buildPrintableSheetNode(t, event));
+    document.body.append(printRoot);
+
+    const doPrint = () => {
+      const cleanup = () => {
+        document.body.classList.remove('printing-ticket');
+        window.removeEventListener('afterprint', cleanup);
+      };
+      window.addEventListener('afterprint', cleanup);
+      document.body.classList.add('printing-ticket');
+      window.print();
+      setTimeout(cleanup, 1500);
+    };
+
+    const printBtn = el('button', { type: 'button', className: 'primary', textContent: 'Print / Save as PDF' });
+    printBtn.onclick = doPrint;
+    const icsBtn = el('button', { type: 'button', textContent: 'Calendar (.ics)' });
+    icsBtn.disabled = !event?.starts_at;
+    icsBtn.onclick = () => downloadCalendarIcs(t, event);
+    const closeBtn = el('button', { type: 'button', textContent: 'Close' });
+
+    const modal = el('div', {
+      className: 'tg-modal tg-modal--eticket',
+      role: 'dialog',
+      ariaModal: 'true',
+      ariaLabelledby: 'tg-print-title',
+    },
+    el('div', { className: 'tg-modal-head' },
+      el('span', { className: 'tg-modal-icon', ariaHidden: 'true', textContent: 'PDF' }),
+      el('div', {},
+        el('h3', { id: 'tg-print-title', textContent: 'Printable E-Ticket / PDF' }),
+        el('span', { className: 'soft', textContent: 'Click Print / Save as PDF and choose "Save as PDF" in your browser print dialog.' }))),
+    buildPrintableSheetNode(t, event),
+    el('div', { className: 'wallet-modal-actions' }, printBtn, icsBtn, closeBtn));
+
+    const backdrop = el('div', { id: 'tg-print-backdrop', className: 'tg-modal-backdrop' }, modal);
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.classList.remove('printing-ticket');
+      backdrop.remove();
+      printRoot.remove();
+    };
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        close();
+      }
+    };
+    closeBtn.onclick = close;
+    backdrop.onclick = (ev) => { if (ev.target === backdrop) close(); };
+    document.addEventListener('keydown', onKey);
+    document.body.append(backdrop);
+    printBtn.focus();
+  }
+
+  function openWalletModal(t, event, onStateChange) {
+    const prev = document.getElementById('tg-wallet-backdrop');
+    if (prev) prev.remove();
+
+    const title = event ? event.name : `Event ${t.event_id.slice(0, 8)}`;
+    const venueLine = event ? `${event.venue_name}, ${event.city}` : 'Venue details unavailable';
+    const dateLine = event
+      ? `${shortDate.format(Date.parse(event.starts_at))} · ${shortTime.format(Date.parse(event.starts_at))}`
+      : '—';
+    const seatText = event ? seatLabel(event, t.seat_id) : t.seat_id;
+    const holder = personName(ctx.user, t.holder_id).replace(/\s*\(you\)\s*$/i, '');
+    const passCode = `TG-${t.id.slice(0, 8).toUpperCase()}`;
+
+    const walletStatus = el('span', { className: 'badge' });
+    const addWalletBtn = el('button', { type: 'button', className: 'primary' });
+    const syncWalletState = () => {
+      const saved = isInWallet(t.id);
+      walletStatus.className = saved ? 'badge badge-ok' : 'badge badge-soft';
+      walletStatus.textContent = saved ? 'In Wallet (Demo)' : 'Simulated Pass';
+      addWalletBtn.textContent = saved ? 'Added to Wallet ✓ (Remove)' : 'Add to Apple / Google Wallet (Demo)';
+      if (onStateChange) onStateChange(saved);
+    };
+
+    addWalletBtn.onclick = () => {
+      const next = !isInWallet(t.id);
+      setInWallet(t.id, next);
+      syncWalletState();
+      notice(
+        next
+          ? 'Ticket added to Mobile Wallet (simulated demo — real .pkpass signing requires Apple/Google certificates).'
+          : 'Ticket removed from simulated Mobile Wallet.',
+        'info',
+      );
+    };
+
+    const icsBtn = el('button', { type: 'button', textContent: 'Calendar (.ics)' });
+    icsBtn.disabled = !event?.starts_at;
+    icsBtn.onclick = () => downloadCalendarIcs(t, event);
+
+    const pdfBtn = el('button', { type: 'button', textContent: 'Print / PDF' });
+    pdfBtn.onclick = () => printTicketPdf(t, event);
+
+    const closeBtn = el('button', { type: 'button', textContent: 'Close' });
+
+    const passCard = el('div', { className: 'wallet-pass-card' },
+      el('div', { className: 'wallet-pass-top' },
+        el('div', {},
+          el('span', { className: 'wallet-brand', textContent: 'TICKETGUARD' }),
+          el('span', { className: 'wallet-sub', textContent: 'MOBILE CONCERT PASS' })),
+        walletStatus),
+      el('div', { className: 'wallet-pass-event' },
+        el('strong', { textContent: title }),
+        el('span', { textContent: `${dateLine} · ${venueLine}` })),
+      el('div', { className: 'wallet-pass-grid' },
+        el('div', {},
+          el('span', { className: 'wallet-field-label', textContent: 'Seat' }),
+          el('span', { className: 'wallet-field-val', textContent: seatText })),
+        el('div', {},
+          el('span', { className: 'wallet-field-label', textContent: 'Holder (ID required)' }),
+          el('span', { className: 'wallet-field-val', textContent: holder })),
+        el('div', {},
+          el('span', { className: 'wallet-field-label', textContent: 'Pass Code' }),
+          el('span', { className: 'wallet-field-val mono', textContent: passCode }))),
+      el('div', { className: 'wallet-qr-wrap' },
+        makeQrSvgElement(`TG|${t.id}|${t.event_id}|${t.seat_id}`, 136),
+        el('span', { className: 'wallet-qr-caption', textContent: `${passCode} · Non-transferable` })));
+
+    const modal = el('div', {
+      className: 'tg-modal tg-modal--wide',
+      role: 'dialog',
+      ariaModal: 'true',
+      ariaLabelledby: 'tg-wallet-title',
+    },
+    el('div', { className: 'tg-modal-head' },
+      el('span', { className: 'tg-modal-icon', ariaHidden: 'true', textContent: 'W' }),
+      el('div', {},
+        el('h3', { id: 'tg-wallet-title', textContent: 'Digital Wallet Pass' }),
+        el('span', { className: 'soft', textContent: 'Simulated Apple / Google Wallet preview' }))),
+    passCard,
+    el('div', { className: 'wallet-modal-actions' }, addWalletBtn, icsBtn, pdfBtn, closeBtn));
+
+    const backdrop = el('div', { id: 'tg-wallet-backdrop', className: 'tg-modal-backdrop' }, modal);
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      backdrop.remove();
+    };
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        close();
+      }
+    };
+    closeBtn.onclick = close;
+    backdrop.onclick = (ev) => { if (ev.target === backdrop) close(); };
+    document.addEventListener('keydown', onKey);
+    syncWalletState();
+    document.body.append(backdrop);
+    addWalletBtn.focus();
+  }
+
   /** R12: only the holder, up to the event's cancellation window. The server decides; this only hides the button. */
   function cancellable(t, event) {
     return t.status === 'ISSUED' && t.holder_id === ctx.user.user_id && event
@@ -132,7 +482,27 @@ if (ctx.user.role !== 'user') {
         notice(explain(e), 'error');
       }
     };
-    return el('div', { className: 'ticket-actions' }, button);
+    return button;
+  }
+
+  function ticketActions(t, event) {
+    const buttons = [];
+    if (t.status === 'ISSUED') {
+      const pdfBtn = el('button', { type: 'button', className: 'small', textContent: 'Print / PDF' });
+      pdfBtn.onclick = () => printTicketPdf(t, event);
+      const walletBtn = el('button', {
+        type: 'button',
+        className: `small${isInWallet(t.id) ? ' btn-wallet-saved' : ''}`,
+        textContent: isInWallet(t.id) ? 'In Wallet ✓' : 'Add to Wallet',
+      });
+      walletBtn.onclick = () => openWalletModal(t, event, (saved) => {
+        walletBtn.textContent = saved ? 'In Wallet ✓' : 'Add to Wallet';
+        walletBtn.classList.toggle('btn-wallet-saved', saved);
+      });
+      buttons.push(pdfBtn, walletBtn);
+    }
+    if (cancellable(t, event)) buttons.push(cancelButton(t, event));
+    return buttons.length ? el('div', { className: 'ticket-actions' }, ...buttons) : '';
   }
 
   function card(t) {
@@ -200,7 +570,7 @@ if (ctx.user.role !== 'user') {
         el('div', { className: 'ticket-seat-row' },
           el('div', { className: 'ticket-seat' },
             el('span', { textContent: known ? seatLabel(known.event, t.seat_id) : t.seat_id })),
-          cancellable(t, event) ? cancelButton(t, event) : ''),
+          ticketActions(t, event)),
         companionsRow,
         detailsDrawer));
   }
