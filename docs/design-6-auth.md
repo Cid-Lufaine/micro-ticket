@@ -45,12 +45,13 @@ decoding the token.
 - Argon2id (`argon2-cffi`) with OWASP's minimum parameters: m = 19 MiB, t = 2, p = 1. The hash runs in a thread (releases the GIL)
   with at most 8 at once: 8 × 19 MiB fit in the container's 384 MB (table 2.4). If the parameters change, the hash is made again
   on the next correct login.
-- Normalised email (no spaces, lower case), unique. Password of 8 to 128 characters, without composition rules (NIST 800-63B).
+- Normalised email (no spaces, lower case), unique. New passwords of 10 to 128 characters with an uppercase letter,
+  a number and a special character (IMP-56); the seeded accounts only need 8.
 - Login with an unknown email: a hash is computed anyway (same time as a real one) and 401.
 - Registration: the email is taken as verified (SAD 1.2): `verified_at = now()`, role `user`. The verification "mail" is written to
   the log. Publishes `user.registered` (`user_id`, `email`, `role`, `registered_at`) through the outbox, in the same transaction.
 - **Special accounts (additive):** `POST /internal/v1/accounts` with a service token (`aud` auth-service, scope `accounts:seed`, like
-  payment's `/internal`) creates accounts with role `manager` or unverified. Only the seeder uses it; api-gateway does not route it.
+  payment's `/internal`) creates the demo accounts, of any role, verified or not (8 characters are enough, IMP-56). Only the seeders use it; api-gateway does not route it.
 
 ### 1.4 Password recovery and change
 

@@ -20,19 +20,22 @@ Rules:
 - Lost answer (S3): before repeating, the active hold or its order is queried.
 - Pass ended for reservation and still ADMITTED in queue-service: the waiting screen ignores that pass until it changes.
 
-## Storefront redesign (PR #9 and #10, 2027-01-01)
+## Storefront redesign (PR #9, #10 and #12, 2027-01-01)
 
-Only the client changed: no route, message or rule of the services is different.
+PR #9 and #10 changed only the client. PR #12 also changed two rules of the services (IMP-56 and IMP-57).
 
 - **Shop.** Without filters it opens with a carousel of up to 5 upcoming concerts and a ranking of the 4 with the largest share of
   seats taken. The share comes from `GET /v1/events/{id}/availability`, one request for each of the first 18 events of the list.
   In the demo it includes the seats that start as taken (`blocked_seats`), so it does not mean sales. The images are one per genre
   (`img/genres/*.webp`).
+- **Event page.** Prices are grouped by tier, with the sections and free seats of each one; the map stays visible while scrolling. The
+  description is a text of the client (`home.js`) chosen by title or genre when the event has none.
 - **Seat map.** One tile per section with its price and how full it is, grouped by floor (A, B, C) in the large venues. The chosen seats,
   the person of each one and the total are in a bar that stays visible. Only the buyer is assigned by itself; the friend of each
-  extra seat is always chosen by hand. This screen has no button to leave the queue: the turn ends by inactivity.
-- **Simulated card.** The form is only visual: the fields can be left empty, they are emptied when paying, and nothing typed is
-  stored or sent. The result is decided by psp-sim (IMP-54).
+  extra seat is always chosen by hand. This screen has no button to leave the queue, on purpose: the turn ends by inactivity.
+- **Simulated card.** *Pay now* is enabled when the form is complete: name, 16 digits, an expiry date not in the past and a CVV of 3 or 4
+  digits. Any invented number is accepted. The check is only of the client: the fields are emptied when paying, and nothing typed is stored or sent. The result is decided by psp-sim (IMP-54).
+- **Passwords.** Registration, change and recovery mark each rule as it is met (`watchPasswordRules` in `forms.js`).
 - **My tickets.** Filter, order and search work on the tickets already loaded, not on the server. "Going with" shows the friends with a
   ticket for the same event among the purchases of the user.
 - **Confirmations.** `confirmDialog` (`core.js`) replaces the `confirm()` of the browser. A test presses `#modal-confirm`.

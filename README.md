@@ -25,6 +25,10 @@ Only reservation → payment (and payment → psp-sim) is synchronous. Everythin
 (`ticketguard.events`, versioned JSON envelopes, transactional outbox, idempotent consumers, retries 1 s/5 s/30 s
 and a DLQ). Contracts: `contracts/openapi/ticketguard-v1.yaml` and `contracts/events/*.json`.
 
+What each step of a purchase uses, and how many instances answer (explained in `docs/SAD.md` §2.4):
+
+![Navigation flow and instances](docs/platform-flow.svg)
+
 ## Repository layout
 
 ```
@@ -105,12 +109,12 @@ bash scripts/verify_h0.sh                                              # both st
 `deploy/platform/certs/` (not committed: it holds private keys). It needs `openssl`, which Git Bash includes.
 
 ```bash
-MSYS_NO_PATHCONV=1 bash deploy/tls-setup.sh           # the variable is only needed in Git Bash on Windows
+bash deploy/tls-setup.sh
 docker restart ticketguard-platform-traefik-1
 ```
 
 The browser trusts it once `ca.crt` is trusted by the system. On Windows, from PowerShell:
-`certutil -user -addstore Root deploy\platform\certs\ca.crt`; on a Mac, the script prints the command. Whoever has `ca.key` could
+`certutil -user -addstore Root deploy\platform\certs\ca.crt`; the script prints the command for this computer. Whoever has `ca.key` could
 then imitate any site on this computer: do not share it, and remove the authority when you finish
 (`certutil -user -delstore Root "TicketGuard Local Dev CA"`).
 
@@ -120,6 +124,7 @@ The seeder goes through the real services: accounts in auth-service, names in pr
 and published by the manager in catalog-service, which sends `event.published` to queue and reservation. The
 friendships are written by profile-service itself (`profile-demo-seed`, demo only) dated 30 days ago, because R4
 only lets friends of at least 24 h before the sale be chosen. **Every account uses the password `TicketGuard2026`.**
+An account you register yourself needs 10 characters or more, with an uppercase letter, a number and a special character.
 
 | Account | Notes |
 |---|---|
@@ -166,10 +171,13 @@ python3 scripts/seed_events_tickets.py   # sells 56 tickets of the artists' conc
 
 They do not depend on each other. Both can be repeated; a data reset deletes what they create. An event created by hand in the manager console always starts empty.
 
+**Demo of the queue.** `bash scripts/demo.sh` creates *Evento Demo* with 60 people in the queue that moves slowly, to use Ana, Bruno and Carla by
+hand: [`docs/presentation.md`](docs/presentation.md) §3b.
+
 **First purchase.** Open <https://localhost>, log in as `ana@ticketguard.test`, choose *Rock Night*, join the queue (with few
 people the turn comes in seconds), choose up to 6 adjacent seats and a friend for each extra one, press *Hold & Pay* and then *Pay now* (the card is
-simulated: its fields can be left empty). The ticket is in
-*My tickets*. To try several accounts at once use one browser tab for each: the session belongs to the tab.
+simulated and nothing typed is sent, but it has to be complete: for example `4532 1234 5678 9012`, any future date and CVV `123`). The ticket
+is in *My tickets*. To try several accounts at once use one browser tab for each: the session belongs to the tab.
 
 ### Inspecting the data (development only)
 
@@ -218,6 +226,9 @@ bash deploy/restore.sh backups/<date>        # REPLACES all current data and sta
 - **A route answers `404 page not found` (plain text)** after editing `deploy/platform/api-gateway/routes.yaml`:
   on Windows, Traefik does not see changes to mounted files. `docker restart ticketguard-platform-api-gateway-1
   ticketguard-platform-api-gateway-2`, then check `docker logs ticketguard-platform-api-gateway-1` for rule errors.
+- **After updating without resetting the data, a new kind of message does not reach a service** (for example, whoever cancels all their tickets
+  still cannot queue again): RabbitMQ only reads `deploy/platform/rabbitmq/definitions.json` when it starts.
+  `docker restart ticketguard-platform-rabbitmq-1`.
 - **Ports 80/443 busy**: set `EDGE_HTTP_PORT` and `EDGE_HTTPS_PORT` in `.env` and start again; the shop is then at
   `https://localhost:<port>`.
 - **PostgreSQL refuses the password after changing `.env`**: a database keeps the password it was created with. Put the old

@@ -461,14 +461,12 @@ async def _seed_async(
         async def create_account(spec: dict[str, Any]) -> None:
             async with auth_sem:
                 body = {"email": spec["email"], "password": password}
-                if spec["role"] == "user" and spec["verified"]:
-                    r = await auth.post("/v1/auth/register", json=body)
-                else:
-                    r = await auth.post(
-                        "/internal/v1/accounts",
-                        headers={"Authorization": f"Bearer {seed_token}"},
-                        json=body | {"role": spec["role"], "verified": spec["verified"]},
-                    )
+                # Not the public registration: the demo password does not meet its rules (IMP-56).
+                r = await auth.post(
+                    "/internal/v1/accounts",
+                    headers={"Authorization": f"Bearer {seed_token}"},
+                    json=body | {"role": spec["role"], "verified": spec["verified"]},
+                )
                 if r.status_code == 201:
                     spec["user_id"] = r.json()["user_id"]
                     return

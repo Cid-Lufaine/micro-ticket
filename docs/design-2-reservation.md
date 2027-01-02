@@ -9,7 +9,7 @@
 | `seats` | event_id, seat_id | zone, row, number, price, FREE/HELD/SOLD; index (event_id, zone_id, status) |
 | `admissions` | pass_id | copy of `admission.*` (D1); ENDED is final even if it arrives before `granted` |
 | `attempts` | event_id, user_id, pass_id | failed attempts of the pass (R10, D4a) |
-| `reservations` | id | partial unique (event_id, buyer_id) in ACTIVE/PAYING/CONFIRMED (I3) |
+| `reservations` | id | partial unique (event_id, buyer_id) in ACTIVE/PAYING/CONFIRMED with `active_buyer` (I3); it becomes false when every ticket is cancelled (IMP-57) |
 | `reservation_seats` | reservation_id, seat_id | beneficiary per seat |
 | `claims` | event_id, user_id | one person, one seat (I2) |
 | `friend_links` | user_id < friend_id | one row per pair; the most recent message wins |

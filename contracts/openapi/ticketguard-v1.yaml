@@ -43,7 +43,7 @@ paths:
       operationId: register
       summary: Create an account (UC03); the email is taken as verified
       security: []
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Credentials'}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Registration'}}}}
       responses:
         '201':
           description: Account created; publishes user.registered
@@ -431,7 +431,8 @@ paths:
       description: |
         Only the holder, up to the event's cancellation_window_hours (48 h by default) before it starts. The seat
         goes back on sale and ticket.cancelled (reason HOLDER_CANCELLED) asks payment to refund the ticket's price
-        to the payer. Naturally idempotent: cancelling a cancelled ticket answers 200 with the same ticket, so no
+        to the payer. Once every ticket of the purchase is cancelled, its buyer can queue and buy again (IMP-57).
+        Naturally idempotent: cancelling a cancelled ticket answers 200 with the same ticket, so no
         Idempotency-Key is needed. The payer who is not the holder gets 403 not_ticket_holder (they can see the
         ticket); anyone else, 404.
       responses:
@@ -504,7 +505,8 @@ paths:
       description: |
         Informative: POST /v1/holds checks it again. `has_seat`: they already have a seat held or sold in the
         event (I2). `friendship_too_recent`: the friendship was under 24 h old when the sale opened (R4). `can_buy` is
-        false if the user already confirmed their purchase in the event (I3). X-Event-ID must match eventId.
+        false if the user has a confirmed purchase in the event with a ticket not cancelled (I3, IMP-57). X-Event-ID must
+        match eventId.
       responses:
         '200':
           description: Possible beneficiaries; the first one is the user
@@ -1297,7 +1299,7 @@ components:
         - {const: queue_not_open, description: '409 the queue is not open'}
         - {const: sold_out, description: '409 every seat of the event is sold (IMP-53)'}
         - {const: seats_unavailable, description: '409 a seat is no longer free (IMP-2)'}
-        - {const: already_has_ticket, description: '409 the buyer already has a confirmed reservation'}
+        - {const: already_has_ticket, description: '409 the buyer already has a confirmed reservation with a ticket not cancelled (IMP-57)'}
         - {const: beneficiary_already_has_ticket, description: '409 a beneficiary already has a seat'}
         - {const: sale_not_open, description: '409 the sale is not ON_SALE, or the event has already started (R16)'}
         - {const: hold_expired, description: '409 the hold expired, was cancelled or its payment deadline passed'}
@@ -1552,7 +1554,18 @@ components:
       required: [email, password]
       properties:
         email: {type: string, maxLength: 254, description: 'Normalised (no spaces, lower case)'}
-        password: {type: string, minLength: 8, maxLength: 128, description: 'In login 1 character is enough'}
+        password: {type: string, minLength: 1, maxLength: 128}
+    NewPassword:
+      type: string
+      minLength: 10
+      maxLength: 128
+      description: 'At least 1 uppercase letter, 1 number and 1 special character (neither letter, number nor space); otherwise 422 (IMP-56)'
+    Registration:
+      type: object
+      required: [email, password]
+      properties:
+        email: {type: string, maxLength: 254, description: 'Normalised (no spaces, lower case)'}
+        password: {$ref: '#/components/schemas/NewPassword'}
     Account:
       type: object
       required: [user_id, email, role, verified]
@@ -1586,16 +1599,17 @@ components:
       required: [token, password]
       properties:
         token: {type: string}
-        password: {type: string, minLength: 8, maxLength: 128}
+        password: {$ref: '#/components/schemas/NewPassword'}
     PasswordChange:
       type: object
       required: [current_password, password]
       properties:
         current_password: {type: string}
-        password: {type: string, minLength: 8, maxLength: 128}
+        password: {$ref: '#/components/schemas/NewPassword'}
     SeedAccount:
       allOf: [{$ref: '#/components/schemas/Credentials'}]
       properties:
+        password: {type: string, minLength: 8, maxLength: 128, description: 'Demo accounts: without the rules of NewPassword (IMP-56)'}
         role: {type: string, enum: [user, artist, manager], default: user}
         verified: {type: boolean, default: true}
     Money:
@@ -1642,7 +1656,7 @@ components:
             payer_id: {type: string, format: uuid}
         has_purchased:
           type: boolean
-          description: Only in GET and only if true (IMP-48). They already made their purchase in the event (I3) and cannot hold again.
+          description: Only in GET and only if true (IMP-48). They have a purchase in the event with a ticket not cancelled (I3, IMP-57) and cannot hold again.
     SeatAssignment:
       type: object
       required: [seat_id, beneficiary_id]

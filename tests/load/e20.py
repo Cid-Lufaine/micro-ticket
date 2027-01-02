@@ -18,7 +18,7 @@ from locust import FastHttpUser, constant_throughput, events, task
 OUT = os.environ.get("OUT", "/load/results/manual")
 HOST = os.environ.get("TARGET", "https://traefik")
 ACCOUNTS = int(os.environ.get("ACCOUNTS", "200"))
-PASSWORD = "load-test-password"
+PASSWORD = "Load-Test-Password1!"  # meets the registration rules (IMP-56)
 RUN = os.environ.get("RUN", str(int(time.time())))
 EMAILS = [f"load-{RUN}-{i:04}@ticketguard.test" for i in range(ACCOUNTS)]
 READY = Event()

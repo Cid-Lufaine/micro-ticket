@@ -82,7 +82,7 @@ The platform answers the scalping problem with three mechanisms:
 | R9 | Holding seats keeps them for 10 min; expiry can be extended by at most 120 s during payment | reservation |
 | R10 | A hold that ends due to the user (expired, declined, cancelled) counts as one failed attempt; platform failures do not count | reservation, queue |
 | R11 | Sale confirmed only with successful payment; simulator approves 80%, declines 20% (IMP-54) | reservation, payment |
-| R12 | Only the holder can cancel a ticket, up to 48 h before the event; seat returns to inventory, full refund | reservation, payment |
+| R12 | Only the holder can cancel a ticket, up to 48 h before the event; seat returns to inventory, full refund. Once every ticket of a purchase is cancelled, its buyer can queue and buy again in the event (IMP-57) | reservation, payment, queue |
 | R13 | One event per venue per day; manager can only manage own events (others → 404) | catalog, reservation |
 | R14 | Prices only changeable while PAUSED or DRAFT; pausing only until 48 h before event | catalog, reservation |
 | R15 | Manager can cancel own event: queue closes, holds released, all sold tickets fully refunded | catalog, reservation, payment |
@@ -211,7 +211,7 @@ Public traffic enters only through **Traefik** (TLS, per-IP rate limiting, balan
 | catalog-service | Cities, venues, events, prices, availability read view | catalog_db; redis-cache | events: availability.changed, availability.snapshot | event.published, event.status_changed, event.prices_changed |
 | auth-service | Accounts, credentials, token issuing | auth_db | — | user.registered |
 | profile-service | Personal data, friends | profile_db | user.registered | friendship.created, friendship.removed |
-| queue-service | Virtual queue and admission pass | redis-queue (AOF) | event.published, event.status_changed, hold.created, hold.closed, friendship.*, ticket.issued, event.sold_out | admission.granted, admission.ended |
+| queue-service | Virtual queue and admission pass | redis-queue (AOF) | event.published, event.status_changed, hold.created, hold.closed, friendship.*, ticket.issued, ticket.cancelled, event.sold_out | admission.granted, admission.ended |
 | reservation-service | Per-seat inventory, holds, orders, tickets, cancellation | reservation_db | payment (sync); event.published, event.status_changed, event.prices_changed, admission.*, payment.completed, friendship.* | availability.changed, availability.snapshot, hold.created, hold.closed, ticket.issued, ticket.cancelled, event.sold_out |
 | payment-service | Simulated charges and refunds, idempotency | payment_db | psp-sim (sync); ticket.cancelled | payment.completed |
 
@@ -249,7 +249,7 @@ Public traffic enters only through **Traefik** (TLS, per-IP rate limiting, balan
 |----|-----------|-----------|
 | I1 | Seat has one state (FREE/HELD/SOLD); if SOLD, exactly one active ticket | PK (event_id, seat_id); atomic `UPDATE WHERE status='FREE'`; partial unique index |
 | I2 | Each person: at most 1 seat per event (held or sold) | claims table PK (event_id, user_id) |
-| I3 | Each buyer: at most 1 active/paying/confirmed reservation per event | Partial unique index (event_id, buyer_id) |
+| I3 | Each buyer: at most 1 active/paying/confirmed reservation per event; a confirmed one stops counting when all its tickets are cancelled (IMP-57) | Partial unique index (event_id, buyer_id), with `active_buyer` |
 | I4 | One payment confirms only once | Idempotency key order_id + processed_messages table |
 | I5 | A reservation leaves ACTIVE or PAYING exactly once | Conditional UPDATE on reservation status |
 
@@ -297,6 +297,25 @@ Entry point: only Traefik publishes port 443 (80 redirects to it). Grafana on 12
 | reservation_db (event) | 1 | event | 1 GB | PostgreSQL 16; event's own DB |
 
 Memory limits: 10.1 GiB total (caps, 35 containers); 1.8 GiB in use at rest.
+
+#### Navigation flow and instances
+
+What each click of a person uses, and how many instances answer. Blue runs once for the whole platform; orange is the event stack, which sells the seats.
+
+![Navigation flow of TicketGuard, with the services and instances behind each step](platform-flow.svg)
+
+| Scope | What | Instances |
+|---|---|---|
+| Whole platform | api-gateway, catalog-service, queue-service | 2 each |
+| Whole platform | payment-service | 3 |
+| Whole platform | traefik, web-client, auth-service, profile-service, psp-sim, RabbitMQ, each database and each Redis | 1 each |
+| Event stack | reservation-service | 2 |
+| Event stack | event-gateway, reservation-worker, reservation_db | 1 each |
+
+**Per concert.** The design gives each concert its own event stack (ADR-12). That is planned, not built: today one event stack serves all the concerts.
+What each concert does have of its own is data: its line in redis-queue, with its own rate and limit, and its seats, holds, orders and tickets in reservation_db.
+
+When the number of replicas changes in `deploy/*/compose.yaml`, this drawing and the table above have to change too.
 
 **Trust boundaries:**
 
@@ -545,7 +564,7 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 | hold.closed | reservation | queue | hold_id, event_id, user_id, reason, counts_as_attempt, attempts | queue frees slot; PAID/3rd attempt → entry DONE |
 | payment.completed | payment | reservation | payment_id, order_id, status, failure_code | Triggers confirmation or failure |
 | ticket.issued | reservation | queue; common tickets view (planned) | ticket_id, event_id, holder_id, payer_id, seat_id | Feeds per-user tickets table |
-| ticket.cancelled | reservation | payment, common tickets view | ticket_id, order_id, reason, refund_amount_minor | payment refunds idempotently |
+| ticket.cancelled | reservation | payment, queue; common tickets view (planned) | ticket_id, order_id, reason, refund_amount_minor | payment refunds idempotently; queue lets the buyer in again when no ticket is left |
 | friendship.created/removed | profile | reservation, queue | user_id, friend_id, since | reservation keeps friend_links |
 | user.registered | auth | profile | user_id, email, role, registered_at | profile creates empty profile idempotently |
 
@@ -600,7 +619,7 @@ Exchange: `ticketguard.events` (topic, durable). Common envelope: `event_id`, `t
 |-----------|--------|--------------|-------------|
 | Routing + load balancing | Implemented (Traefik) | Prefix rules: /v1/events→catalog, /v1/queues→queue, /v1/auth→auth, /v1/profile→profile; purchase paths by path + X-Event-ID | E2: distribution read from API gateway metrics |
 | Discovery + instance add/remove | Implemented | Traefik Docker provider + labels; API gateway resolves via Compose DNS with active health checks | Stop/start instance, watch join/leave |
-| Stateless service replication | Implemented (catalog×2, reservation×2) | State in PostgreSQL/Redis/RabbitMQ, not in process | Same request from any instance → same result |
+| Stateless service replication | Implemented (api-gateway×2, catalog×2, queue×2, payment×3, reservation×2) | State in PostgreSQL/Redis/RabbitMQ, not in process (except the per-account limits, counted in each api-gateway). In queue, one instance at a time admits people (lock in Redis, 3 s) | Same request from any instance → same result |
 | Autoscaling + event stack deployment | Planned (real context only) | Deployment script adds route; reactive margin | — |
 | Database replication | Not applicable | Documented limitation; single instance per event DB | — |
 
@@ -720,6 +739,8 @@ Each decision, with its reason, is in [`decisions.md`](decisions.md). Integratio
 |---|---|---|---|
 | User token | Signature not verified in the demo | RS256 verified by every service | E4 and M11 ask for forged tokens to be rejected |
 | Admission messages | Not listed for queue-service | `admission.granted/ended`, `hold.created` | reservation checks the pass without calling queue on the purchase path |
+| Buying again | One confirmed purchase per buyer and event, for ever (I3) | Allowed once all its tickets are cancelled (IMP-57) | The seats are back on sale and the money refunded |
+| Passwords | No rule stated | 10 to 128 characters with an uppercase letter, a number and a special character (IMP-56) | Stricter accounts; the demo ones are exempt |
 | Cap of admitted users | Admitted users | Active passes, counted in Redis | The counter cannot drift from the passes |
 | reservation-service | One process per instance | Two API instances and a `reservation-worker` | The consumers and loops took the CPU of the API (E2) |
 | queue-service | 1 instance | 2 instances, one admission worker at a time | One process did not reach the polling load |
