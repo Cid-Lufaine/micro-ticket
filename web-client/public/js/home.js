@@ -2,8 +2,8 @@
 // an upcoming featured carousel, live-demand trending ranking, quick genre chips,
 // keyset-paginated concert cards, and full event detail (#/event/<id>).
 import {
-  $, ApiError, countdown, currentUser, el, go, infoTip, loadEvent, loadZone, money, notice, publicGet, queueOpensAt,
-  renderHeader, resetSession, session, show, showFlash,
+  $, ApiError, countdown, currentUser, el, getVerificationStatus, go, infoTip, loadEvent, loadZone, money,
+  notice, publicGet, queueOpensAt, renderHeader, resetSession, session, show, showFlash, showVerificationRequiredModal,
 } from './core.js';
 import { occupancy, occupancyLegend, overview, takenText } from './venue.js';
 
@@ -80,8 +80,44 @@ function opening(e) {
 }
 
 function startPurchase(e) {
+  const user = currentUser();
+  if (user && user.role === 'user') {
+    const st = getVerificationStatus(user);
+    if (!st.readyToBuy) {
+      if (session.eventId !== e.id) resetSession({ eventId: e.id });
+      showVerificationRequiredModal(user);
+      return;
+    }
+  }
   if (session.eventId !== e.id) resetSession({ eventId: e.id });
-  go(currentUser() ? '/queue.html' : '/login.html?next=/queue.html');
+  go(user ? '/queue.html' : '/login.html?next=/queue.html');
+}
+
+function renderVerifyReminder() {
+  const box = $('verify-reminder');
+  if (!box) return;
+  const user = currentUser();
+  if (!user || user.role !== 'user') {
+    box.hidden = true;
+    return;
+  }
+  const st = getVerificationStatus(user);
+  if (st.readyToBuy) {
+    box.hidden = true;
+    return;
+  }
+  const missing = [];
+  if (!st.emailVerified) missing.push('email confirmation');
+  if (st.idStatus === 'verifying') missing.push('official ID validation in progress');
+  else if (st.idStatus !== 'verified') missing.push('official ID');
+  const msg = !st.backendVerified
+    ? 'Account unverified (R2): this test account cannot join queues or purchase tickets.'
+    : `Verification required before buying tickets — pending: ${missing.join(' and ')}.`;
+  box.replaceChildren(
+    el('span', { textContent: msg }),
+    el('a', { className: 'button small primary', href: '/profile.html', textContent: 'Verify in Profile' }),
+  );
+  box.hidden = false;
 }
 
 function joinButton(e, label = 'Join the queue') {
@@ -845,6 +881,7 @@ $('filters').onsubmit = (ev) => ev.preventDefault();
 window.addEventListener('hashchange', route);
 setupHeroControls();
 renderHeader();
+renderVerifyReminder();
 showFlash();
 await filters();
 load(true);

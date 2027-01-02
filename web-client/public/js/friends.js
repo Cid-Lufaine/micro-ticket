@@ -1,7 +1,7 @@
 import { $, ApiError, confirmDialog, el, explain, formatDateTime, notice, retryNotice, show, start } from './core.js';
 
 const FRIEND_LIMIT = 50;
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 100; // R4 caps friends at 50 max, so one request always returns exact counts
 const DAY_MS = 24 * 3600 * 1000;
 
 const ctx = await start({ needEvent: false });
@@ -37,8 +37,7 @@ if (ctx.user.role !== 'user') {
 
   function renderKpis() {
     const count = friends.length;
-    const suffix = friendsCursor ? '+' : '';
-    $('r4-count').textContent = `${count}${suffix} / ${FRIEND_LIMIT}`;
+    $('r4-count').textContent = `${count} / ${FRIEND_LIMIT}`;
     const pct = Math.min(100, Math.round((count / FRIEND_LIMIT) * 100));
     const bar = $('r4-bar');
     bar.style.width = `${pct}%`;
@@ -56,10 +55,17 @@ if (ctx.user.role !== 'user') {
       badge.textContent = 'Available';
     }
 
-    $('eligible-count').textContent = `${friends.filter((f) => isEligible24h(f.since)).length}${suffix}`;
-    const reqSuffix = requestsCursor ? '+' : '';
-    $('pending-count').textContent = `${requests.length}${reqSuffix}`;
-    $('pending-pill').textContent = `${requests.length}${reqSuffix} pending`;
+    const eligibleCount = friends.filter((f) => isEligible24h(f.since)).length;
+    const recentCount = count - eligibleCount;
+    $('eligible-count').textContent = String(eligibleCount);
+    $('eligible-sub').textContent = count === 0
+      ? 'Add friends to assign seats at checkout'
+      : recentCount > 0
+        ? `${recentCount} recent (< 24 h waiting)`
+        : 'All friends eligible (≥ 24 h)';
+
+    $('pending-count').textContent = String(requests.length);
+    $('pending-pill').textContent = `${requests.length} pending`;
   }
 
   function renderRequests() {

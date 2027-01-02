@@ -1,5 +1,6 @@
 import {
-  $, ApiError, explain, go, notice, personName, retryNotice, save, seatLabel, session, show, sleep, start,
+  $, ApiError, explain, getVerificationStatus, go, notice, personName, retryNotice, save, seatLabel, session, show,
+  sleep, start,
 } from './core.js';
 
 const ENDED = {
@@ -13,6 +14,13 @@ const ENDED = {
 const CLOSED = new Set(['EVENT_CANCELLED', 'EVENT_CLOSED']);
 
 const ctx = await start();
+if (ctx.user.role === 'user' && ctx.user.verified && !getVerificationStatus(ctx.user).readyToBuy) {
+  go('/profile.html', {
+    text: 'Verify both your email address and official ID before joining a virtual queue or buying tickets.',
+    kind: 'error',
+  });
+  await new Promise(() => {});
+}
 const base = `/v1/queues/${ctx.event.event_id}/entries`;
 $('event').textContent = ctx.event.name;
 let left = false;

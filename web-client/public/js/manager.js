@@ -11,19 +11,213 @@ if (!['artist', 'manager'].includes(ctx.user.role)) {
 }
 
 const isArtist = ctx.user.role === 'artist';
+const isManager = ctx.user.role === 'manager';
+
 if (isArtist) {
   document.title = 'Offer Concerts — TicketGuard';
-  const heading = document.querySelector('#console .page-head h1');
-  const subtitle = document.querySelector('#console .page-head p');
-  if (heading) heading.textContent = 'Artist Studio — Offer Concerts';
-  if (subtitle) subtitle.textContent = 'Publish and manage your own concerts, zone pricing, sale status, and sales totals.';
+  $('console-heading').textContent = 'Artist Studio — Offer Concerts';
+  $('console-subtitle').textContent = 'Publish and manage your own concerts, zone pricing, sale status, and sales totals.';
+  $('kpi-third-label').textContent = 'Account scope';
+  $('kpi-third-val').textContent = 'Artist';
+  $('kpi-third-badge').textContent = 'Own concerts only';
+} else {
+  show('tab-refunds', true);
 }
 
 show('console', true);
 
 let venuesById = new Map();
 let eventsCursor = null;
-let loadedEventsCount = 0;
+let loadedEvents = [];
+let activeTab = 'events';
+
+// --- Tab Navigation -------------------------------------------------------------
+
+function switchTab(tab) {
+  if (tab === 'refunds' && !isManager) return;
+  activeTab = tab;
+  show('panel-events', tab === 'events');
+  show('panel-create', tab === 'create');
+  show('panel-refunds', tab === 'refunds' && isManager);
+  show('events-filter-wrap', tab === 'events');
+  for (const btn of document.querySelectorAll('[data-tab]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.tab === tab));
+  }
+}
+
+for (const btn of document.querySelectorAll('[data-tab]')) {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+}
+$('btn-new-event').addEventListener('click', () => switchTab('create'));
+$('btn-back-events').addEventListener('click', () => switchTab('events'));
+
+// --- Manager-Only Refund Approvals (Demo Queue, localStorage-backed) ------------
+
+const REFUND_QUEUE_KEY = 'ticketguard-refund-queue';
+
+function defaultDemoRefunds() {
+  const now = Date.now();
+  return [
+    {
+      id: 'rf-demo-101',
+      ticketId: '8a4f2c11-90de-4c2a-9120-a11c33d09101',
+      eventTitle: 'Rock Night · Monterrey',
+      seat: 'Section A01, row B, seat 14',
+      holder: 'Ana',
+      payer: 'Ana',
+      reason: 'HOLDER_CANCELLED (R12 · >48 h before show)',
+      amountMinor: 185000,
+      currency: 'MXN',
+      requestedAt: new Date(now - 18 * 60_000).toISOString(),
+      status: 'PENDING',
+    },
+    {
+      id: 'rf-demo-102',
+      ticketId: '4e91b802-32f1-4ab7-8e40-b22d44e18202',
+      eventTitle: 'World Tour · Mexico City',
+      seat: 'Section B04, row E, seat 8',
+      holder: 'Bruno',
+      payer: 'Ana',
+      reason: 'HOLDER_CANCELLED (R12 · Partial order refund)',
+      amountMinor: 240000,
+      currency: 'MXN',
+      requestedAt: new Date(now - 47 * 60_000).toISOString(),
+      status: 'PENDING',
+    },
+    {
+      id: 'rf-demo-103',
+      ticketId: '7c30d915-77a2-4d11-b031-c33e55f27303',
+      eventTitle: 'Indie Festival · Mexico City',
+      seat: 'Section C02, row H, seat 21',
+      holder: 'Carla',
+      payer: 'Diego',
+      reason: 'DUPLICATE_CHARGE_CHECK (S2 · Late PSP settle)',
+      amountMinor: 120000,
+      currency: 'MXN',
+      requestedAt: new Date(now - 2 * 3_600_000).toISOString(),
+      status: 'APPROVED',
+      decidedAt: new Date(now - 95 * 60_000).toISOString(),
+    },
+  ];
+}
+
+function loadRefundQueue() {
+  try {
+    const raw = localStorage.getItem(REFUND_QUEUE_KEY);
+    if (!raw) {
+      const seed = defaultDemoRefunds();
+      localStorage.setItem(REFUND_QUEUE_KEY, JSON.stringify(seed));
+      return seed;
+    }
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : defaultDemoRefunds();
+  } catch {
+    return defaultDemoRefunds();
+  }
+}
+
+function saveRefundQueue(items) {
+  try { localStorage.setItem(REFUND_QUEUE_KEY, JSON.stringify(items)); } catch { /* ignore */ }
+}
+
+const REFUND_BADGE = {
+  PENDING: ['badge-warn', 'Pending approval'],
+  APPROVED: ['badge-ok', 'Approved · Refunded'],
+  HELD: ['badge-bad', 'Held for review'],
+};
+
+function renderRefunds() {
+  if (!isManager) return;
+  const all = loadRefundQueue();
+  const pendingCount = all.filter((r) => r.status === 'PENDING').length;
+
+  $('kpi-third-val').textContent = String(pendingCount);
+  $('kpi-third-badge').className = `badge ${pendingCount > 0 ? 'badge-warn' : 'badge-ok'}`;
+  $('kpi-third-badge').textContent = pendingCount > 0 ? 'Needs review' : 'All settled';
+  $('tab-refunds').textContent = pendingCount > 0 ? `Refund approvals (${pendingCount})` : 'Refund approvals';
+
+  const filter = $('refund-filter').value;
+  const visible = filter === 'all' ? all : all.filter((r) => r.status === filter);
+  const list = $('refunds-list');
+  list.replaceChildren();
+  show('refunds-empty', visible.length === 0);
+
+  for (const r of visible) {
+    const [badgeCls, badgeLabel] = REFUND_BADGE[r.status] || ['badge-soft', r.status];
+    const actions = el('div', { className: 'row-actions' },
+      el('span', { className: `badge ${badgeCls}`, textContent: badgeLabel }));
+
+    if (r.status !== 'APPROVED') {
+      const approveBtn = el('button', { type: 'button', className: 'primary small', textContent: 'Approve refund' });
+      approveBtn.onclick = async () => {
+        const ok = await confirmDialog({
+          title: `Approve 100% refund (${money({ amount_minor: r.amountMinor, currency: r.currency })})?`,
+          message: `Disburse refund to payer ${r.payer} for "${r.eventTitle}" (${r.seat}).`,
+          confirmText: 'Approve refund',
+          cancelText: 'Cancel',
+        });
+        if (!ok) return;
+        const next = loadRefundQueue().map((item) => (
+          item.id === r.id ? { ...item, status: 'APPROVED', decidedAt: new Date().toISOString() } : item
+        ));
+        saveRefundQueue(next);
+        renderRefunds();
+        notice(`Refund approved for ${r.holder} (${money({ amount_minor: r.amountMinor, currency: r.currency })}).`, 'info');
+      };
+      actions.append(approveBtn);
+    }
+
+    if (r.status === 'PENDING') {
+      const holdBtn = el('button', { type: 'button', className: 'small btn-danger', textContent: 'Hold' });
+      holdBtn.onclick = async () => {
+        const ok = await confirmDialog({
+          title: 'Hold refund for manual review?',
+          message: `Pause disbursement for ${r.holder} (${r.eventTitle}) until verified by finance.`,
+          confirmText: 'Hold refund',
+          cancelText: 'Keep pending',
+          danger: true,
+        });
+        if (!ok) return;
+        const next = loadRefundQueue().map((item) => (
+          item.id === r.id ? { ...item, status: 'HELD', decidedAt: new Date().toISOString() } : item
+        ));
+        saveRefundQueue(next);
+        renderRefunds();
+        notice(`Refund for ${r.holder} placed on hold for review.`, 'info');
+      };
+      actions.append(holdBtn);
+    }
+
+    const metaBits = [
+      r.seat,
+      `Holder: ${r.holder} · Payer: ${r.payer}`,
+      r.reason,
+      `Requested ${formatDateTime(r.requestedAt)}`,
+    ];
+    if (r.decidedAt) metaBits.push(`Updated ${formatDateTime(r.decidedAt)}`);
+
+    list.append(el('div', { className: 'item-row refund-row' },
+      el('div', { className: 'item-meta' },
+        el('div', { className: 'refund-title-line' },
+          el('span', { className: 'item-title', textContent: r.eventTitle }),
+          el('span', { className: 'refund-amount', textContent: money({ amount_minor: r.amountMinor, currency: r.currency }) })),
+        el('span', { className: 'item-sub', textContent: metaBits.join(' · ') })),
+      actions));
+  }
+}
+
+if (isManager) {
+  $('refund-filter').addEventListener('change', renderRefunds);
+  $('refund-reset').addEventListener('click', () => {
+    saveRefundQueue(defaultDemoRefunds());
+    renderRefunds();
+    notice('Demo refund approval queue reset.', 'info');
+  });
+  $('kpi-third-card').classList.add('kpi-clickable');
+  $('kpi-third-card').addEventListener('click', () => switchTab('refunds'));
+}
+
+// --- Create Event Helpers -------------------------------------------------------
 
 function venueDateUtcMinus6(isoString) {
   // Catalog enforces event_date == starts_at in venue local time (UTC-6, no DST; M13).
@@ -59,7 +253,7 @@ function renderCreateZonePrices(venue) {
     return;
   }
   $('venue-summary').textContent =
-    `${venue.name} · Class ${venue.venue_class} (${venue.shape}) · ${venue.capacity.toLocaleString('en-US')} seats`;
+    `${venue.name} · Class ${venue.venue_class} (${venue.shape}) · ${venue.capacity.toLocaleString('en-US')} seats · ${venue.zones.length} zones`;
   for (const z of venue.zones) {
     const input = el('input', {
       type: 'number', min: '0', step: '0.01', required: true,
@@ -121,12 +315,14 @@ async function runAction(btn, method, path, body, successText) {
   }
 }
 
+// --- Clean Event Cards ----------------------------------------------------------
+
 function buildPricesEditor(ev) {
   const panel = el('div', { className: 'subbox', hidden: true });
   panel.append(el('div', { className: 'title-with-tip' },
     el('h4', { textContent: 'Update zone prices' }),
     infoTip('UC18 · R14', 'Zone prices can only be updated while the event is in DRAFT or PAUSED status.')));
-  const grid = el('div', { className: 'price-grid' });
+  const grid = el('div', { className: 'price-grid price-grid--scroll' });
   const inputs = [];
   for (const z of ev.zones) {
     const currentMajor = z.price ? (z.price.amount_minor / 100).toFixed(2) : '0.00';
@@ -159,7 +355,7 @@ function renderSalesTable(panel, ev, sales, { fallback = false } = {}) {
   panel.replaceChildren();
   panel.append(el('h4', {
     textContent: fallback
-      ? 'Availability per zone (catalog read view — /sales pending M6)'
+      ? 'Availability per zone (catalog read view)'
       : `Sales totals per zone (as of ${formatDateTime(sales.as_of)})`,
   }));
   const tbody = el('tbody');
@@ -206,7 +402,6 @@ async function toggleSales(ev, panel, btn) {
     panel.hidden = false;
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) {
-      // Fallback to catalog availability view if reservation's /sales route (M6) is not deployed yet.
       try {
         const avail = await publicGet(`/v1/events/${ev.id}/availability`);
         renderSalesTable(panel, ev, avail, { fallback: true });
@@ -222,25 +417,41 @@ async function toggleSales(ev, panel, btn) {
   }
 }
 
+function summarizeZonePricing(zones) {
+  const priced = zones.filter((z) => z.price).map((z) => z.price.amount_minor);
+  const totalSeats = zones.reduce((sum, z) => sum + (z.seat_count || 0), 0);
+  if (!priced.length) return `${zones.length} zones · ${totalSeats.toLocaleString('en-US')} seats · No prices set`;
+  const min = Math.min(...priced);
+  const max = Math.max(...priced);
+  const cur = zones.find((z) => z.price)?.price.currency || 'MXN';
+  const range = min === max ? money({ amount_minor: min, currency: cur })
+    : `${money({ amount_minor: min, currency: cur })} – ${money({ amount_minor: max, currency: cur })}`;
+  return `${zones.length} zones · ${totalSeats.toLocaleString('en-US')} seats · ${range}`;
+}
+
 function renderEventCard(ev) {
-  const card = el('article', { className: 'card event-card' });
+  const card = el('article', { className: 'event-row-card' });
   const head = el('div', { className: 'event-head' },
     el('div', {},
       el('h3', { textContent: ev.title }),
       el('div', { className: 'meta-line' },
         el('span', { textContent: `${ev.venue.name}, ${ev.venue.city} (Class ${ev.venue.venue_class})` }),
-        el('span', { textContent: `Genre: ${ev.genre}` }))),
+        el('span', { textContent: ev.genre.toUpperCase() }))),
     statusBadge(ev.status));
 
   const dates = el('div', { className: 'meta-line' },
-    el('span', { textContent: `Event: ${formatDateTime(ev.starts_at)}` }),
+    el('span', { textContent: `Starts: ${formatDateTime(ev.starts_at)}` }),
     el('span', { textContent: `Sale opens: ${formatDateTime(ev.sale_opens_at)}` }),
-    el('span', { textContent: `Cancel window: ${ev.cancellation_window_hours} h` }));
+    el('span', { textContent: `Cancel window: ${ev.cancellation_window_hours} h` }),
+    el('span', { textContent: summarizeZonePricing(ev.zones) }));
 
-  const zoneSummary = el('div', { className: 'meta-line' },
-    ...ev.zones.map((z) => el('span', {
-      textContent: `${z.name}: ${z.price ? money(z.price) : 'no price'} (${z.seat_count} seats)`,
-    })));
+  const zoneDrawer = el('details', { className: 'zone-price-drawer' },
+    el('summary', { textContent: `Zone prices (${ev.zones.length})` }),
+    el('div', { className: 'zone-pills-grid' },
+      ...ev.zones.map((z) => el('span', {
+        className: 'zone-price-pill',
+        textContent: `${z.name}: ${z.price ? money(z.price) : '—'}`,
+      }))));
 
   const pricesPanel = buildPricesEditor(ev);
   const salesPanel = el('div', { className: 'subbox', hidden: true });
@@ -291,31 +502,56 @@ function renderEventCard(ev) {
     actions.append(cancel);
   }
 
-  card.append(head, dates, zoneSummary, actions, pricesPanel, salesPanel);
+  card.append(head, dates, zoneDrawer, actions, pricesPanel, salesPanel);
   return card;
+}
+
+function renderEventList() {
+  const statusFilter = $('events-status-filter').value;
+  const q = $('events-search').value.trim().toLowerCase();
+
+  const onSale = loadedEvents.filter((e) => e.status === 'ON_SALE').length;
+  const draft = loadedEvents.filter((e) => e.status === 'DRAFT').length;
+  const paused = loadedEvents.filter((e) => e.status === 'PAUSED').length;
+
+  $('kpi-total-events').textContent = String(loadedEvents.length);
+  $('kpi-draft-badge').textContent = `${draft} draft`;
+  $('kpi-onsale-events').textContent = String(onSale);
+  const pausedBadge = $('kpi-paused-badge');
+  pausedBadge.textContent = `${paused} paused`;
+  pausedBadge.hidden = paused === 0;
+
+  const visible = loadedEvents.filter((ev) => {
+    if (statusFilter !== 'all' && ev.status !== statusFilter) return false;
+    if (q) {
+      const hay = `${ev.title} ${ev.venue.name} ${ev.venue.city} ${ev.genre}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const box = $('events-list');
+  box.replaceChildren(...visible.map(renderEventCard));
+  $('events-count').textContent = `${visible.length} event${visible.length === 1 ? '' : 's'}`;
+  const empty = $('events-empty');
+  empty.textContent = loadedEvents.length === 0
+    ? 'You have not created any events yet.'
+    : 'No events match your current filter.';
+  show('events-empty', visible.length === 0);
+  show('events-more-wrap', Boolean(eventsCursor));
 }
 
 async function loadEvents({ append = false } = {}) {
   const moreBtn = $('events-more');
   if (append) moreBtn.disabled = true;
   try {
-    const qs = new URLSearchParams({ limit: '20' });
+    const qs = new URLSearchParams({ limit: '50' });
     if (append && eventsCursor) qs.set('cursor', eventsCursor);
     const { data } = await ctx.api('GET', `/v1/manager/events?${qs.toString()}`);
     const items = data.items || [];
     eventsCursor = data.next_cursor || null;
-    const box = $('events-list');
-    if (append) {
-      box.append(...items.map(renderEventCard));
-      loadedEventsCount += items.length;
-    } else {
-      box.replaceChildren(...items.map(renderEventCard));
-      loadedEventsCount = items.length;
-    }
-    const suffix = eventsCursor ? '+' : '';
-    $('events-count').textContent = `${loadedEventsCount}${suffix} event${loadedEventsCount === 1 && !suffix ? '' : 's'}`;
-    show('events-empty', loadedEventsCount === 0);
-    show('events-more-wrap', Boolean(eventsCursor));
+    loadedEvents = append ? [...loadedEvents, ...items] : items;
+    renderEventList();
   } catch (e) {
     if (e instanceof ApiError && e.retryable) {
       retryNotice(e, () => loadEvents({ append }));
@@ -333,8 +569,14 @@ $('city').addEventListener('change', (ev) => {
 $('venue').addEventListener('change', (ev) => {
   renderCreateZonePrices(venuesById.get(ev.target.value) || null);
 });
-$('refresh').addEventListener('click', () => { notice(''); loadEvents(); });
+$('refresh').addEventListener('click', () => {
+  notice('');
+  loadEvents();
+  if (isManager) renderRefunds();
+});
 $('events-more').addEventListener('click', () => { notice(''); loadEvents({ append: true }); });
+$('events-status-filter').addEventListener('change', renderEventList);
+$('events-search').addEventListener('input', renderEventList);
 
 $('create-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
@@ -372,6 +614,7 @@ $('create-form').addEventListener('submit', async (ev) => {
     $('title').value = '';
     notice(`DRAFT event "${data.title}" created. Click Publish when ready to open sales.`, 'info');
     await loadEvents();
+    switchTab('events');
   } catch (e) {
     notice(explain(e), 'error');
   } finally {
@@ -380,4 +623,5 @@ $('create-form').addEventListener('submit', async (ev) => {
 });
 
 setDefaultDates();
+if (isManager) renderRefunds();
 await Promise.all([loadCities(), loadEvents()]).catch((e) => notice(explain(e), 'error'));
